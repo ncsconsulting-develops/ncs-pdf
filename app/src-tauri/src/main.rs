@@ -14,7 +14,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Engine::start())
-        .manage(Pendientes::default())
+        .manage(Pendientes(std::sync::Mutex::new(comandos::pdfs_de_argumentos(std::env::args()))))
         .register_asynchronous_uri_scheme_protocol("ncspdf", |ctx, pedido, responder| {
             let motor = ctx.app_handle().state::<Engine>().inner().clone();
             let path = pedido.uri().path().to_owned();

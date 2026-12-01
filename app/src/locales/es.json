@@ -1,0 +1,61 @@
+{
+  "app": { "nombre": "NCS PDF" },
+  "barra": {
+    "abrir": "Abrir",
+    "abrirAyuda": "Abrir un PDF (⌘O)",
+    "acercar": "Acercar (⌘+)",
+    "alejar": "Alejar (⌘−)",
+    "ajustar": "Ajustar al ancho (⌘0)",
+    "pagina": "Página",
+    "de": "de {total}",
+    "miniaturas": "Mostrar u ocultar el panel lateral",
+    "buscar": "Buscar (⌘F)",
+    "imprimir": "Imprimir (⌘P)",
+    "cerrarPestana": "Cerrar {nombre}"
+  },
+  "vacio": {
+    "titulo": "Abrí un PDF para empezar",
+    "texto": "Arrastralo a esta ventana o usá Abrir. También podés abrirlo desde el Finder con doble clic.",
+    "privacidad": "Tus documentos no salen de esta computadora."
+  },
+  "cargando": "Abriendo {nombre}…",
+  "contrasena": {
+    "titulo": "Este PDF está protegido",
+    "texto": "Escribí la contraseña para abrir {nombre}.",
+    "campo": "Contraseña",
+    "abrir": "Abrir",
+    "cancelar": "Cancelar",
+    "incorrecta": "La contraseña no es correcta. Probá de nuevo."
+  },
+  "errores": {
+    "titulo": "No se pudo abrir {nombre}",
+    "NotFound": "El archivo ya no está en esa ubicación. Fijate si lo movieron o lo borraron.",
+    "NotAPdf": "El archivo no es un PDF. Elegí otro.",
+    "Corrupt": "El PDF está dañado y no se puede leer. Probá con otra copia del archivo.",
+    "Locked": "El PDF pide contraseña.",
+    "NoSuchDoc": "El documento se cerró. Volvé a abrirlo.",
+    "PageOutOfRange": "Esa página no existe.",
+    "Internal": "Ocurrió un error inesperado. Cerrá la pestaña y probá de nuevo.",
+    "cerrar": "Cerrar pestaña"
+  },
+  "lateral": { "miniaturas": "Páginas", "indice": "Índice", "paginaN": "Página {n}" },
+  "busqueda": {
+    "campo": "Buscar en el documento",
+    "anterior": "Anterior (⇧↩)",
+    "siguiente": "Siguiente (↩)",
+    "cerrar": "Cerrar búsqueda (Esc)",
+    "contador": "{actual} de {total}",
+    "ninguno": "Sin resultados",
+    "buscando": "Buscando…"
+  },
+  "imprimir": { "error": "No se pudo imprimir: {motivo}" },
+  "acerca": {
+    "titulo": "Acerca de NCS PDF",
+    "version": "Versión {version}",
+    "copyright": "© 2026 NCS Developer",
+    "licencia": "Software libre bajo la licencia GNU AGPL-3.0 o posterior. Podés usarlo, estudiarlo, modificarlo y compartirlo.",
+    "codigo": "Código fuente",
+    "terceros": "Componentes de terceros",
+    "cerrar": "Cerrar"
+  }
+}

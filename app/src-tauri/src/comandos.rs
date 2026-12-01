@@ -61,3 +61,36 @@ pub async fn cerrar_documento(motor: State<'_, Engine>, id: DocId) -> Result<(),
 pub fn archivos_pendientes(pendientes: State<'_, Pendientes>) -> Vec<String> {
     std::mem::take(&mut *pendientes.0.lock().unwrap())
 }
+
+/// PDF pasados como argumentos (Windows/Linux abren así los archivos asociados; en Mac sirve para pruebas).
+pub fn pdfs_de_argumentos(args: impl IntoIterator<Item = String>) -> Vec<String> {
+    args.into_iter()
+        .skip(1)
+        .filter(|a| {
+            let p = std::path::Path::new(a);
+            p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn solo_pdfs_existentes() {
+        let dir = std::env::temp_dir().join(format!("ncspdf-args-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let si = dir.join("Contrato Ñuñoa.PDF");
+        std::fs::write(&si, b"%PDF-1.7").unwrap();
+        let args = vec![
+            "/ruta/al/ejecutable".to_string(),
+            si.to_string_lossy().into_owned(),
+            dir.join("no-existe.pdf").to_string_lossy().into_owned(),
+            "-psn_0_12345".to_string(),
+            dir.to_string_lossy().into_owned(),
+        ];
+        assert_eq!(pdfs_de_argumentos(args), vec![si.to_string_lossy().into_owned()]);
+        std::fs::remove_dir_all(dir).ok();
+    }
+}

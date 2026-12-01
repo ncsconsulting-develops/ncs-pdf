@@ -1,0 +1,61 @@
+{
+  "app": { "nombre": "NCS PDF" },
+  "barra": {
+    "abrir": "Open",
+    "abrirAyuda": "Open a PDF (⌘O)",
+    "acercar": "Zoom in (⌘+)",
+    "alejar": "Zoom out (⌘−)",
+    "ajustar": "Fit to width (⌘0)",
+    "pagina": "Page",
+    "de": "of {total}",
+    "miniaturas": "Show or hide the sidebar",
+    "buscar": "Find (⌘F)",
+    "imprimir": "Print (⌘P)",
+    "cerrarPestana": "Close {nombre}"
+  },
+  "vacio": {
+    "titulo": "Open a PDF to get started",
+    "texto": "Drag it into this window or use Open. You can also double-click it in Finder.",
+    "privacidad": "Your documents never leave this computer."
+  },
+  "cargando": "Opening {nombre}…",
+  "contrasena": {
+    "titulo": "This PDF is protected",
+    "texto": "Enter the password to open {nombre}.",
+    "campo": "Password",
+    "abrir": "Open",
+    "cancelar": "Cancel",
+    "incorrecta": "That password isn't right. Try again."
+  },
+  "errores": {
+    "titulo": "Couldn't open {nombre}",
+    "NotFound": "The file is no longer at that location. Check whether it was moved or deleted.",
+    "NotAPdf": "The file isn't a PDF. Choose another one.",
+    "Corrupt": "The PDF is damaged and can't be read. Try another copy of the file.",
+    "Locked": "The PDF requires a password.",
+    "NoSuchDoc": "The document was closed. Open it again.",
+    "PageOutOfRange": "That page doesn't exist.",
+    "Internal": "Something unexpected went wrong. Close the tab and try again.",
+    "cerrar": "Close tab"
+  },
+  "lateral": { "miniaturas": "Pages", "indice": "Contents", "paginaN": "Page {n}" },
+  "busqueda": {
+    "campo": "Find in document",
+    "anterior": "Previous (⇧↩)",
+    "siguiente": "Next (↩)",
+    "cerrar": "Close find (Esc)",
+    "contador": "{actual} of {total}",
+    "ninguno": "No results",
+    "buscando": "Searching…"
+  },
+  "imprimir": { "error": "Couldn't print: {motivo}" },
+  "acerca": {
+    "titulo": "About NCS PDF",
+    "version": "Version {version}",
+    "copyright": "© 2026 NCS Developer",
+    "licencia": "Free software under the GNU AGPL-3.0 or later. You may use, study, modify and share it.",
+    "codigo": "Source code",
+    "terceros": "Third-party components",
+    "cerrar": "Close"
+  }
+}
