@@ -69,6 +69,7 @@ fn render_after_file_deleted() {
     let a = motor.open(&ruta).unwrap();
     std::fs::remove_file(&ruta).unwrap();
     assert_eq!(motor.info(a.id).unwrap().page_count, 2);
+    assert!(motor.render(a.id, 1, 1.0).is_ok());
 }
 
 #[test]

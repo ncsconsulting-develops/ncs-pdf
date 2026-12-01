@@ -3,7 +3,8 @@
 
 //! Operaciones sobre un documento MuPDF. Todo esto corre en el hilo del motor.
 
-use crate::{DocInfo, EngineError, PageSize};
+use crate::{DocInfo, EngineError, PageSize, RenderedPage};
+use mupdf::{Colorspace, ImageFormat, Matrix};
 use mupdf::pdf::PdfDocument;
 use mupdf::MetadataName;
 use std::path::{Path, PathBuf};
@@ -74,5 +75,18 @@ impl Doc {
         let info = DocInfo { page_count: n, pages, title, path: self.path.clone() };
         self.info = Some(info.clone());
         Ok(info)
+    }
+
+    /// Dibuja una página (base 0) a `escala` píxeles por punto, ya acotada por el llamador.
+    pub(crate) fn dibujar(&mut self, pagina: u32, escala: f32) -> Result<RenderedPage, EngineError> {
+        let count = self.info()?.page_count;
+        if pagina >= count {
+            return Err(EngineError::PageOutOfRange { page: pagina, count });
+        }
+        let page = self.pdf.load_page(pagina as i32)?;
+        let pix = page.to_pixmap(&Matrix::new_scale(escala, escala), &Colorspace::device_rgb(), false, true)?;
+        let mut png = Vec::new();
+        pix.write_to(&mut png, ImageFormat::PNG)?;
+        Ok(RenderedPage { width: pix.width(), height: pix.height(), png })
     }
 }

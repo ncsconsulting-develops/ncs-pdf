@@ -29,3 +29,11 @@ pub struct DocInfo {
     pub title: Option<String>,
     pub path: PathBuf,
 }
+
+/// Página dibujada como PNG RGB.
+#[derive(Debug, Clone)]
+pub struct RenderedPage {
+    pub width: u32,
+    pub height: u32,
+    pub png: Vec<u8>,
+}

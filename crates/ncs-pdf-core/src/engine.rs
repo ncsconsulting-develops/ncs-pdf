@@ -4,8 +4,10 @@
 //! El motor vive en un hilo propio: los tipos de MuPDF no son `Send` (su contexto es por hilo).
 //! El resto del programa le manda trabajos por un canal y espera la respuesta.
 
+use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
-use crate::{DocId, DocInfo, EngineError, OpenOutcome};
+use crate::{DocId, DocInfo, EngineError, OpenOutcome, RenderedPage};
+use std::sync::Arc;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
@@ -13,6 +15,7 @@ use std::sync::mpsc::{channel, Sender};
 
 pub(crate) struct Estado {
     pub(crate) docs: HashMap<DocId, Doc>,
+    cache: Cache,
     siguiente: u64,
 }
 
@@ -36,7 +39,7 @@ impl Engine {
         std::thread::Builder::new()
             .name("ncs-pdf-motor".into())
             .spawn(move || {
-                let mut estado = Estado { docs: HashMap::new(), siguiente: 1 };
+                let mut estado = Estado { docs: HashMap::new(), cache: Cache::new(CACHE_MAX_BYTES), siguiente: 1 };
                 for trabajo in rx {
                     trabajo(&mut estado);
                 }
@@ -84,7 +87,22 @@ impl Engine {
     pub fn close(&self, id: DocId) {
         let _ = self.ejecutar(move |e| {
             e.docs.remove(&id);
+            e.cache.quitar_doc(id);
             Ok(())
         });
+    }
+
+    /// Dibuja la página `page` (base 0). `scale` = píxeles por punto PDF, acotada a [0.1, 8.0].
+    pub fn render(&self, id: DocId, page: u32, scale: f32) -> Result<RenderedPage, EngineError> {
+        let escala = if scale.is_finite() { scale.clamp(0.1, 8.0) } else { 1.0 };
+        self.ejecutar(move |e| {
+            let k = clave(id, page, escala);
+            if let Some(p) = e.cache.get(&k) {
+                return Ok((*p).clone());
+            }
+            let p = Arc::new(e.doc(id)?.dibujar(page, escala)?);
+            e.cache.put(k, p.clone());
+            Ok((*p).clone())
+        })
     }
 }
