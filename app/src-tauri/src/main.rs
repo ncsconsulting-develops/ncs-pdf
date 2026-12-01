@@ -3,7 +3,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod comandos;
+mod imprimir;
 mod protocolo;
+#[cfg(test)]
+mod pruebas;
 
 use comandos::Pendientes;
 use ncs_pdf_core::Engine;
@@ -31,6 +34,7 @@ fn main() {
             comandos::indice,
             comandos::cerrar_documento,
             comandos::archivos_pendientes,
+            comandos::imprimir,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar NCS PDF");

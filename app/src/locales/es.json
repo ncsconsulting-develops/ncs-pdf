@@ -1,5 +1,7 @@
 {
-  "app": { "nombre": "NCS PDF" },
+  "app": {
+    "nombre": "NCS PDF"
+  },
   "barra": {
     "abrir": "Abrir",
     "abrirAyuda": "Abrir un PDF (⌘O)",
@@ -11,7 +13,8 @@
     "miniaturas": "Mostrar u ocultar el panel lateral",
     "buscar": "Buscar (⌘F)",
     "imprimir": "Imprimir (⌘P)",
-    "cerrarPestana": "Cerrar {nombre}"
+    "cerrarPestana": "Cerrar {nombre}",
+    "imprimirCorto": "Imprimir"
   },
   "vacio": {
     "titulo": "Abrí un PDF para empezar",
@@ -38,7 +41,11 @@
     "Internal": "Ocurrió un error inesperado. Cerrá la pestaña y probá de nuevo.",
     "cerrar": "Cerrar pestaña"
   },
-  "lateral": { "miniaturas": "Páginas", "indice": "Índice", "paginaN": "Página {n}" },
+  "lateral": {
+    "miniaturas": "Páginas",
+    "indice": "Índice",
+    "paginaN": "Página {n}"
+  },
   "busqueda": {
     "campo": "Buscar en el documento",
     "anterior": "Anterior (⇧↩)",
@@ -48,7 +55,9 @@
     "ninguno": "Sin resultados",
     "buscando": "Buscando…"
   },
-  "imprimir": { "error": "No se pudo imprimir: {motivo}" },
+  "imprimir": {
+    "error": "No se pudo imprimir: {motivo}"
+  },
   "acerca": {
     "titulo": "Acerca de NCS PDF",
     "version": "Versión {version}",

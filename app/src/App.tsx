@@ -19,6 +19,9 @@ const nuevaClave = () => `p${++contador}`;
 export function App() {
   const [estado, despachar] = useReducer(reducir, inicial);
   const [lateral, setLateral] = useState(true);
+  const [aviso, setAviso] = useState<string | null>(null);
+  /** Contraseñas de las pestañas cifradas, solo en memoria (para imprimir). */
+  const contrasenas = useRef(new Map<string, string>());
   const [salto, setSalto] = useState<{ pagina: number; seq: number } | null>(null);
   const anchoVisor = useRef(800);
   const estadoRef = useRef(estado);
@@ -56,7 +59,17 @@ export function App() {
     for (const ruta of [elegidos ?? []].flat()) await abrirRuta(ruta);
   }, [abrirRuta]);
 
+  const imprimirPestana = useCallback(async (p: Pestana) => {
+    if (p.id == null || p.estado !== "lista") return;
+    try {
+      await api.imprimir(p.id, contrasenas.current.get(p.clave) ?? null);
+    } catch (e) {
+      setAviso(t("imprimir.error", { motivo: String(e) }));
+    }
+  }, []);
+
   const cerrar = useCallback((clave: string) => {
+    contrasenas.current.delete(clave);
     const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
     if (p?.id != null) api.cerrarDocumento(p.id).catch(() => {});
     despachar({ tipo: "cerrar", clave });
@@ -107,11 +120,14 @@ export function App() {
       } else if (p && k === "w") {
         e.preventDefault();
         cerrar(p.clave);
+      } else if (p && k === "p") {
+        e.preventDefault();
+        imprimirPestana(p);
       }
     };
     window.addEventListener("keydown", alTeclear);
     return () => window.removeEventListener("keydown", alTeclear);
-  }, [abrirDialogo, cerrar]);
+  }, [abrirDialogo, cerrar, imprimirPestana]);
 
   return (
     <div className="app">
@@ -155,11 +171,23 @@ export function App() {
                 ↔
               </button>
             </div>
+            <button onClick={() => imprimirPestana(activa)} title={t("barra.imprimir")}>
+              {t("barra.imprimirCorto")}
+            </button>
           </>
         )}
       </header>
 
       <BarraPestanas pestanas={estado.pestanas} activa={estado.activa} onActivar={(c) => despachar({ tipo: "activar", clave: c })} onCerrar={cerrar} />
+
+      {aviso && (
+        <div className="aviso" role="alert">
+          <span>{aviso}</span>
+          <button onClick={() => setAviso(null)} aria-label={t("contrasena.cancelar")}>
+            ×
+          </button>
+        </div>
+      )}
 
       <main className="cuerpo">
         {!activa && (
@@ -192,7 +220,10 @@ export function App() {
             onProbar={async (c) => {
               try {
                 const ok = await api.desbloquear(activa.id!, c);
-                if (ok) await cargarInfo(activa.clave, activa.id!);
+                if (ok) {
+                  contrasenas.current.set(activa.clave, c);
+                  await cargarInfo(activa.clave, activa.id!);
+                }
                 return ok;
               } catch (e) {
                 despachar({ tipo: "error", clave: activa.clave, error: api.comoError(e) });

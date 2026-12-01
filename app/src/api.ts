@@ -20,6 +20,7 @@ export const infoDocumento = (id: DocId) => invoke<DocInfo>("info_documento", { 
 export const buscar = (id: DocId, texto: string) => invoke<SearchHit[]>("buscar", { id, texto });
 export const indice = (id: DocId) => invoke<OutlineItem[]>("indice", { id });
 export const cerrarDocumento = (id: DocId) => invoke<void>("cerrar_documento", { id });
+export const imprimir = (id: DocId, contrasena: string | null) => invoke<void>("imprimir", { id, contrasena });
 export const archivosPendientes = () => invoke<string[]>("archivos_pendientes");
 
 const enWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);

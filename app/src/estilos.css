@@ -121,3 +121,8 @@ button.principal { background: var(--acento-fondo); border-color: var(--acento-f
 .aviso-error { color: var(--acento); font-weight: 500; }
 .dialogo input[aria-invalid="true"] { border-color: var(--acento); }
 .botones { display: flex; justify-content: flex-end; gap: 8px; }
+
+.aviso {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 8px 12px; background: var(--panel-2); border-bottom: 1px solid var(--borde); color: var(--texto);
+}

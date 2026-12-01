@@ -56,6 +56,18 @@ pub async fn cerrar_documento(motor: State<'_, Engine>, id: DocId) -> Result<(),
     .await
 }
 
+/// Abre el diálogo de impresión del sistema para el documento `id`.
+#[tauri::command]
+pub async fn imprimir(
+    motor: State<'_, Engine>,
+    ventana: tauri::WebviewWindow,
+    id: DocId,
+    contrasena: Option<String>,
+) -> Result<(), String> {
+    let bytes = en_hilo(&motor, move |m| m.bytes(id)).await.map_err(|e| e.to_string())?;
+    crate::imprimir::imprimir_pdf(bytes, contrasena, &ventana)
+}
+
 /// Devuelve (y vacía) los archivos que el sistema pidió abrir antes de que la interfaz escuchara.
 #[tauri::command]
 pub fn archivos_pendientes(pendientes: State<'_, Pendientes>) -> Vec<String> {

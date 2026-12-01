@@ -93,3 +93,14 @@ fn engine_is_send_sync() {
     fn f<T: Send + Sync + Clone>() {}
     f::<Engine>();
 }
+
+#[test]
+fn bytes_returns_original() {
+    let original = pdf_con_texto(&["imprimir"]);
+    let (_d, ruta) = escribir_tmp("i.pdf", &original);
+    let motor = Engine::start();
+    let a = motor.open(&ruta).unwrap();
+    std::fs::remove_file(&ruta).unwrap();
+    assert_eq!(*motor.bytes(a.id).unwrap(), original);
+    assert!(matches!(motor.bytes(ncs_pdf_core::DocId(999)), Err(EngineError::NoSuchDoc)));
+}

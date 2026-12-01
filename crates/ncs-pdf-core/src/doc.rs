@@ -12,7 +12,6 @@ use std::sync::Arc;
 
 pub(crate) struct Doc {
     pub(crate) pdf: PdfDocument,
-    #[allow(dead_code)] // se usa para imprimir (Task 8)
     pub(crate) bytes: Arc<Vec<u8>>,
     pub(crate) path: PathBuf,
     pub(crate) locked: bool,

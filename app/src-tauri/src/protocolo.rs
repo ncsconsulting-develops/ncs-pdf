@@ -76,34 +76,12 @@ mod tests {
         assert!(parse("/pagina/1/2", Some("escala=abc")).is_err());
     }
 
-    fn pdf_minimo() -> Vec<u8> {
-        // Una página A4 vacía.
-        let objs = [
-            "<< /Type /Catalog /Pages 2 0 R >>",
-            "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>",
-        ];
-        let mut pdf = b"%PDF-1.7\n".to_vec();
-        let mut offs = vec![];
-        for (i, o) in objs.iter().enumerate() {
-            offs.push(pdf.len());
-            pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
-        }
-        let x = pdf.len();
-        pdf.extend_from_slice(b"xref\n0 4\n0000000000 65535 f \n");
-        for o in offs {
-            pdf.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
-        }
-        pdf.extend_from_slice(format!("trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n").as_bytes());
-        pdf
-    }
-
     #[test]
     fn responder_png_404_y_400() {
         let dir = std::env::temp_dir().join(format!("ncspdf-proto-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let ruta = dir.join("a.pdf");
-        std::fs::write(&ruta, pdf_minimo()).unwrap();
+        std::fs::write(&ruta, crate::pruebas::pdf_minimo()).unwrap();
         let motor = ncs_pdf_core::Engine::start();
         let id = motor.open(&ruta).unwrap().id.0;
 

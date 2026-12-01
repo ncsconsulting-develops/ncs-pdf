@@ -1,5 +1,7 @@
 {
-  "app": { "nombre": "NCS PDF" },
+  "app": {
+    "nombre": "NCS PDF"
+  },
   "barra": {
     "abrir": "Open",
     "abrirAyuda": "Open a PDF (⌘O)",
@@ -11,7 +13,8 @@
     "miniaturas": "Show or hide the sidebar",
     "buscar": "Find (⌘F)",
     "imprimir": "Print (⌘P)",
-    "cerrarPestana": "Close {nombre}"
+    "cerrarPestana": "Close {nombre}",
+    "imprimirCorto": "Print"
   },
   "vacio": {
     "titulo": "Open a PDF to get started",
@@ -38,7 +41,11 @@
     "Internal": "Something unexpected went wrong. Close the tab and try again.",
     "cerrar": "Close tab"
   },
-  "lateral": { "miniaturas": "Pages", "indice": "Contents", "paginaN": "Page {n}" },
+  "lateral": {
+    "miniaturas": "Pages",
+    "indice": "Contents",
+    "paginaN": "Page {n}"
+  },
   "busqueda": {
     "campo": "Find in document",
     "anterior": "Previous (⇧↩)",
@@ -48,7 +55,9 @@
     "ninguno": "No results",
     "buscando": "Searching…"
   },
-  "imprimir": { "error": "Couldn't print: {motivo}" },
+  "imprimir": {
+    "error": "Couldn't print: {motivo}"
+  },
   "acerca": {
     "titulo": "About NCS PDF",
     "version": "Version {version}",

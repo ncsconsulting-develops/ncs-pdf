@@ -115,4 +115,9 @@ impl Engine {
     pub fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>, EngineError> {
         self.ejecutar(move |e| e.doc(id)?.indice())
     }
+
+    /// Bytes originales del archivo, tal como se abrió (sirve aunque el archivo se haya borrado).
+    pub fn bytes(&self, id: DocId) -> Result<Arc<Vec<u8>>, EngineError> {
+        self.ejecutar(move |e| Ok(e.doc(id)?.bytes.clone()))
+    }
 }
