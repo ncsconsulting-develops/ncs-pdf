@@ -14,6 +14,9 @@ import { Visor } from "./visor/Visor";
 import { BarraBusqueda } from "./busqueda/BarraBusqueda";
 import { anterior, aplanar, siguiente, type Resultado } from "./busqueda/resultados";
 import { PanelIndice } from "./indice/PanelIndice";
+import { AcercaDe } from "./dialogos/AcercaDe";
+import { instalarMenu } from "./menu/construir";
+import type { IdMenu } from "./menu/definicion";
 import { acercar, ajustarAncho, alejar } from "./visor/zoom";
 
 let contador = 0;
@@ -23,6 +26,7 @@ export function App() {
   const [estado, despachar] = useReducer(reducir, inicial);
   const [lateral, setLateral] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [acercaDe, setAcercaDe] = useState(false);
   const [panel, setPanel] = useState<"paginas" | "indice">("paginas");
   const [indices, setIndices] = useState<Record<string, api.OutlineItem[]>>({});
   const vacia = { abierta: false, texto: "", buscado: null as string | null, resultados: [] as Resultado[], actual: -1, buscando: false };
@@ -135,38 +139,45 @@ export function App() {
     }
   };
 
-  // Atajos de teclado.
+  // Menú de la app (con sus atajos). Las acciones leen el estado más reciente por referencia.
+  const pestanaActiva = () => estadoRef.current.pestanas.find((x) => x.clave === estadoRef.current.activa);
+  const conZoom = (f: (p: Pestana) => number) => {
+    const p = pestanaActiva();
+    if (p?.estado === "lista") despachar({ tipo: "zoom", clave: p.clave, zoom: f(p) });
+  };
+  const acciones = useRef<Record<IdMenu, () => void>>(null!);
+  acciones.current = {
+    acerca: () => setAcercaDe(true),
+    abrir: () => abrirDialogo(),
+    imprimir: () => {
+      const p = pestanaActiva();
+      if (p) imprimirPestana(p);
+    },
+    cerrar: () => {
+      const p = pestanaActiva();
+      if (p) cerrar(p.clave);
+    },
+    buscar: () => pestanaActiva()?.estado === "lista" && setBusq((b) => ({ ...b, abierta: true })),
+    acercar: () => conZoom((p) => acercar(p.zoom)),
+    alejar: () => conZoom((p) => alejar(p.zoom)),
+    ajustar: () => conZoom((p) => ajustarAncho(anchoVisor.current, p.info!.pages[p.pagina].width)),
+    lateral: () => setLateral((l) => !l),
+  };
   useEffect(() => {
+    const proxy = Object.fromEntries(
+      (Object.keys(acciones.current) as IdMenu[]).map((id) => [id, () => acciones.current[id]()]),
+    ) as Record<IdMenu, () => void>;
+    instalarMenu(proxy).catch((e) => console.error("menú", e));
+    // En teclados de EE. UU. «⌘+» es ⌘= (el menú usa la tecla +).
     const alTeclear = (e: KeyboardEvent) => {
-      if (!e.metaKey && !e.ctrlKey) return;
-      const p = estadoRef.current.pestanas.find((x) => x.clave === estadoRef.current.activa);
-      const k = e.key.toLowerCase();
-      if (k === "o") {
+      if ((e.metaKey || e.ctrlKey) && e.key === "=") {
         e.preventDefault();
-        abrirDialogo();
-      } else if (p && (k === "+" || k === "=")) {
-        e.preventDefault();
-        despachar({ tipo: "zoom", clave: p.clave, zoom: acercar(p.zoom) });
-      } else if (p && k === "-") {
-        e.preventDefault();
-        despachar({ tipo: "zoom", clave: p.clave, zoom: alejar(p.zoom) });
-      } else if (p?.info && k === "0") {
-        e.preventDefault();
-        despachar({ tipo: "zoom", clave: p.clave, zoom: ajustarAncho(anchoVisor.current, p.info.pages[p.pagina].width) });
-      } else if (p && k === "w") {
-        e.preventDefault();
-        cerrar(p.clave);
-      } else if (p?.estado === "lista" && k === "f") {
-        e.preventDefault();
-        setBusq((b) => ({ ...b, abierta: true }));
-      } else if (p && k === "p") {
-        e.preventDefault();
-        imprimirPestana(p);
+        acciones.current.acercar();
       }
     };
     window.addEventListener("keydown", alTeclear);
     return () => window.removeEventListener("keydown", alTeclear);
-  }, [abrirDialogo, cerrar, imprimirPestana]);
+  }, []);
 
   return (
     <div className="app">
@@ -338,6 +349,7 @@ export function App() {
           </>
         )}
       </main>
+      {acercaDe && <AcercaDe onCerrar={() => setAcercaDe(false)} />}
     </div>
   );
 }

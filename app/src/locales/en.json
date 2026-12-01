@@ -66,5 +66,20 @@
     "codigo": "Source code",
     "terceros": "Third-party components",
     "cerrar": "Close"
+  },
+  "menu": {
+    "acerca": "About NCS PDF",
+    "archivo": "File",
+    "abrir": "Open…",
+    "imprimir": "Print…",
+    "cerrar": "Close Tab",
+    "edicion": "Edit",
+    "buscar": "Find…",
+    "ver": "View",
+    "acercar": "Zoom In",
+    "alejar": "Zoom Out",
+    "ajustar": "Fit to Width",
+    "lateral": "Show or Hide Sidebar",
+    "ventana": "Window"
   }
 }

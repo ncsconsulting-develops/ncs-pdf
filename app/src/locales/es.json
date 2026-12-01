@@ -66,5 +66,20 @@
     "codigo": "Código fuente",
     "terceros": "Componentes de terceros",
     "cerrar": "Cerrar"
+  },
+  "menu": {
+    "acerca": "Acerca de NCS PDF",
+    "archivo": "Archivo",
+    "abrir": "Abrir…",
+    "imprimir": "Imprimir…",
+    "cerrar": "Cerrar pestaña",
+    "edicion": "Edición",
+    "buscar": "Buscar…",
+    "ver": "Ver",
+    "acercar": "Acercar",
+    "alejar": "Alejar",
+    "ajustar": "Ajustar al ancho",
+    "lateral": "Mostrar u ocultar el panel lateral",
+    "ventana": "Ventana"
   }
 }

@@ -25,6 +25,14 @@ cd app && npm install && npx tauri dev
 
 La primera compilación de MuPDF tarda varios minutos.
 
+Instalador (`.app` y `.dmg` en `~/ncs-build/ncs-pdf/target/release/bundle/`):
+
+```bash
+bash scripts/empaquetar.sh
+```
+
+La app está firmada ad hoc y sin notarizar: la primera vez, clic derecho → Abrir.
+
 ## Privacidad
 
 NCS PDF no envía tus documentos a ningún lado: no tiene telemetría, analítica ni nube.

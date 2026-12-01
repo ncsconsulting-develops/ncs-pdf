@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 NCS Developer
+import { expect, test } from "vitest";
+import es from "../locales/es.json";
+import en from "../locales/en.json";
+import { aplanar, traducir } from "../i18n";
+import { definicionMenu, type Item } from "./definicion";
+
+const items = (d: ReturnType<typeof definicionMenu>): Item[] => d.flatMap((s) => s.items).filter((i): i is Item => "id" in i);
+
+for (const [nombre, dic] of [["es", es], ["en", en]] as const) {
+  const t = (k: string, v?: Record<string, string | number>) => traducir(aplanar(dic), k, v);
+  test(`menú en ${nombre}: todo traducido`, () => {
+    const d = definicionMenu(t);
+    for (const s of d) expect(s.titulo).not.toMatch(/^menu\./);
+    for (const i of items(d)) expect(i.texto).not.toMatch(/^menu\./);
+  });
+}
+
+test("atajos únicos y los esperados", () => {
+  const d = definicionMenu((k) => k);
+  const atajos = items(d).map((i) => i.atajo).filter(Boolean);
+  expect(new Set(atajos).size).toBe(atajos.length);
+  const por = Object.fromEntries(items(d).map((i) => [i.id, i.atajo]));
+  expect(por).toMatchObject({ abrir: "CmdOrCtrl+O", imprimir: "CmdOrCtrl+P", cerrar: "CmdOrCtrl+W", buscar: "CmdOrCtrl+F", acercar: "CmdOrCtrl+Plus", alejar: "CmdOrCtrl+-", ajustar: "CmdOrCtrl+0" });
+});
+
+test("acerca de está en el primer submenú", () => {
+  expect(definicionMenu((k) => k)[0].items.some((i) => "id" in i && i.id === "acerca")).toBe(true);
+});
