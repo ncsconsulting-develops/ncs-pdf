@@ -12,4 +12,4 @@ mod types;
 pub use engine::Engine;
 pub use error::EngineError;
 pub use cache::CACHE_MAX_BYTES;
-pub use types::{DocId, DocInfo, OpenOutcome, PageSize, RenderedPage};
+pub use types::{DocId, DocInfo, OpenOutcome, OutlineItem, PageSize, RectPt, RenderedPage, SearchHit};

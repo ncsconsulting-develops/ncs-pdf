@@ -37,3 +37,27 @@ pub struct RenderedPage {
     pub height: u32,
     pub png: Vec<u8>,
 }
+
+/// Rectángulo en puntos PDF, con origen arriba a la izquierda.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct RectPt {
+    pub x0: f32,
+    pub y0: f32,
+    pub x1: f32,
+    pub y1: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SearchHit {
+    /// Página, base 0.
+    pub page: u32,
+    pub rects: Vec<RectPt>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OutlineItem {
+    pub title: String,
+    /// Página de destino, base 0 (`None` si es un enlace externo o no se pudo resolver).
+    pub page: Option<u32>,
+    pub children: Vec<OutlineItem>,
+}

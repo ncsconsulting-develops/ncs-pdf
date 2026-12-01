@@ -3,7 +3,7 @@
 
 //! Operaciones sobre un documento MuPDF. Todo esto corre en el hilo del motor.
 
-use crate::{DocInfo, EngineError, PageSize, RenderedPage};
+use crate::{DocInfo, EngineError, OutlineItem, PageSize, RectPt, RenderedPage, SearchHit};
 use mupdf::{Colorspace, ImageFormat, Matrix};
 use mupdf::pdf::PdfDocument;
 use mupdf::MetadataName;
@@ -89,4 +89,57 @@ impl Doc {
         pix.write_to(&mut png, ImageFormat::PNG)?;
         Ok(RenderedPage { width: pix.width(), height: pix.height(), png })
     }
+
+    /// Busca `consulta` en todas las páginas (máx. `MAX_RESULTADOS` en total).
+    pub(crate) fn buscar(&mut self, consulta: &str) -> Result<Vec<SearchHit>, EngineError> {
+        let consulta = consulta.trim();
+        let count = self.info()?.page_count;
+        let mut hits = Vec::new();
+        if consulta.is_empty() {
+            return Ok(hits);
+        }
+        let mut quedan = MAX_RESULTADOS;
+        for i in 0..count {
+            if quedan == 0 {
+                break;
+            }
+            let quads = self.pdf.load_page(i as i32)?.search(consulta, quedan)?;
+            if quads.is_empty() {
+                continue;
+            }
+            let rects: Vec<RectPt> = quads
+                .iter()
+                .map(|q| {
+                    let xs = [q.ul.x, q.ur.x, q.ll.x, q.lr.x];
+                    let ys = [q.ul.y, q.ur.y, q.ll.y, q.lr.y];
+                    RectPt {
+                        x0: xs.iter().cloned().fold(f32::MAX, f32::min),
+                        y0: ys.iter().cloned().fold(f32::MAX, f32::min),
+                        x1: xs.iter().cloned().fold(f32::MIN, f32::max),
+                        y1: ys.iter().cloned().fold(f32::MIN, f32::max),
+                    }
+                })
+                .collect();
+            quedan = quedan.saturating_sub(rects.len() as u32);
+            hits.push(SearchHit { page: i, rects });
+        }
+        Ok(hits)
+    }
+
+    pub(crate) fn indice(&mut self) -> Result<Vec<OutlineItem>, EngineError> {
+        if self.locked {
+            return Err(EngineError::Locked);
+        }
+        fn convertir(o: &mupdf::Outline) -> OutlineItem {
+            OutlineItem {
+                title: o.title.clone(),
+                page: o.dest.as_ref().map(|d| d.loc.page_number),
+                children: o.down.iter().map(convertir).collect(),
+            }
+        }
+        Ok(self.pdf.outlines()?.iter().map(convertir).collect())
+    }
 }
+
+/// Tope de resultados de una búsqueda.
+pub(crate) const MAX_RESULTADOS: u32 = 1000;

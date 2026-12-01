@@ -6,7 +6,7 @@
 
 use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
-use crate::{DocId, DocInfo, EngineError, OpenOutcome, RenderedPage};
+use crate::{DocId, DocInfo, EngineError, OpenOutcome, OutlineItem, RenderedPage, SearchHit};
 use std::sync::Arc;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -104,5 +104,15 @@ impl Engine {
             e.cache.put(k, p.clone());
             Ok((*p).clone())
         })
+    }
+
+    /// Busca texto en todo el documento (sin distinguir mayúsculas). Máx. 1000 resultados.
+    pub fn search(&self, id: DocId, query: &str) -> Result<Vec<SearchHit>, EngineError> {
+        let query = query.to_owned();
+        self.ejecutar(move |e| e.doc(id)?.buscar(&query))
+    }
+
+    pub fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>, EngineError> {
+        self.ejecutar(move |e| e.doc(id)?.indice())
     }
 }
