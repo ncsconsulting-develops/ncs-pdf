@@ -1,0 +1,37 @@
+# NCS PDF
+
+Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y convertir PDF.
+Hecho por **NCS Developer**, sin depender de software comercial.
+
+> Estado: en construcción (etapa 1: lector e impresión).
+
+## Etapas
+
+1. Lector e impresión.
+2. Organizar páginas (juntar, separar, reordenar, rotar, borrar).
+3. Firma visual (con el mouse o con un timbre de imagen).
+4. Firma digital con certificado (.p12/.pfx, Llavero de macOS, token USB PKCS#11) y verificación.
+5. Conversiones (PDF ↔ Word, imágenes, texto; documentos de oficina → PDF).
+
+## Compilar (macOS)
+
+Requisitos: Rust 1.100+, Node 22+, Xcode Command Line Tools.
+
+```bash
+source scripts/entorno.sh   # compila en ~/ncs-build/ncs-pdf (fuera de iCloud)
+cargo test --workspace
+cd app && npm install && npx tauri dev
+```
+
+La primera compilación de MuPDF tarda varios minutos.
+
+## Privacidad
+
+NCS PDF no envía tus documentos a ningún lado: no tiene telemetría, analítica ni nube.
+
+## Licencia
+
+© 2026 NCS Developer. NCS PDF es software libre: puedes redistribuirlo y modificarlo bajo los términos de la
+**GNU Affero General Public License, versión 3 o posterior** (ver [LICENSE](LICENSE)).
+Usa [MuPDF](https://mupdf.com) de Artifex (AGPL-3.0). Avisos de terceros en
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

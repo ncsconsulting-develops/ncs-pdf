@@ -1,0 +1,17 @@
+[graph]
+all-features = false
+
+[licenses]
+allow = [
+  "AGPL-3.0", "AGPL-3.0-only", "AGPL-3.0-or-later", "GPL-3.0", "GPL-3.0-or-later",
+  "LGPL-2.1", "LGPL-2.1-or-later", "LGPL-3.0", "LGPL-3.0-or-later", "MPL-2.0",
+  "MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause",
+  "ISC", "Zlib", "Unicode-3.0", "Unicode-DFS-2016", "CC0-1.0", "BSL-1.0", "0BSD",
+]
+confidence-threshold = 0.9
+unused-allowed-license = "allow"
+
+[[licenses.clarify]]
+crate = "ncs-pdf-core"
+expression = "AGPL-3.0-or-later"
+license-files = []
