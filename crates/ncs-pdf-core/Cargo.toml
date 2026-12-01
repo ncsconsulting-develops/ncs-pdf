@@ -9,3 +9,8 @@ repository.workspace = true
 
 [dependencies]
 mupdf.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"

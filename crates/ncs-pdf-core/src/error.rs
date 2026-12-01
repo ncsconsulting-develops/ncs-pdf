@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 NCS Developer
+
+use serde::Serialize;
+
+/// Errores del motor. Se serializan con la etiqueta `tipo` para que la interfaz los traduzca.
+#[derive(Debug, Clone, PartialEq, thiserror::Error, Serialize)]
+#[serde(tag = "tipo", content = "detalle")]
+pub enum EngineError {
+    #[error("el archivo no existe")]
+    NotFound,
+    #[error("el archivo no es un PDF")]
+    NotAPdf,
+    #[error("el PDF está dañado: {0}")]
+    Corrupt(String),
+    #[error("el PDF pide contraseña")]
+    Locked,
+    #[error("el documento no está abierto")]
+    NoSuchDoc,
+    #[error("la página {page} no existe (el documento tiene {count})")]
+    PageOutOfRange { page: u32, count: u32 },
+    #[error("error interno: {0}")]
+    Internal(String),
+}
+
+impl From<mupdf::Error> for EngineError {
+    fn from(e: mupdf::Error) -> Self {
+        EngineError::Internal(e.to_string())
+    }
+}

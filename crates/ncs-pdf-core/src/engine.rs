@@ -1,0 +1,90 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 NCS Developer
+
+//! El motor vive en un hilo propio: los tipos de MuPDF no son `Send` (su contexto es por hilo).
+//! El resto del programa le manda trabajos por un canal y espera la respuesta.
+
+use crate::doc::Doc;
+use crate::{DocId, DocInfo, EngineError, OpenOutcome};
+use std::collections::HashMap;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::Path;
+use std::sync::mpsc::{channel, Sender};
+
+pub(crate) struct Estado {
+    pub(crate) docs: HashMap<DocId, Doc>,
+    siguiente: u64,
+}
+
+impl Estado {
+    pub(crate) fn doc(&mut self, id: DocId) -> Result<&mut Doc, EngineError> {
+        self.docs.get_mut(&id).ok_or(EngineError::NoSuchDoc)
+    }
+}
+
+type Trabajo = Box<dyn FnOnce(&mut Estado) + Send>;
+
+/// Acceso al motor. Clonable y usable desde cualquier hilo.
+#[derive(Clone)]
+pub struct Engine {
+    tx: Sender<Trabajo>,
+}
+
+impl Engine {
+    pub fn start() -> Engine {
+        let (tx, rx) = channel::<Trabajo>();
+        std::thread::Builder::new()
+            .name("ncs-pdf-motor".into())
+            .spawn(move || {
+                let mut estado = Estado { docs: HashMap::new(), siguiente: 1 };
+                for trabajo in rx {
+                    trabajo(&mut estado);
+                }
+            })
+            .expect("no se pudo crear el hilo del motor");
+        Engine { tx }
+    }
+
+    /// Ejecuta `f` en el hilo del motor y espera el resultado. Un pánico dentro se convierte en `Internal`.
+    pub(crate) fn ejecutar<R: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Estado) -> Result<R, EngineError> + Send + 'static,
+    ) -> Result<R, EngineError> {
+        let (rtx, rrx) = channel();
+        let trabajo: Trabajo = Box::new(move |estado| {
+            let r = catch_unwind(AssertUnwindSafe(|| f(estado)))
+                .unwrap_or_else(|_| Err(EngineError::Internal("fallo inesperado en el motor".into())));
+            let _ = rtx.send(r);
+        });
+        self.tx.send(trabajo).map_err(|_| EngineError::Internal("el motor no está disponible".into()))?;
+        rrx.recv().map_err(|_| EngineError::Internal("el motor no respondió".into()))?
+    }
+
+    pub fn open(&self, path: &Path) -> Result<OpenOutcome, EngineError> {
+        let path = path.to_path_buf();
+        self.ejecutar(move |e| {
+            let doc = Doc::abrir(&path)?;
+            let id = DocId(e.siguiente);
+            e.siguiente += 1;
+            let locked = doc.locked;
+            e.docs.insert(id, doc);
+            Ok(OpenOutcome { id, locked })
+        })
+    }
+
+    pub fn unlock(&self, id: DocId, password: &str) -> Result<bool, EngineError> {
+        let password = password.to_owned();
+        self.ejecutar(move |e| e.doc(id)?.desbloquear(&password))
+    }
+
+    pub fn info(&self, id: DocId) -> Result<DocInfo, EngineError> {
+        self.ejecutar(move |e| e.doc(id)?.info())
+    }
+
+    pub fn close(&self, id: DocId) {
+        let _ = self.ejecutar(move |e| {
+            e.docs.remove(&id);
+            Ok(())
+        });
+    }
+}
