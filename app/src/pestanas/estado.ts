@@ -14,6 +14,8 @@ export interface Pestana {
   /** Página actual, base 0. */
   pagina: number;
   zoom: number;
+  /** Sube cada vez que hay que llevar el visor a `pagina` (miniatura, búsqueda, campo de página). */
+  salto: number;
 }
 
 export interface Estado {
@@ -28,7 +30,7 @@ export type Accion =
   | { tipo: "error"; clave: string; error: EngineError }
   | { tipo: "cerrar"; clave: string }
   | { tipo: "activar"; clave: string }
-  | { tipo: "irAPagina"; clave: string; pagina: number }
+  | { tipo: "irAPagina"; clave: string; pagina: number; saltar?: boolean }
   | { tipo: "zoom"; clave: string; zoom: number };
 
 export const inicial: Estado = { pestanas: [], activa: null };
@@ -45,7 +47,7 @@ export function reducir(e: Estado, a: Accion): Estado {
       return {
         pestanas: [
           ...e.pestanas,
-          { clave: a.clave, id: null, ruta: a.ruta, titulo: nombreArchivo(a.ruta), estado: "cargando", pagina: 0, zoom: 1 },
+          { clave: a.clave, id: null, ruta: a.ruta, titulo: nombreArchivo(a.ruta), estado: "cargando", pagina: 0, zoom: 1, salto: 0 },
         ],
         activa: a.clave,
       };
@@ -68,9 +70,11 @@ export function reducir(e: Estado, a: Accion): Estado {
     case "irAPagina":
       return cambiar(e, a.clave, (p) => {
         const max = (p.info?.page_count ?? 1) - 1;
-        return { ...p, pagina: Math.max(0, Math.min(max, Math.round(a.pagina))) };
+        return { ...p, pagina: Math.max(0, Math.min(max, Math.round(a.pagina))), salto: p.salto + (a.saltar ? 1 : 0) };
       });
     case "zoom":
       return cambiar(e, a.clave, (p) => ({ ...p, zoom: a.zoom }));
   }
 }
+
+export const existe = (e: Estado, clave: string) => e.pestanas.some((p) => p.clave === clave);

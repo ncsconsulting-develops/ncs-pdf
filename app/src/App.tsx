@@ -8,11 +8,11 @@ import * as api from "./api";
 import { DialogoContrasena } from "./dialogos/DialogoContrasena";
 import { t } from "./i18n";
 import { BarraPestanas } from "./pestanas/BarraPestanas";
-import { inicial, reducir, type Pestana } from "./pestanas/estado";
+import { existe, inicial, reducir, type Pestana } from "./pestanas/estado";
 import { Miniaturas } from "./visor/Miniaturas";
 import { Visor } from "./visor/Visor";
 import { BarraBusqueda } from "./busqueda/BarraBusqueda";
-import { anterior, aplanar, siguiente, type Resultado } from "./busqueda/resultados";
+import { anterior, aplanar, siguiente, vigente, type Resultado } from "./busqueda/resultados";
 import { PanelIndice } from "./indice/PanelIndice";
 import { AcercaDe } from "./dialogos/AcercaDe";
 import { instalarMenu } from "./menu/construir";
@@ -33,7 +33,6 @@ export function App() {
   const [busq, setBusq] = useState(vacia);
   /** Contraseñas de las pestañas cifradas, solo en memoria (para imprimir). */
   const contrasenas = useRef(new Map<string, string>());
-  const [salto, setSalto] = useState<{ pagina: number; seq: number } | null>(null);
   const anchoVisor = useRef(800);
   const estadoRef = useRef(estado);
   estadoRef.current = estado;
@@ -57,6 +56,11 @@ export function App() {
       despachar({ tipo: "abrir", clave, ruta });
       try {
         const r = await api.abrirDocumento(ruta);
+        // La pestaña se cerró mientras abría: liberar el documento en el motor.
+        if (!existe(estadoRef.current, clave)) {
+          api.cerrarDocumento(r.id).catch(() => {});
+          return;
+        }
         if (r.locked) despachar({ tipo: "bloqueada", clave, id: r.id });
         else await cargarInfo(clave, r.id);
       } catch (e) {
@@ -107,12 +111,14 @@ export function App() {
   }, [abrirRuta]);
 
   const irA = useCallback((clave: string, pagina: number) => {
-    despachar({ tipo: "irAPagina", clave, pagina });
-    setSalto((s) => ({ pagina, seq: (s?.seq ?? 0) + 1 }));
+    despachar({ tipo: "irAPagina", clave, pagina, saltar: true });
   }, []);
 
   // La búsqueda es de la pestaña activa: al cambiar de pestaña se cierra.
+  // `busquedaSeq` invalida resultados que lleguen tarde (otra búsqueda u otra pestaña).
+  const busquedaSeq = useRef(0);
   useEffect(() => {
+    busquedaSeq.current++;
     setBusq(vacia);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [estado.activa]);
@@ -128,12 +134,17 @@ export function App() {
       irA(p.clave, busq.resultados[i].page);
       return;
     }
+    if (busq.buscando) return;
+    const pedido = { clave: p.clave, seq: ++busquedaSeq.current };
+    const sigue = () => vigente(pedido, { activa: estadoRef.current.activa, seq: busquedaSeq.current });
     setBusq((b) => ({ ...b, buscando: true }));
     try {
       const resultados = aplanar(await api.buscar(p.id, consulta));
+      if (!sigue()) return;
       setBusq((b) => ({ ...b, buscando: false, buscado: consulta, resultados, actual: resultados.length ? 0 : -1 }));
       if (resultados.length) irA(p.clave, resultados[0].page);
     } catch (e) {
+      if (!sigue()) return;
       setBusq((b) => ({ ...b, buscando: false }));
       setAviso(t(`errores.${api.comoError(e).tipo}`));
     }
@@ -317,12 +328,15 @@ export function App() {
                 buscado={busq.buscado !== null && busq.buscado === busq.texto.trim()}
                 onTexto={(texto) => setBusq((b) => ({ ...b, texto }))}
                 onBuscar={(atras) => buscarEn(activa, atras)}
-                onCerrar={() => setBusq(vacia)}
+                onCerrar={() => {
+                  busquedaSeq.current++;
+                  setBusq(vacia);
+                }}
               />
             )}
             <Visor
               capa={(n) =>
-                busq.resultados.map((r, i) =>
+                (busq.abierta ? busq.resultados : []).map((r, i) =>
                   r.page !== n ? null : (
                     <div
                       key={i}
@@ -341,7 +355,7 @@ export function App() {
               id={activa.id}
               paginas={activa.info.pages}
               zoom={activa.zoom}
-              salto={salto}
+              salto={{ pagina: activa.pagina, seq: activa.salto }}
               onAncho={(a) => (anchoVisor.current = a)}
               onPaginaVisible={(n) => n !== activa.pagina && despachar({ tipo: "irAPagina", clave: activa.clave, pagina: n })}
             />

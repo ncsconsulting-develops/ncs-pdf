@@ -27,6 +27,9 @@ impl Estado {
 
 type Trabajo = Box<dyn FnOnce(&mut Estado) + Send>;
 
+/// Tope de píxeles de una página dibujada (~40 MP ≈ 120 MB en RGB): evita quedarse sin memoria con páginas enormes.
+pub const MAX_PIXELES: u64 = 40_000_000;
+
 /// Acceso al motor. Clonable y usable desde cualquier hilo.
 #[derive(Clone)]
 pub struct Engine {

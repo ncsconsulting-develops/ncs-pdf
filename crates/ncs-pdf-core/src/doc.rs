@@ -84,6 +84,10 @@ impl Doc {
             return Err(EngineError::PageOutOfRange { page: pagina, count });
         }
         let page = self.pdf.load_page(pagina as i32)?;
+        let b = page.bounds()?;
+        let area = ((b.x1 - b.x0) * (b.y1 - b.y0)).max(1.0) as f64;
+        let tope = (crate::MAX_PIXELES as f64 / area).sqrt() as f32 * 0.999;
+        let escala = escala.min(tope);
         let pix = page.to_pixmap(&Matrix::new_scale(escala, escala), &Colorspace::device_rgb(), false, true)?;
         let mut png = Vec::new();
         pix.write_to(&mut png, ImageFormat::PNG)?;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import { expect, test } from "vitest";
-import { inicial, reducir, type Estado } from "./estado";
+import { existe, inicial, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
 
 const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842 }, { width: 595, height: 842 }], title: null, path: "/a.pdf" };
@@ -60,4 +60,28 @@ test("zoom cambia solo esa pestaña", () => {
 test("buscarPorRuta encuentra una pestaña ya abierta", () => {
   const e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" });
   expect(e.pestanas.find((p) => p.ruta === "/a.pdf")?.clave).toBe("a");
+});
+
+test("saltar en una pestaña no mueve las otras", () => {
+  const e = con(
+    { tipo: "abrir", clave: "a", ruta: "/a.pdf" },
+    { tipo: "lista", clave: "a", id: 1, info },
+    { tipo: "abrir", clave: "b", ruta: "/b.pdf" },
+    { tipo: "lista", clave: "b", id: 2, info },
+    { tipo: "irAPagina", clave: "a", pagina: 1, saltar: true },
+  );
+  const a = e.pestanas.find((p) => p.clave === "a")!;
+  const b = e.pestanas.find((p) => p.clave === "b")!;
+  expect(a.salto).toBe(1);
+  expect(b.salto).toBe(0);
+  expect(b.pagina).toBe(0);
+});
+test("seguir el desplazamiento no cuenta como salto", () => {
+  const e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "lista", clave: "a", id: 1, info }, { tipo: "irAPagina", clave: "a", pagina: 1 });
+  expect(e.pestanas[0].salto).toBe(0);
+});
+test("existe dice si la pestaña sigue abierta", () => {
+  const e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "cerrar", clave: "a" });
+  expect(existe(e, "a")).toBe(false);
+  expect(existe(con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }), "a")).toBe(true);
 });

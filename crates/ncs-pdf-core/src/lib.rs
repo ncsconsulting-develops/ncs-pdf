@@ -9,7 +9,7 @@ mod engine;
 mod error;
 mod types;
 
-pub use engine::Engine;
+pub use engine::{Engine, MAX_PIXELES};
 pub use error::EngineError;
 pub use cache::CACHE_MAX_BYTES;
 pub use types::{DocId, DocInfo, OpenOutcome, OutlineItem, PageSize, RectPt, RenderedPage, SearchHit};

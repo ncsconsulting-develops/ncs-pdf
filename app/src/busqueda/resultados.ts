@@ -14,3 +14,7 @@ export function aplanar(hits: SearchHit[]): Resultado[] {
 
 export const siguiente = (i: number, total: number) => (total === 0 ? -1 : (i + 1) % total);
 export const anterior = (i: number, total: number) => (total === 0 ? -1 : (i - 1 + total) % total);
+
+/** Un resultado llega tarde: solo vale si sigue activa la pestaña que buscó y no hubo otra búsqueda. */
+export const vigente = (pedido: { clave: string; seq: number }, ahora: { activa: string | null; seq: number }) =>
+  pedido.clave === ahora.activa && pedido.seq === ahora.seq;

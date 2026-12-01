@@ -5,7 +5,6 @@
 
 use objc2::rc::Retained;
 use objc2::{AnyThread, MainThreadMarker};
-use objc2_app_kit::NSWindow;
 use objc2_foundation::{NSData, NSString};
 use objc2_pdf_kit::{PDFDocument, PDFPrintScalingMode};
 use std::sync::Arc;
@@ -27,13 +26,15 @@ pub(crate) fn documento(bytes: &[u8], contrasena: Option<&str>) -> Result<Retain
     Ok(doc)
 }
 
-/// Abre el diálogo de impresión de macOS como hoja de `ventana`. Vuelve enseguida; el diálogo sigue solo.
+/// Abre el diálogo de impresión de macOS (modal). Vuelve enseguida; el diálogo corre en el hilo principal.
 pub fn imprimir_pdf(bytes: Arc<Vec<u8>>, contrasena: Option<String>, ventana: &tauri::WebviewWindow) -> Result<(), String> {
     // Validar antes de pasar al hilo principal, para poder devolver el error.
     documento(&bytes, contrasena.as_deref())?;
+    let turno = super::Turno::tomar().ok_or_else(|| "ya hay una impresión en curso".to_string())?;
     let v = ventana.clone();
     ventana
         .run_on_main_thread(move || {
+            let _turno = turno; // se libera al salir de esta función, con el diálogo ya cerrado
             let Some(mtm) = MainThreadMarker::new() else { return };
             let Ok(doc) = documento(&bytes, contrasena.as_deref()) else { return };
             // kPDFPrintPageScaleDownToFit = 2: achica lo que no entra, no agranda.
@@ -41,10 +42,9 @@ pub fn imprimir_pdf(bytes: Arc<Vec<u8>>, contrasena: Option<String>, ventana: &t
             else {
                 return;
             };
-            let Ok(puntero) = v.ns_window() else { return };
-            // SAFETY: Tauri devuelve el NSWindow vivo de esta ventana; se usa en el hilo principal.
-            let ns_window: &NSWindow = unsafe { &*(puntero as *const NSWindow) };
-            unsafe { op.runOperationModalForWindow_delegate_didRunSelector_contextInfo(ns_window, None, None, std::ptr::null_mut()) };
+            // Modal de la app (no hoja): vuelve cuando el diálogo se cierra, así el turno se libera a tiempo.
+            let _ = v;
+            op.runOperation();
         })
         .map_err(|e| e.to_string())
 }

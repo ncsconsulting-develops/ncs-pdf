@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import { expect, test } from "vitest";
-import { anterior, aplanar, siguiente } from "./resultados";
+import { anterior, aplanar, siguiente, vigente } from "./resultados";
 
 const r = (x: number) => ({ x0: x, y0: 0, x1: x + 1, y1: 1 });
 
@@ -25,4 +25,10 @@ test("siguiente y anterior dan la vuelta", () => {
 test("sin resultados devuelve -1", () => {
   expect(siguiente(0, 0)).toBe(-1);
   expect(anterior(0, 0)).toBe(-1);
+});
+
+test("un resultado solo vale para la búsqueda y pestaña que lo pidieron", () => {
+  expect(vigente({ clave: "a", seq: 3 }, { activa: "a", seq: 3 })).toBe(true);
+  expect(vigente({ clave: "a", seq: 3 }, { activa: "b", seq: 3 })).toBe(false);
+  expect(vigente({ clave: "a", seq: 3 }, { activa: "a", seq: 4 })).toBe(false);
 });

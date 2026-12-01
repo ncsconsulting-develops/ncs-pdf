@@ -78,3 +78,17 @@ fn perf_500_pages_first_page() {
     let ms = t.elapsed().as_millis();
     assert!(ms < 1000, "tardó {ms} ms");
 }
+
+#[test]
+fn render_huge_page_is_pixel_capped() {
+    // Página A0 (2384×3370 pt) a escala 8: sin tope serían ~514 megapíxeles.
+    let pdf = pdf_con_texto(&["póster"]);
+    let pdf = String::from_utf8_lossy(&pdf).replace("/MediaBox [0 0 595 842]", "/MediaBox [0 0 2384 3370]");
+    // Reescribir el MediaBox cambia offsets; MuPDF repara el xref.
+    let (_d, ruta) = escribir_tmp("a0.pdf", pdf.as_bytes());
+    let motor = Engine::start();
+    let id = motor.open(&ruta).unwrap().id;
+    let p = motor.render(id, 0, 8.0).unwrap();
+    assert!((p.width as u64) * (p.height as u64) <= ncs_pdf_core::MAX_PIXELES, "{}×{}", p.width, p.height);
+    assert!(p.width > 2000, "no debe achicar de más: {}", p.width);
+}
