@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 NCS Developer
+
+// Puente con el motor (Rust). Los tipos son espejo de ncs-pdf-core.
+import { invoke } from "@tauri-apps/api/core";
+
+export type DocId = number;
+export interface OpenOutcome { id: DocId; locked: boolean }
+export interface PageSize { width: number; height: number }
+export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string }
+export interface RectPt { x0: number; y0: number; x1: number; y1: number }
+export interface SearchHit { page: number; rects: RectPt[] }
+export interface OutlineItem { title: string; page: number | null; children: OutlineItem[] }
+export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "Internal";
+export interface EngineError { tipo: TipoError; detalle?: unknown }
+
+export const abrirDocumento = (ruta: string) => invoke<OpenOutcome>("abrir_documento", { ruta });
+export const desbloquear = (id: DocId, contrasena: string) => invoke<boolean>("desbloquear", { id, contrasena });
+export const infoDocumento = (id: DocId) => invoke<DocInfo>("info_documento", { id });
+export const buscar = (id: DocId, texto: string) => invoke<SearchHit[]>("buscar", { id, texto });
+export const indice = (id: DocId) => invoke<OutlineItem[]>("indice", { id });
+export const cerrarDocumento = (id: DocId) => invoke<void>("cerrar_documento", { id });
+export const archivosPendientes = () => invoke<string[]>("archivos_pendientes");
+
+const enWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
+
+/** URL de la imagen de una página (base 0). `escala` = píxeles por punto PDF. */
+export function urlPagina(id: DocId, pagina: number, escala: number): string {
+  const base = enWindows ? "http://ncspdf.localhost" : "ncspdf://localhost";
+  return `${base}/pagina/${id}/${pagina}?escala=${escala.toFixed(2)}`;
+}
+
+/** Los errores del motor llegan como { tipo, detalle }; cualquier otra cosa se trata como interna. */
+export function comoError(e: unknown): EngineError {
+  if (e && typeof e === "object" && "tipo" in e) return e as EngineError;
+  return { tipo: "Internal", detalle: String(e) };
+}

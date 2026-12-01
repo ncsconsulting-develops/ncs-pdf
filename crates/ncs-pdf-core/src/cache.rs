@@ -58,6 +58,7 @@ impl Cache {
         }
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn bytes_usados(&self) -> usize {
         self.usados
     }

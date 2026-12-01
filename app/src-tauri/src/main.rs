@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 NCS Developer
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod comandos;
+mod protocolo;
+
+use comandos::Pendientes;
+use ncs_pdf_core::Engine;
+use tauri::{Emitter, Manager};
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(Engine::start())
+        .manage(Pendientes::default())
+        .register_asynchronous_uri_scheme_protocol("ncspdf", |ctx, pedido, responder| {
+            let motor = ctx.app_handle().state::<Engine>().inner().clone();
+            let path = pedido.uri().path().to_owned();
+            let query = pedido.uri().query().map(str::to_owned);
+            tauri::async_runtime::spawn_blocking(move || {
+                responder.respond(protocolo::responder(&motor, &path, query.as_deref()));
+            });
+        })
+        .invoke_handler(tauri::generate_handler![
+            comandos::abrir_documento,
+            comandos::desbloquear,
+            comandos::info_documento,
+            comandos::buscar,
+            comandos::indice,
+            comandos::cerrar_documento,
+            comandos::archivos_pendientes,
+        ])
+        .build(tauri::generate_context!())
+        .expect("no se pudo iniciar NCS PDF");
+
+    app.run(|app, evento| {
+        // macOS: doble clic en un PDF del Finder o «Abrir con… → NCS PDF».
+        #[cfg(target_os = "macos")]
+        if let tauri::RunEvent::Opened { urls } = evento {
+            let rutas: Vec<String> = urls
+                .iter()
+                .filter_map(|u| u.to_file_path().ok())
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect();
+            app.state::<Pendientes>().0.lock().unwrap().extend(rutas.clone());
+            let _ = app.emit("abrir-archivos", rutas);
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = (app, evento);
+    });
+}
