@@ -11,6 +11,9 @@ import { BarraPestanas } from "./pestanas/BarraPestanas";
 import { inicial, reducir, type Pestana } from "./pestanas/estado";
 import { Miniaturas } from "./visor/Miniaturas";
 import { Visor } from "./visor/Visor";
+import { BarraBusqueda } from "./busqueda/BarraBusqueda";
+import { anterior, aplanar, siguiente, type Resultado } from "./busqueda/resultados";
+import { PanelIndice } from "./indice/PanelIndice";
 import { acercar, ajustarAncho, alejar } from "./visor/zoom";
 
 let contador = 0;
@@ -20,6 +23,10 @@ export function App() {
   const [estado, despachar] = useReducer(reducir, inicial);
   const [lateral, setLateral] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [panel, setPanel] = useState<"paginas" | "indice">("paginas");
+  const [indices, setIndices] = useState<Record<string, api.OutlineItem[]>>({});
+  const vacia = { abierta: false, texto: "", buscado: null as string | null, resultados: [] as Resultado[], actual: -1, buscando: false };
+  const [busq, setBusq] = useState(vacia);
   /** Contraseñas de las pestañas cifradas, solo en memoria (para imprimir). */
   const contrasenas = useRef(new Map<string, string>());
   const [salto, setSalto] = useState<{ pagina: number; seq: number } | null>(null);
@@ -32,6 +39,7 @@ export function App() {
   const cargarInfo = useCallback(async (clave: string, id: api.DocId) => {
     try {
       despachar({ tipo: "lista", clave, id, info: await api.infoDocumento(id) });
+      api.indice(id).then((items) => setIndices((m) => ({ ...m, [clave]: items }))).catch(() => {});
     } catch (e) {
       despachar({ tipo: "error", clave, error: api.comoError(e) });
     }
@@ -99,6 +107,34 @@ export function App() {
     setSalto((s) => ({ pagina, seq: (s?.seq ?? 0) + 1 }));
   }, []);
 
+  // La búsqueda es de la pestaña activa: al cambiar de pestaña se cierra.
+  useEffect(() => {
+    setBusq(vacia);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [estado.activa]);
+
+  const buscarEn = async (p: Pestana, haciaAtras: boolean) => {
+    const consulta = busq.texto.trim();
+    if (!consulta || p.id == null) return;
+    if (consulta === busq.buscado) {
+      const n = busq.resultados.length;
+      const i = haciaAtras ? anterior(busq.actual, n) : siguiente(busq.actual, n);
+      if (i < 0) return;
+      setBusq((b) => ({ ...b, actual: i }));
+      irA(p.clave, busq.resultados[i].page);
+      return;
+    }
+    setBusq((b) => ({ ...b, buscando: true }));
+    try {
+      const resultados = aplanar(await api.buscar(p.id, consulta));
+      setBusq((b) => ({ ...b, buscando: false, buscado: consulta, resultados, actual: resultados.length ? 0 : -1 }));
+      if (resultados.length) irA(p.clave, resultados[0].page);
+    } catch (e) {
+      setBusq((b) => ({ ...b, buscando: false }));
+      setAviso(t(`errores.${api.comoError(e).tipo}`));
+    }
+  };
+
   // Atajos de teclado.
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
@@ -120,6 +156,9 @@ export function App() {
       } else if (p && k === "w") {
         e.preventDefault();
         cerrar(p.clave);
+      } else if (p?.estado === "lista" && k === "f") {
+        e.preventDefault();
+        setBusq((b) => ({ ...b, abierta: true }));
       } else if (p && k === "p") {
         e.preventDefault();
         imprimirPestana(p);
@@ -171,6 +210,9 @@ export function App() {
                 ↔
               </button>
             </div>
+            <button onClick={() => setBusq((b) => ({ ...b, abierta: true }))} title={t("barra.buscar")} aria-label={t("barra.buscar")}>
+              ⌕
+            </button>
             <button onClick={() => imprimirPestana(activa)} title={t("barra.imprimir")}>
               {t("barra.imprimirCorto")}
             </button>
@@ -235,8 +277,55 @@ export function App() {
         )}
         {activa?.estado === "lista" && activa.info && activa.id != null && (
           <>
-            {lateral && <Miniaturas id={activa.id} paginas={activa.info.pages} actual={activa.pagina} onIr={(n) => irA(activa.clave, n)} />}
+            {lateral && (
+              <aside className="lateral">
+                {(indices[activa.clave]?.length ?? 0) > 0 && (
+                  <div className="lateral-pestanas" role="tablist">
+                    <button role="tab" aria-selected={panel === "paginas"} onClick={() => setPanel("paginas")}>
+                      {t("lateral.miniaturas")}
+                    </button>
+                    <button role="tab" aria-selected={panel === "indice"} onClick={() => setPanel("indice")}>
+                      {t("lateral.indice")}
+                    </button>
+                  </div>
+                )}
+                {panel === "indice" && (indices[activa.clave]?.length ?? 0) > 0 ? (
+                  <PanelIndice items={indices[activa.clave]} onIr={(n) => irA(activa.clave, n)} />
+                ) : (
+                  <Miniaturas id={activa.id} paginas={activa.info.pages} actual={activa.pagina} onIr={(n) => irA(activa.clave, n)} />
+                )}
+              </aside>
+            )}
+            <div className="columna-visor">
+            {busq.abierta && (
+              <BarraBusqueda
+                texto={busq.texto}
+                total={busq.resultados.length}
+                actual={busq.actual}
+                buscando={busq.buscando}
+                buscado={busq.buscado !== null && busq.buscado === busq.texto.trim()}
+                onTexto={(texto) => setBusq((b) => ({ ...b, texto }))}
+                onBuscar={(atras) => buscarEn(activa, atras)}
+                onCerrar={() => setBusq(vacia)}
+              />
+            )}
             <Visor
+              capa={(n) =>
+                busq.resultados.map((r, i) =>
+                  r.page !== n ? null : (
+                    <div
+                      key={i}
+                      className={"resaltado" + (i === busq.actual ? " resaltado-actual" : "")}
+                      style={{
+                        left: r.rect.x0 * activa.zoom,
+                        top: r.rect.y0 * activa.zoom,
+                        width: (r.rect.x1 - r.rect.x0) * activa.zoom,
+                        height: (r.rect.y1 - r.rect.y0) * activa.zoom,
+                      }}
+                    />
+                  ),
+                )
+              }
               key={activa.clave}
               id={activa.id}
               paginas={activa.info.pages}
@@ -245,6 +334,7 @@ export function App() {
               onAncho={(a) => (anchoVisor.current = a)}
               onPaginaVisible={(n) => n !== activa.pagina && despachar({ tipo: "irAPagina", clave: activa.clave, pagina: n })}
             />
+            </div>
           </>
         )}
       </main>
