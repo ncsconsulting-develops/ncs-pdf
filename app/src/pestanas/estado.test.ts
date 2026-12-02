@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import { existe, inicial, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
 
-const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842 }, { width: 595, height: 842 }], title: null, path: "/a.pdf" };
+const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false };
 
 function con(...acciones: Parameters<typeof reducir>[1][]): Estado {
   return acciones.reduce(reducir, inicial);

@@ -6,12 +6,15 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type DocId = number;
 export interface OpenOutcome { id: DocId; locked: boolean }
-export interface PageSize { width: number; height: number }
-export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string }
+/** `rotacion`: /Rotate original de la página (0, 90, 180 o 270); `width`/`height` ya rotados. */
+export interface PageSize { width: number; height: number; rotacion: number }
+export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean }
+/** Una página de una receta. `rotacion`: la agregada por el usuario (múltiplo de 90). */
+export interface PaginaRef { doc: DocId; page: number; rotacion: number }
 export interface RectPt { x0: number; y0: number; x1: number; y1: number }
 export interface SearchHit { page: number; rects: RectPt[] }
 export interface OutlineItem { title: string; page: number | null; children: OutlineItem[] }
-export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "Internal";
+export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Internal";
 export interface EngineError { tipo: TipoError; detalle?: unknown }
 
 export const abrirDocumento = (ruta: string) => invoke<OpenOutcome>("abrir_documento", { ruta });
@@ -21,6 +24,9 @@ export const buscar = (id: DocId, texto: string) => invoke<SearchHit[]>("buscar"
 export const indice = (id: DocId) => invoke<OutlineItem[]>("indice", { id });
 export const cerrarDocumento = (id: DocId) => invoke<void>("cerrar_documento", { id });
 export const imprimir = (id: DocId, contrasena: string | null) => invoke<void>("imprimir", { id, contrasena });
+export const componer = (paginas: PaginaRef[], destino: string) => invoke<void>("componer", { paginas, destino });
+export const separar = (grupos: PaginaRef[][], carpeta: string, base: string) =>
+  invoke<string[]>("separar", { grupos, carpeta, base });
 export const archivosPendientes = () => invoke<string[]>("archivos_pendientes");
 
 const enWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);

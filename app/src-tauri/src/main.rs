@@ -35,6 +35,8 @@ fn main() {
             comandos::cerrar_documento,
             comandos::archivos_pendientes,
             comandos::imprimir,
+            comandos::componer,
+            comandos::separar,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar NCS PDF");

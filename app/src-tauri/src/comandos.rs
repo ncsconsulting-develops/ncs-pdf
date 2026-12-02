@@ -3,8 +3,8 @@
 
 //! Comandos que la interfaz llama con `invoke`. El motor bloquea, así que cada llamada va a un hilo aparte.
 
-use ncs_pdf_core::{DocId, DocInfo, Engine, EngineError, OpenOutcome, OutlineItem, SearchHit};
-use std::path::PathBuf;
+use ncs_pdf_core::{DocId, DocInfo, Engine, EngineError, OpenOutcome, OutlineItem, PaginaRef, SearchHit};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::State;
 
@@ -68,6 +68,47 @@ pub async fn imprimir(
     crate::imprimir::imprimir_pdf(bytes, contrasena, &ventana)
 }
 
+/// Guarda la receta `paginas` como un PDF nuevo en `destino` (escritura atómica).
+#[tauri::command]
+pub async fn componer(motor: State<'_, Engine>, paginas: Vec<PaginaRef>, destino: String) -> Result<(), EngineError> {
+    en_hilo(&motor, move |m| m.componer(paginas, PathBuf::from(destino))).await
+}
+
+/// Guarda cada grupo como `<base>-parte-<n>.pdf` en `carpeta`, sin pisar archivos. Devuelve las rutas escritas.
+#[tauri::command]
+pub async fn separar(
+    motor: State<'_, Engine>,
+    grupos: Vec<Vec<PaginaRef>>,
+    carpeta: String,
+    base: String,
+) -> Result<Vec<String>, EngineError> {
+    en_hilo(&motor, move |m| separar_en(&m, grupos, Path::new(&carpeta), &base)).await
+}
+
+pub(crate) fn separar_en(motor: &Engine, grupos: Vec<Vec<PaginaRef>>, carpeta: &Path, base: &str) -> Result<Vec<String>, EngineError> {
+    let total = grupos.len();
+    let mut escritas = Vec::with_capacity(total);
+    for (i, grupo) in grupos.into_iter().enumerate() {
+        let destino = nombre_libre(carpeta, base, i + 1, total);
+        motor.componer(grupo, destino.clone())?;
+        escritas.push(destino.to_string_lossy().into_owned());
+    }
+    Ok(escritas)
+}
+
+/// `<base>-parte-<n>.pdf` con `n` rellenado según el ancho de `total`; si existe, agrega ` (2)`, ` (3)`…
+pub(crate) fn nombre_libre(carpeta: &Path, base: &str, n: usize, total: usize) -> PathBuf {
+    let ancho = total.max(1).to_string().len();
+    let raiz = format!("{base}-parte-{n:0ancho$}");
+    let mut ruta = carpeta.join(format!("{raiz}.pdf"));
+    let mut k = 2;
+    while ruta.exists() {
+        ruta = carpeta.join(format!("{raiz} ({k}).pdf"));
+        k += 1;
+    }
+    ruta
+}
+
 /// Devuelve (y vacía) los archivos que el sistema pidió abrir antes de que la interfaz escuchara.
 #[tauri::command]
 pub fn archivos_pendientes(pendientes: State<'_, Pendientes>) -> Vec<String> {
@@ -88,6 +129,49 @@ pub fn pdfs_de_argumentos(args: impl IntoIterator<Item = String>) -> Vec<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn carpeta(nombre: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("ncspdf-{nombre}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn nombre_libre_numera_con_ceros() {
+        let dir = carpeta("ceros");
+        assert_eq!(nombre_libre(&dir, "x", 3, 12), dir.join("x-parte-03.pdf"));
+        assert_eq!(nombre_libre(&dir, "x", 3, 9), dir.join("x-parte-3.pdf"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn nombre_libre_no_pisa() {
+        let dir = carpeta("nopisa");
+        std::fs::write(dir.join("x-parte-1.pdf"), b"").unwrap();
+        assert_eq!(nombre_libre(&dir, "x", 1, 2), dir.join("x-parte-1 (2).pdf"));
+        std::fs::write(dir.join("x-parte-1 (2).pdf"), b"").unwrap();
+        assert_eq!(nombre_libre(&dir, "x", 1, 2), dir.join("x-parte-1 (3).pdf"));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn separar_escribe_partes() {
+        let dir = carpeta("separar");
+        let origen = dir.join("origen.pdf");
+        std::fs::write(&origen, crate::pruebas::pdf_paginas(2)).unwrap();
+        let motor = Engine::start();
+        let id = motor.open(&origen).unwrap().id;
+        let pr = |page| PaginaRef { doc: id, page, rotacion: 0 };
+        let rutas = separar_en(&motor, vec![vec![pr(0)], vec![pr(1)]], &dir, "contrato").unwrap();
+        assert_eq!(rutas, vec![dir.join("contrato-parte-1.pdf").to_string_lossy(), dir.join("contrato-parte-2.pdf").to_string_lossy()]);
+        for r in &rutas {
+            let m = Engine::start();
+            let a = m.open(std::path::Path::new(r)).unwrap();
+            assert_eq!(m.info(a.id).unwrap().page_count, 1);
+        }
+        std::fs::remove_dir_all(dir).ok();
+    }
 
     #[test]
     fn solo_pdfs_existentes() {
