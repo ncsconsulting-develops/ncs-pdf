@@ -79,7 +79,8 @@ impl Doc {
         }
         let title = self.pdf.metadata(MetadataName::Title).ok().filter(|t| !t.trim().is_empty());
         let firmado = tiene_campos_de_firma(&self.pdf);
-        let info = DocInfo { page_count: n, pages, title, path: self.path.clone(), firmado, anotaciones };
+        let cifrado = self.pdf.trailer().ok().and_then(|t| t.get_dict("Encrypt").ok().flatten()).is_some();
+        let info = DocInfo { page_count: n, pages, title, path: self.path.clone(), firmado, anotaciones, cifrado };
         self.info = Some(info.clone());
         Ok(info)
     }

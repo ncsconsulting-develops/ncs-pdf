@@ -34,6 +34,8 @@ pub struct DocInfo {
     pub firmado: bool,
     /// `true` si alguna página tiene anotaciones (notas, resaltados, sellos, campos de formulario, enlaces).
     pub anotaciones: bool,
+    /// `true` si el PDF está cifrado (con contraseña de apertura o solo con restricciones de propietario).
+    pub cifrado: bool,
 }
 
 /// Una página de una receta: qué documento, qué página (base 0) y cuánto la rotó el usuario.

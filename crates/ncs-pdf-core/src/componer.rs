@@ -40,95 +40,115 @@ pub(crate) fn componer(estado: &mut Estado, paginas: &[PaginaRef], destino: &Pat
             return Err(EngineError::PageOutOfRange { page: p.page, count });
         }
     }
-    // Orígenes en orden de primera aparición y, de cada uno, sus páginas sin repetir en ese orden.
+    // Orígenes en orden de primera aparición y, de cada uno, su secuencia de páginas (puede repetir).
     let mut orden: Vec<DocId> = Vec::new();
-    let mut usadas: HashMap<DocId, Vec<u32>> = HashMap::new();
-    let mut repetidas = false;
+    let mut secuencias: HashMap<DocId, Vec<u32>> = HashMap::new();
     for p in paginas {
-        let lista = usadas.entry(p.doc).or_insert_with(|| {
-            orden.push(p.doc);
-            Vec::new()
-        });
-        if lista.contains(&p.page) {
-            repetidas = true;
-        } else {
-            lista.push(p.page);
-        }
+        secuencias
+            .entry(p.doc)
+            .or_insert_with(|| {
+                orden.push(p.doc);
+                Vec::new()
+            })
+            .push(p.page);
     }
-    let bytes = if orden.len() == 1 && !repetidas {
-        let mut prep = preparar(estado.doc(orden[0])?, &usadas[&orden[0]])?;
+    let bytes = if orden.len() == 1 {
+        let mut prep = preparar(estado.doc(orden[0])?, &secuencias[&orden[0]], true)?;
         for (k, p) in paginas.iter().enumerate() {
             rotar(&mut prep.paginas[k], p.rotacion)?;
         }
         escribir(&prep.pdf, true)?
     } else {
-        juntar(estado, paginas, &orden, &usadas)?
+        juntar(estado, paginas, &orden, &secuencias)?
     };
     escribir_atomico(destino, &bytes)
 }
 
-/// Copia privada de un origen, reducida a las páginas usadas y en ese orden.
+/// Copia privada de un origen, reducida a una secuencia de páginas (en ese orden; puede repetir).
 struct Preparado {
     pdf: PdfDocument,
-    /// Referencias a las páginas, en el orden nuevo.
+    /// Referencias indirectas a las páginas, en el orden nuevo (una repetida es una copia propia).
     paginas: Vec<PdfObject>,
-    /// Página original de cada posición.
-    originales: Vec<u32>,
-    /// Índice con las páginas ya renumeradas (posiciones del preparado).
+    /// Índice con las páginas renumeradas (posición de la primera aparición).
     indice: Vec<Outline>,
 }
 
-fn abrir_copia(doc: &Doc) -> Result<PdfDocument, EngineError> {
+fn preparar(doc: &Doc, secuencia: &[u32], con_indice: bool) -> Result<Preparado, EngineError> {
     let mut pdf = PdfDocument::from_bytes(&doc.bytes).map_err(|e| EngineError::Corrupt(e.to_string()))?;
     if let Some(c) = &doc.contrasena {
         pdf.authenticate(c)?;
     }
-    Ok(pdf)
-}
-
-fn preparar(doc: &Doc, usadas: &[u32]) -> Result<Preparado, EngineError> {
-    let mut pdf = abrir_copia(doc)?;
     let hojas = hojas_del_arbol(&pdf)?;
-    let mut paginas = Vec::with_capacity(usadas.len());
+    let mut paginas = Vec::with_capacity(secuencia.len());
+    // Objetos de página conservados (la primera aparición de cada uno) y copias de las repetidas.
     let mut conservadas: HashSet<i32> = HashSet::new();
+    let mut copias: HashSet<i32> = HashSet::new();
     let mut posicion: HashMap<u32, u32> = HashMap::new();
-    for (k, &u) in usadas.iter().enumerate() {
-        let (pagina, heredado) = hojas
-            .get(u as usize)
-            .ok_or(EngineError::PageOutOfRange { page: u, count: hojas.len() as u32 })?;
-        let mut pagina = pagina.try_clone()?;
+    for (k, &u) in secuencia.iter().enumerate() {
+        let (hoja, heredado) =
+            hojas.get(u as usize).ok_or(EngineError::PageOutOfRange { page: u, count: hojas.len() as u32 })?;
+        let mut pagina = if hoja.is_indirect()? { hoja.try_clone()? } else { pdf.add_object(hoja)? };
         // Lo heredado pasa a la página: el árbol nuevo no tiene nodos intermedios.
         for (clave, valor) in heredado {
             if pagina.get_dict(*clave)?.is_none() {
                 pagina.dict_put(*clave, valor.try_clone()?)?;
             }
         }
-        conservadas.insert(num(&pagina));
-        posicion.insert(u, k as u32);
+        // Una página que ya está (repetida, o el mismo objeto usado dos veces por el original) va como copia
+        // propia: así se puede rotar aparte y no queda dos veces el mismo objeto en el árbol.
+        if !conservadas.insert(pagina.as_indirect()?) {
+            pagina = copia_de_pagina(&mut pdf, &pagina)?;
+            copias.insert(pagina.as_indirect()?);
+        }
+        posicion.entry(u).or_insert(k as u32);
         paginas.push(pagina);
     }
+    let quitadas = hojas.iter().filter_map(|(h, _)| h.as_indirect().ok()).any(|n| !conservadas.contains(&n));
 
     let mut catalogo = pdf.catalog()?;
     let destinos = destinos_con_nombre(&catalogo)?;
 
-    // Anotaciones de cada página: los enlaces internos pasan a destino explícito; los que apuntan a páginas
-    // quitadas (o a nombres que no existen) se eliminan.
+    // Anotaciones de cada página: /P a su página; los enlaces internos pasan a destino explícito; los que
+    // apuntan a páginas quitadas se eliminan (en otras anotaciones, como botones, solo se quita la acción).
     let mut anotaciones: HashSet<i32> = HashSet::new();
+    let mut por_pagina: Vec<Vec<PdfObject>> = Vec::with_capacity(paginas.len());
     for pagina in &mut paginas {
         pagina.dict_delete("B")?; // cuentas de artículos (/Threads), que se quitan
-        let Some(lista) = pagina.get_dict("Annots")? else { continue };
-        let mut nueva = pdf.new_array()?;
-        for i in 0..lista.len()? as i32 {
-            let Some(mut anot) = lista.get_array(i)? else { continue };
-            if !enlace_valido(&mut anot, &destinos, &conservadas)? {
-                continue;
+        let mut lista_nueva = Vec::new();
+        if let Some(lista) = pagina.get_dict("Annots")? {
+            for i in 0..lista.len()? as i32 {
+                let Some(mut anot) = lista.get_array(i)? else { continue };
+                if !anotacion_valida(&mut anot, &destinos, &conservadas)? {
+                    continue;
+                }
+                anot.dict_put("P", pagina.try_clone()?)?;
+                if anot.is_indirect()? {
+                    anotaciones.insert(anot.as_indirect()?);
+                }
+                lista_nueva.push(anot);
             }
-            if anot.is_indirect()? {
-                anotaciones.insert(anot.as_indirect()?);
-            }
-            nueva.array_push(anot)?;
         }
-        pagina.dict_put("Annots", nueva)?;
+        por_pagina.push(lista_nueva);
+    }
+    for (pagina, lista) in paginas.iter_mut().zip(por_pagina) {
+        if lista.is_empty() {
+            pagina.dict_delete("Annots")?;
+            continue;
+        }
+        let mut arr = pdf.new_array()?;
+        for mut a in lista {
+            // Respuestas y ventanas emergentes de anotaciones que no quedaron.
+            for clave in ["IRT", "Popup", "Parent"] {
+                if let Some(o) = a.get_dict(clave)? {
+                    let es_anot = clave != "Parent" || o.get_dict("Subtype")?.is_some();
+                    if es_anot && o.is_indirect()? && !anotaciones.contains(&o.as_indirect()?) {
+                        a.dict_delete(clave)?;
+                    }
+                }
+            }
+            arr.array_push(a)?;
+        }
+        pagina.dict_put("Annots", arr)?;
     }
 
     podar_formulario(&pdf, &mut catalogo, &anotaciones)?;
@@ -144,26 +164,35 @@ fn preparar(doc: &Doc, usadas: &[u32]) -> Result<Preparado, EngineError> {
                 _ => false,
             }
         } else {
-            enlace_valido(&mut accion, &destinos, &conservadas)?
+            accion_valida(&mut accion, &destinos, &conservadas)?
         };
         if !conservar {
             catalogo.dict_delete("OpenAction")?;
         }
     }
 
-    // Lo que referencia páginas por número o por objeto y no se puede rehacer con seguridad.
+    // Lo que referencia páginas o el documento entero y no se puede rehacer con seguridad.
     if let Some(mut nombres) = catalogo.get_dict("Names")? {
         nombres.dict_delete("Dests")?;
+        nombres.dict_delete("Pages")?;
+        nombres.dict_delete("Templates")?;
+        if quitadas {
+            // Un extracto no lleva los adjuntos del documento entero.
+            nombres.dict_delete("EmbeddedFiles")?;
+        }
     }
-    for clave in ["Dests", "StructTreeRoot", "MarkInfo", "PageLabels", "Threads"] {
+    if quitadas {
+        catalogo.dict_delete("AF")?;
+    }
+    // /Perms: firmas de habilitación de Reader (UR3) y DocMDP; en una copia cambiada, Adobe Reader da error.
+    for clave in ["Dests", "StructTreeRoot", "MarkInfo", "PageLabels", "Threads", "Perms"] {
         catalogo.dict_delete(clave)?;
     }
 
-    // Índice: se lee en otra copia (antes de tocar el árbol) y se renumera.
-    let leido = abrir_copia(doc)?.outlines().unwrap_or_default();
-    let indice = renumerar(&leido, &|vieja| posicion.get(&vieja).copied());
+    // Índice: el del documento abierto (mismo archivo, sin tocar), renumerado.
+    let indice = renumerar(&doc.pdf.outlines().unwrap_or_default(), &|vieja| posicion.get(&vieja).copied());
 
-    // Árbol de páginas nuevo: una sola raíz con las páginas usadas en orden.
+    // Árbol de páginas nuevo: una sola raíz con las páginas en orden.
     let mut raiz = catalogo.get_dict("Pages")?.ok_or_else(|| EngineError::Corrupt("sin árbol de páginas".into()))?;
     let mut kids = pdf.new_array()?;
     for pagina in &mut paginas {
@@ -175,16 +204,56 @@ fn preparar(doc: &Doc, usadas: &[u32]) -> Result<Preparado, EngineError> {
     for clave in HEREDABLES {
         raiz.dict_delete(*clave)?;
     }
-
-    if indice.is_empty() {
-        pdf.delete_outlines()?;
-        catalogo.dict_delete("Outlines")?;
-    } else {
-        pdf.set_outlines(&indice)?;
+    // Defensa en profundidad: las páginas quitadas dejan de existir, así que cualquier referencia que haya
+    // quedado (acciones /Next, /AA, lo que sea) apunta a nulo y no arrastra su contenido a la copia.
+    for (hoja, _) in &hojas {
+        if let Ok(n) = hoja.as_indirect() {
+            if n > 0 && !conservadas.contains(&n) && !copias.contains(&n) {
+                pdf.delete_object(n)?;
+            }
+        }
     }
-    Ok(Preparado { pdf, paginas, originales: usadas.to_vec(), indice })
+
+    if con_indice {
+        if indice.is_empty() {
+            pdf.delete_outlines()?;
+            catalogo.dict_delete("Outlines")?;
+        } else {
+            pdf.set_outlines(&indice)?;
+        }
+    }
+    Ok(Preparado { pdf, paginas, indice })
 }
 
+/// Copia de una página como objeto nuevo: comparte contenido y recursos; sus anotaciones se copian (salvo
+/// los campos de formulario, que no pueden estar dos veces).
+fn copia_de_pagina(pdf: &mut PdfDocument, pagina: &PdfObject) -> Result<PdfObject, EngineError> {
+    let mut copia = copia_superficial(pdf, pagina)?;
+    if let Some(lista) = pagina.get_dict("Annots")? {
+        let mut nueva = pdf.new_array()?;
+        for i in 0..lista.len()? as i32 {
+            let Some(a) = lista.get_array(i)? else { continue };
+            if a.get_dict("Subtype")?.and_then(|s| s.as_name().ok()).as_deref() == Some(b"Widget") {
+                continue;
+            }
+            let c = copia_superficial(pdf, &a)?;
+            nueva.array_push(pdf.add_object(&c)?)?;
+        }
+        copia.dict_put("Annots", nueva)?;
+    }
+    Ok(pdf.add_object(&copia)?)
+}
+
+/// Diccionario nuevo con las mismas claves y valores (los valores indirectos se comparten).
+fn copia_superficial(pdf: &PdfDocument, obj: &PdfObject) -> Result<PdfObject, EngineError> {
+    let mut d = pdf.new_dict()?;
+    for i in 0..obj.dict_len()? as i32 {
+        if let (Some(k), Some(v)) = (obj.get_dict_key(i)?, obj.get_dict_val(i)?) {
+            d.dict_put(k, v)?;
+        }
+    }
+    Ok(d)
+}
 /// Hojas del árbol de páginas en orden, con lo que heredan de sus antecesores.
 fn hojas_del_arbol(pdf: &PdfDocument) -> Result<Vec<(PdfObject, Vec<(&'static str, PdfObject)>)>, EngineError> {
     fn bajar(
@@ -193,9 +262,6 @@ fn hojas_del_arbol(pdf: &PdfDocument) -> Result<Vec<(PdfObject, Vec<(&'static st
         hojas: &mut Vec<(PdfObject, Vec<(&'static str, PdfObject)>)>,
         visitados: &mut HashSet<i32>,
     ) -> Result<(), EngineError> {
-        if nodo.is_indirect()? && !visitados.insert(nodo.as_indirect()?) {
-            return Err(EngineError::Corrupt("árbol de páginas con ciclos".into()));
-        }
         let mut aqui = Vec::with_capacity(HEREDABLES.len());
         for (clave, valor) in heredado {
             aqui.push((*clave, valor.try_clone()?));
@@ -208,6 +274,10 @@ fn hojas_del_arbol(pdf: &PdfDocument) -> Result<Vec<(PdfObject, Vec<(&'static st
         }
         match nodo.get_dict("Kids")? {
             Some(kids) if nodo.get_dict("Type")?.and_then(|t| t.as_name().ok()).as_deref() != Some(b"Page") => {
+                // Solo los nodos intermedios pueden formar ciclos; una hoja puede aparecer dos veces.
+                if nodo.is_indirect()? && !visitados.insert(nodo.as_indirect()?) {
+                    return Err(EngineError::Corrupt("árbol de páginas con ciclos".into()));
+                }
                 for i in 0..kids.len()? as i32 {
                     if let Some(k) = kids.get_array(i)? {
                         bajar(&k, &aqui, hojas, visitados)?;
@@ -222,10 +292,6 @@ fn hojas_del_arbol(pdf: &PdfDocument) -> Result<Vec<(PdfObject, Vec<(&'static st
     let mut hojas = Vec::new();
     bajar(&raiz, &[], &mut hojas, &mut HashSet::new())?;
     Ok(hojas)
-}
-
-fn num(o: &PdfObject) -> i32 {
-    o.as_indirect().unwrap_or(0)
 }
 
 /// Destinos con nombre (árbol `/Names /Dests` y diccionario `/Dests`), por nombre en bytes.
@@ -304,28 +370,40 @@ fn apunta_a(dest: &PdfObject, conservadas: &HashSet<i32>) -> Result<bool, Engine
     }
 }
 
-/// Para un enlace (o una acción GoTo): pasa el destino a explícito y dice si se conserva.
-/// Las anotaciones que no son enlaces internos se conservan siempre.
-fn enlace_valido(
+/// Pasa a explícito el destino de una anotación y dice si se conserva. Un enlace (`/Link`) a una página
+/// quitada se elimina; en otras anotaciones (botones) solo se quita la acción o el destino.
+fn anotacion_valida(
     anot: &mut PdfObject,
     nombres: &HashMap<Vec<u8>, PdfObject>,
     conservadas: &HashSet<i32>,
 ) -> Result<bool, EngineError> {
+    let es_enlace = anot.get_dict("Subtype")?.and_then(|s| s.as_name().ok()).as_deref() == Some(b"Link");
+    let mut valida = true;
     if let Some(dest) = anot.get_dict("Dest")? {
-        return match resolver(&dest, nombres)? {
-            Some(d) if apunta_a(&d, conservadas)? => {
-                anot.dict_put("Dest", d)?;
-                Ok(true)
+        match resolver(&dest, nombres)? {
+            Some(d) if apunta_a(&d, conservadas)? => anot.dict_put("Dest", d)?,
+            _ => {
+                anot.dict_delete("Dest")?;
+                valida = false;
             }
-            _ => Ok(false),
-        };
+        }
     }
-    // Una acción puede estar en /A (anotación) o ser el objeto mismo (/OpenAction).
-    let mut accion = match anot.get_dict("A")? {
-        Some(a) => a,
-        None if anot.get_dict("S")?.is_some() => anot.try_clone()?,
-        None => return Ok(true),
-    };
+    if let Some(mut accion) = anot.get_dict("A")? {
+        if !accion_valida(&mut accion, nombres, conservadas)? {
+            anot.dict_delete("A")?;
+            valida = false;
+        }
+    }
+    Ok(valida || !es_enlace)
+}
+
+/// Una acción GoTo apunta a una página que queda (su destino pasa a explícito). Otras acciones, sí.
+/// `accion` es el objeto mismo (no una copia): los cambios quedan en el documento.
+fn accion_valida(
+    accion: &mut PdfObject,
+    nombres: &HashMap<Vec<u8>, PdfObject>,
+    conservadas: &HashSet<i32>,
+) -> Result<bool, EngineError> {
     let es_goto = accion.get_dict("S")?.and_then(|s| s.as_name().ok()).as_deref() == Some(b"GoTo");
     if !es_goto {
         return Ok(true);
@@ -374,6 +452,10 @@ fn podar_formulario(pdf: &PdfDocument, catalogo: &mut PdfObject, anotaciones: &H
         Ok(vive)
     }
     let Some(mut form) = catalogo.get_dict("AcroForm")? else { return Ok(()) };
+    // XFA: su plantilla y sus datos describen el documento entero (incluidos los valores de campos de
+    // páginas quitadas); la copia queda como formulario AcroForm, que es lo que se conserva.
+    form.dict_delete("XFA")?;
+    form.dict_delete("NeedsRendering")?;
     let Some(campos) = form.get_dict("Fields")? else { return Ok(()) };
     let mut vivos = HashSet::new();
     let mut nuevos = pdf.new_array()?;
@@ -441,11 +523,11 @@ fn juntar(
     estado: &mut Estado,
     paginas: &[PaginaRef],
     orden: &[DocId],
-    usadas: &HashMap<DocId, Vec<u32>>,
+    secuencias: &HashMap<DocId, Vec<u32>>,
 ) -> Result<Vec<u8>, EngineError> {
     let mut preparados: HashMap<DocId, Preparado> = HashMap::new();
     for id in orden {
-        let mut prep = preparar(estado.doc(*id)?, &usadas[id])?;
+        let mut prep = preparar(estado.doc(*id)?, &secuencias[id], false)?;
         // Desatar las páginas de su árbol y las anotaciones de su página: así el injerto no arrastra el
         // resto del documento. /P se vuelve a poner con la página nueva.
         for pagina in &mut prep.paginas {
@@ -463,22 +545,17 @@ fn juntar(
 
     let mut nuevo = PdfDocument::new();
     let mut mapas: HashMap<DocId, PdfGraftMap> = HashMap::new();
-    let mut posicion: HashMap<(DocId, usize), u32> = HashMap::new();
+    for id in orden {
+        mapas.insert(*id, nuevo.new_graft_map()?);
+    }
+    // Posición de salida de cada (origen, posición en su preparado).
+    let mut cursor: HashMap<DocId, usize> = HashMap::new();
+    let mut salida_de: HashMap<(DocId, usize), u32> = HashMap::new();
+    let mut injertadas = Vec::with_capacity(paginas.len());
     for (i, p) in paginas.iter().enumerate() {
+        let k = cursor.entry(p.doc).or_insert(0);
         let prep = &preparados[&p.doc];
-        let k = prep.originales.iter().position(|&o| o == p.page).expect("página validada");
-        let primera = !posicion.contains_key(&(p.doc, k));
-        let mut pagina = if primera {
-            let mapa = match mapas.entry(p.doc) {
-                std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                std::collections::hash_map::Entry::Vacant(e) => e.insert(nuevo.new_graft_map()?),
-            };
-            mapa.graft_object(&prep.paginas[k])?
-        } else {
-            // Página repetida: copia independiente (sus anotaciones no pueden ser las mismas dos veces).
-            nuevo.new_graft_map()?.graft_object(&prep.paginas[k])?
-        };
-        rotar(&mut pagina, p.rotacion)?;
+        let pagina = mapas.get_mut(&p.doc).expect("mapa por origen").graft_object(&prep.paginas[*k])?;
         nuevo.insert_page(i as i32, &pagina)?;
         if let Some(lista) = pagina.get_dict("Annots")? {
             for j in 0..lista.len()? as i32 {
@@ -487,26 +564,58 @@ fn juntar(
                 }
             }
         }
-        posicion.entry((p.doc, k)).or_insert(i as u32);
+        salida_de.insert((p.doc, *k), i as u32);
+        *k += 1;
+        injertadas.push(pagina);
     }
 
-    // Formularios: los campos de cada origen (ya podados), copiados con su mismo mapa.
+    // Formularios: los campos de cada origen (ya podados), copiados con su mismo mapa. Un campo raíz con el
+    // mismo nombre que otro de un origen anterior se renombra («campo (2)»): si no, Acrobat los trataría como
+    // un solo campo y mezclaría sus valores.
     let mut campos = nuevo.new_array()?;
     let mut form = nuevo.new_dict()?;
+    let mut fuentes_dr = nuevo.new_dict()?;
+    let mut nombres_usados: HashMap<String, u32> = HashMap::new();
     let mut necesita_apariencias = false;
     let mut sig_flags = 0;
     for id in orden {
         let prep = &preparados[id];
         let Some(origen) = prep.pdf.catalog()?.get_dict("AcroForm")? else { continue };
-        let Some(mapa) = mapas.get_mut(id) else { continue };
+        let mapa = mapas.get_mut(id).expect("mapa por origen");
         if let Some(lista) = origen.get_dict("Fields")? {
             for i in 0..lista.len()? as i32 {
-                if let Some(c) = lista.get_array(i)? {
-                    campos.array_push(mapa.graft_object(&c)?)?;
+                let Some(c) = lista.get_array(i)? else { continue };
+                let mut copia = mapa.graft_object(&c)?;
+                if let Some(t) = copia.get_dict("T")?.and_then(|t| t.as_string().ok()) {
+                    let n = nombres_usados.entry(t.clone()).or_insert(0);
+                    *n += 1;
+                    if *n > 1 {
+                        let mut nombre = format!("{t} ({n})");
+                        while nombres_usados.contains_key(&nombre) {
+                            *nombres_usados.get_mut(&t).unwrap() += 1;
+                            nombre = format!("{t} ({})", nombres_usados[&t]);
+                        }
+                        nombres_usados.insert(nombre.clone(), 1);
+                        copia.dict_put("T", PdfObject::new_string(&nombre)?)?;
+                    }
+                }
+                campos.array_push(copia)?;
+            }
+        }
+        // Recursos del formulario: las fuentes de todos (la primera gana si se repite el nombre); lo demás,
+        // del primero que lo tenga.
+        if let Some(dr) = origen.get_dict("DR")? {
+            if let Some(f) = dr.get_dict("Font")? {
+                for i in 0..f.dict_len()? as i32 {
+                    if let (Some(k), Some(v)) = (f.get_dict_key(i)?, f.get_dict_val(i)?) {
+                        if fuentes_dr.get_dict(k.try_clone()?)?.is_none() {
+                            fuentes_dr.dict_put(k, mapa.graft_object(&v)?)?;
+                        }
+                    }
                 }
             }
         }
-        for clave in ["DR", "DA", "Q"] {
+        for clave in ["DA", "Q"] {
             if form.get_dict(clave)?.is_none() {
                 if let Some(v) = origen.get_dict(clave)? {
                     form.dict_put(clave, mapa.graft_object(&v)?)?;
@@ -518,6 +627,11 @@ fn juntar(
     }
     if campos.len()? > 0 {
         form.dict_put("Fields", campos)?;
+        if fuentes_dr.dict_len()? > 0 {
+            let mut dr = nuevo.new_dict()?;
+            dr.dict_put("Font", fuentes_dr)?;
+            form.dict_put("DR", dr)?;
+        }
         if necesita_apariencias {
             form.dict_put("NeedAppearances", PdfObject::new_bool(true))?;
         }
@@ -528,14 +642,17 @@ fn juntar(
         nuevo.catalog()?.dict_put("AcroForm", form)?;
     }
 
-    // Índice: el de cada origen, en orden, apuntando a la primera aparición de cada página.
+    // Índice: el de cada origen, en orden, apuntando a la primera aparición de cada página. Se arma antes de
+    // aplicar la rotación del usuario: las coordenadas de cada marcador están en el espacio original.
     let mut indice = Vec::new();
     for id in orden {
-        let prep = &preparados[id];
-        indice.extend(renumerar(&prep.indice, &|k| posicion.get(&(*id, k as usize)).copied()));
+        indice.extend(renumerar(&preparados[id].indice, &|k| salida_de.get(&(*id, k as usize)).copied()));
     }
     if !indice.is_empty() {
         nuevo.set_outlines(&indice)?;
+    }
+    for (pagina, p) in injertadas.iter_mut().zip(paginas) {
+        rotar(pagina, p.rotacion)?;
     }
     escribir(&nuevo, false)
 }

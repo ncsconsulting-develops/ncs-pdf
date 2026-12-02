@@ -217,3 +217,67 @@ pub fn pdf_completo() -> Vec<u8> {
     ];
     armar_pdf(&objs, 1, "")
 }
+
+fn flujo(datos: &str) -> Vec<u8> {
+    format!("<< /Length {} >>\nstream\n{datos}\nendstream", datos.len()).into_bytes()
+}
+
+/// PDF de 2 páginas con las trampas que pueden dejar la página 2 («secreto-p1») dentro de un extracto de la 1:
+/// - en p0: enlace GoTo a p0 con `/Next` a p1; una nota cuyo `/P` apunta a p1; un botón «ir» con GoTo a p1;
+/// - formulario con `/XFA` («xfa-secreto»), `/Perms` (UR3), un adjunto («adjunto-secreto»);
+/// - `/OpenAction` directo con destino con nombre «n0» (p0).
+pub fn pdf_trampas() -> Vec<u8> {
+    let objs: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R] /XFA [(datasets) 11 0 R] >> /Perms << /UR3 12 0 R >> /Names << /EmbeddedFiles << /Names [(a.txt) 13 0 R] >> /Dests 15 0 R >> /OpenAction << /S /GoTo /D (n0) >> >>".to_vec(),
+        b"<< /Type /Pages /Count 2 /Kids [4 0 R 6 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R /Annots [8 0 R 9 0 R 10 0 R] >>".to_vec(),
+        flujo("BT /F1 24 Tf 72 720 Td (guardar) Tj ET"),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>".to_vec(),
+        flujo("BT /F1 24 Tf 72 720 Td (secreto-p1) Tj ET"),
+        b"<< /Type /Annot /Subtype /Link /Rect [0 0 10 10] /A << /S /GoTo /D [4 0 R /Fit] /Next << /S /GoTo /D [6 0 R /Fit] >> >> /P 4 0 R >>".to_vec(),
+        b"<< /Type /Annot /Subtype /Text /Rect [20 20 30 30] /Contents (nota) /P 6 0 R >>".to_vec(),
+        b"<< /Type /Annot /Subtype /Widget /FT /Btn /Ff 65536 /T (ir) /Rect [40 40 90 60] /A << /S /GoTo /D [6 0 R /Fit] >> /P 4 0 R >>".to_vec(),
+        flujo("<xfa:datasets>xfa-secreto</xfa:datasets>"),
+        b"<< /Type /Sig /Filter /Adobe.PPKLite /Reference [] >>".to_vec(),
+        b"<< /Type /Filespec /F (a.txt) /EF << /F 14 0 R >> >>".to_vec(),
+        flujo("adjunto-secreto"),
+        b"<< /Names [(n0) [4 0 R /Fit]] >>".to_vec(),
+    ];
+    armar_pdf(&objs, 1, "")
+}
+
+/// PDF de una página con un campo de texto «campo» y `/DR` con la fuente `/{fuente}`.
+pub fn pdf_con_dr(fuente: &str) -> Vec<u8> {
+    let objs: Vec<Vec<u8>> = vec![
+        format!("<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] /DR << /Font << /{fuente} 3 0 R >> >> /DA (/{fuente} 0 Tf 0 g) >> >>").into_bytes(),
+        b"<< /Type /Pages /Count 1 /Kids [4 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [5 0 R] >>".to_vec(),
+        format!("<< /Type /Annot /Subtype /Widget /FT /Tx /T (campo-{fuente}) /Rect [0 0 100 20] /P 4 0 R /DA (/{fuente} 0 Tf 0 g) >>").into_bytes(),
+    ];
+    armar_pdf(&objs, 1, "")
+}
+
+/// PDF de 2 páginas que son el mismo objeto de página (algunos generadores reutilizan la hoja en blanco).
+pub fn pdf_pagina_compartida() -> Vec<u8> {
+    let objs: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 2 /Kids [4 0 R 4 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 3 0 R >> >> >>".to_vec(),
+        flujo("BT /F1 24 Tf 72 720 Td (blanca) Tj ET"),
+    ];
+    armar_pdf(&objs, 1, "")
+}
+
+/// PDF con contraseña de propietario solamente (abre sin pedir nada, pero tiene restricciones).
+pub fn pdf_solo_propietario() -> Vec<u8> {
+    use mupdf::pdf::{Encryption, PdfDocument, PdfWriteOptions};
+    let doc = PdfDocument::from_bytes(&pdf_con_texto(&["restringido"])).expect("fixture");
+    let mut o = PdfWriteOptions::default();
+    o.set_encryption(Encryption::Aes256).set_owner_password("propietario");
+    let mut salida = Vec::new();
+    doc.write_to_with_options(&mut salida, o).expect("cifrar");
+    salida
+}
