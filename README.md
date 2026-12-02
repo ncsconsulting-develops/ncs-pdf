@@ -3,7 +3,7 @@
 Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y convertir PDF.
 Hecho por **NCS Developer**, sin depender de software comercial.
 
-> Estado: en construcción (etapa 1: lector e impresión).
+> Estado: en construcción. Listas: etapa 1 (lector e impresión) y etapa 2 (organizar páginas).
 
 ## Etapas
 
