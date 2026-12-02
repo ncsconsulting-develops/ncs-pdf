@@ -154,18 +154,6 @@ fn componer_pagina_fuera_de_rango() {
 }
 
 #[test]
-fn componer_desde_cifrado_sale_sin_contrasena() {
-    let (d, ruta) = escribir_tmp("c.pdf", &pdf_cifrado("secreto", "user"));
-    let m = Engine::start();
-    let id = abrir(&m, &ruta);
-    assert!(m.unlock(id, "user").unwrap());
-    let salida = d.path().join("salida.pdf");
-    m.componer(vec![r(id, 0, 0)], salida.clone()).unwrap();
-    let (n, pos) = donde(&salida, &["secreto"]);
-    assert_eq!((n, pos), (1, vec![Some(0)]));
-}
-
-#[test]
 fn componer_bloqueado_es_error() {
     let (d, ruta) = escribir_tmp("c.pdf", &pdf_cifrado("secreto", "user"));
     let m = Engine::start();

@@ -168,3 +168,52 @@ pub fn pdf_con_anotacion() -> Vec<u8> {
     objs.push(b"<< /Type /Annot /Subtype /Text /Rect [100 100 120 120] /Contents (hola) /P 4 0 R >>".to_vec());
     armar_pdf(&objs, 1, "")
 }
+
+/// PDF de 3 páginas con todo lo que un documento real trae, para probar que organizar lo conserva bien
+/// (y que no deja restos de las páginas quitadas):
+/// - Páginas «uno», «dos-secreto», «tres»; `/Resources` y `/MediaBox` heredados del árbol de páginas.
+/// - Índice: Cap1→p0, Cap2→p1, Cap3→destino con nombre «n3» (p2).
+/// - Destinos con nombre: n2→p1, n3→p2. `/OpenAction` a p1.
+/// - En p0: enlace a «n2» (p1), enlace GoTo explícito a p2, una nota «nota-uno», campo «campo1»=«valor-uno».
+/// - En p1: campo «campo2»=«secreto-campo».
+/// - Árbol de estructura que apunta a p1, `/MarkInfo` y `/PageLabels`.
+pub fn pdf_completo() -> Vec<u8> {
+    let contenido = |t: &str| {
+        let f = format!("BT /F1 24 Tf 72 720 Td ({t}) Tj ET");
+        format!("<< /Length {} >>\nstream\n{f}\nendstream", f.len()).into_bytes()
+    };
+    let objs: Vec<Vec<u8>> = vec![
+        // 1
+        b"<< /Type /Catalog /Pages 2 0 R /Outlines 10 0 R /Names << /Dests 14 0 R >> /AcroForm << /Fields [18 0 R 19 0 R] /DA (/Helv 0 Tf 0 g) /NeedAppearances true >> /StructTreeRoot 20 0 R /MarkInfo << /Marked true >> /PageLabels << /Nums [0 << /S /r >>] >> /OpenAction [6 0 R /Fit] >>".to_vec(),
+        // 2
+        b"<< /Type /Pages /Count 3 /Kids [4 0 R 6 0 R 8 0 R] /Resources << /Font << /F1 3 0 R >> >> /MediaBox [0 0 595 842] >>".to_vec(),
+        // 3
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        // 4, 5
+        b"<< /Type /Page /Parent 2 0 R /Contents 5 0 R /Annots [15 0 R 16 0 R 17 0 R 18 0 R] >>".to_vec(),
+        contenido("uno"),
+        // 6, 7
+        b"<< /Type /Page /Parent 2 0 R /Contents 7 0 R /Annots [19 0 R] /StructParents 0 >>".to_vec(),
+        contenido("dos-secreto"),
+        // 8, 9
+        b"<< /Type /Page /Parent 2 0 R /Contents 9 0 R >>".to_vec(),
+        contenido("tres"),
+        // 10-13: índice
+        b"<< /Type /Outlines /First 11 0 R /Last 13 0 R /Count 3 >>".to_vec(),
+        b"<< /Title (Cap1) /Parent 10 0 R /Next 12 0 R /Dest [4 0 R /Fit] >>".to_vec(),
+        b"<< /Title (Cap2) /Parent 10 0 R /Prev 11 0 R /Next 13 0 R /Dest [6 0 R /Fit] >>".to_vec(),
+        b"<< /Title (Cap3) /Parent 10 0 R /Prev 12 0 R /Dest (n3) >>".to_vec(),
+        // 14: árbol de nombres de destinos
+        b"<< /Names [(n2) [6 0 R /Fit] (n3) << /D [8 0 R /Fit] >>] >>".to_vec(),
+        // 15-19: anotaciones
+        b"<< /Type /Annot /Subtype /Link /Rect [72 600 200 620] /Dest (n2) /P 4 0 R >>".to_vec(),
+        b"<< /Type /Annot /Subtype /Link /Rect [72 500 200 520] /A << /S /GoTo /D [8 0 R /Fit] >> /P 4 0 R >>".to_vec(),
+        b"<< /Type /Annot /Subtype /Text /Rect [300 700 320 720] /Contents (nota-uno) /P 4 0 R >>".to_vec(),
+        b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (campo1) /V (valor-uno) /Rect [72 400 300 420] /P 4 0 R >>".to_vec(),
+        b"<< /Type /Annot /Subtype /Widget /FT /Tx /T (campo2) /V (secreto-campo) /Rect [72 400 300 420] /P 6 0 R >>".to_vec(),
+        // 20, 21: estructura
+        b"<< /Type /StructTreeRoot /K [21 0 R] >>".to_vec(),
+        b"<< /Type /StructElem /S /P /P 20 0 R /Pg 6 0 R /K 0 >>".to_vec(),
+    ];
+    armar_pdf(&objs, 1, "")
+}

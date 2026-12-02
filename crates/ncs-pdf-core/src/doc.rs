@@ -15,6 +15,8 @@ pub(crate) struct Doc {
     pub(crate) bytes: Arc<Vec<u8>>,
     pub(crate) path: PathBuf,
     pub(crate) locked: bool,
+    /// Contraseña con la que se abrió (solo en memoria): hace falta para rehacer copias del original cifrado.
+    pub(crate) contrasena: Option<String>,
     info: Option<DocInfo>,
 }
 
@@ -35,7 +37,7 @@ impl Doc {
         }
         let pdf = PdfDocument::from_bytes(&bytes).map_err(|e| EngineError::Corrupt(e.to_string()))?;
         let locked = pdf.needs_password().map_err(|e| EngineError::Corrupt(e.to_string()))?;
-        let mut doc = Doc { pdf, bytes: Arc::new(bytes), path: path.to_path_buf(), locked, info: None };
+        let mut doc = Doc { pdf, bytes: Arc::new(bytes), path: path.to_path_buf(), locked, contrasena: None, info: None };
         if !locked {
             // Un PDF sin páginas legibles también cuenta como dañado.
             let info = doc.info()?;
@@ -53,6 +55,7 @@ impl Doc {
         let ok = self.pdf.authenticate(contrasena)?;
         if ok {
             self.locked = false;
+            self.contrasena = Some(contrasena.to_owned());
         }
         Ok(ok)
     }
@@ -87,11 +90,6 @@ impl Doc {
         let rot = p.rotation().map(|r| r.rem_euclid(360) / 90 * 90).unwrap_or(0);
         let annots = p.object().get_dict("Annots").ok().flatten().is_some_and(|a| a.len().unwrap_or(0) > 0);
         (rot, annots)
-    }
-
-    /// `/Rotate` de la página `i`, normalizado a 0/90/180/270 (0 si no se puede leer).
-    pub(crate) fn rotacion_original(&self, i: u32) -> i32 {
-        self.pdf.load_pdf_page(i as i32).and_then(|p| p.rotation()).map(|r| r.rem_euclid(360) / 90 * 90).unwrap_or(0)
     }
 
     /// Dibuja una página (base 0) a `escala` píxeles por punto, ya acotada por el llamador.
