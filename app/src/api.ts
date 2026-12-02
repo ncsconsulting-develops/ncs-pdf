@@ -8,7 +8,7 @@ export type DocId = number;
 export interface OpenOutcome { id: DocId; locked: boolean }
 /** `rotacion`: /Rotate original de la página (0, 90, 180 o 270); `width`/`height` ya rotados. */
 export interface PageSize { width: number; height: number; rotacion: number }
-export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean; anotaciones: boolean }
+export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean; anotaciones: boolean; cifrado: boolean }
 /** Una página de una receta. `rotacion`: la agregada por el usuario (múltiplo de 90). */
 export interface PaginaRef { doc: DocId; page: number; rotacion: number }
 export interface RectPt { x0: number; y0: number; x1: number; y1: number }

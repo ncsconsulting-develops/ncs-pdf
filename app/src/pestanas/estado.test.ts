@@ -5,7 +5,7 @@ import { borrar, desdeDocumento, seleccionar } from "../organizador/receta";
 import { conCambios, existe, inicial, otrasConCambios, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
 
-const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false };
+const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false, cifrado: false };
 
 function con(...acciones: Parameters<typeof reducir>[1][]): Estado {
   return acciones.reduce(reducir, inicial);

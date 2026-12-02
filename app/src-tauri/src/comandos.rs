@@ -10,18 +10,25 @@ use std::sync::Mutex;
 use tauri::State;
 
 /// ¿La interfaz tiene cambios sin guardar? La marca la interfaz; la usa la salida de la app (Dock, ⌘Q del sistema).
+/// `pedida`: ya se le pidió a la interfaz que pregunte (un segundo pedido sale igual).
 #[derive(Default)]
-pub struct HayCambios(pub AtomicBool);
-
-#[tauri::command]
-pub fn marcar_cambios(estado: State<'_, HayCambios>, hay: bool) {
-    estado.0.store(hay, Ordering::SeqCst);
+pub struct HayCambios {
+    pub hay: AtomicBool,
+    pub pedida: AtomicBool,
 }
 
-/// Impedir la salida si hay cambios y la pidió el usuario (sin código). Con código, la pidió la app después
-/// de que el usuario confirmó descartar.
-pub fn impedir_salida(hay_cambios: bool, codigo: Option<i32>) -> bool {
-    hay_cambios && codigo.is_none()
+/// La interfaz avisa si hay cambios sin guardar. También significa «ya contesté»: libera un pedido pendiente.
+#[tauri::command]
+pub fn marcar_cambios(estado: State<'_, HayCambios>, hay: bool) {
+    estado.hay.store(hay, Ordering::SeqCst);
+    estado.pedida.store(false, Ordering::SeqCst);
+}
+
+/// Impedir la salida si hay cambios y la pidió el usuario (sin código), salvo que ya haya un pedido sin
+/// contestar: entonces se sale (la app nunca queda trabada si la interfaz no responde). Con código, la pidió
+/// la app después de que el usuario confirmó descartar.
+pub fn impedir_salida(hay_cambios: bool, codigo: Option<i32>, ya_pedida: bool) -> bool {
+    hay_cambios && codigo.is_none() && !ya_pedida
 }
 
 #[tauri::command]
@@ -232,10 +239,12 @@ mod tests {
     #[test]
     fn salir_se_detiene_solo_con_cambios_y_si_lo_pide_el_usuario() {
         // Sin código: lo pidió el usuario (Salir del Dock, cerrar la última ventana).
-        assert!(impedir_salida(true, None));
-        assert!(!impedir_salida(false, None));
+        assert!(impedir_salida(true, None, false));
+        assert!(!impedir_salida(false, None, false));
         // Con código: la app pidió salir (después de confirmar): no se impide.
-        assert!(!impedir_salida(true, Some(0)));
+        assert!(!impedir_salida(true, Some(0), false));
+        // Un segundo pedido mientras la interfaz pregunta (o si no contesta): se sale. Nunca queda trabada.
+        assert!(!impedir_salida(true, None, true));
     }
 
     #[test]

@@ -684,12 +684,13 @@ pub(crate) fn escribir_atomico(destino: &Path, bytes: &[u8]) -> Result<(), Engin
     let tmp: PathBuf = carpeta.join(format!(".{nombre}.ncs-pdf-{}.tmp", std::process::id()));
     let resultado = (|| -> std::io::Result<()> {
         let mut f = std::fs::File::create(&tmp)?;
+        // Los permisos del original, antes de escribir: el contenido nunca queda más expuesto que antes.
+        if let Some(p) = permisos {
+            f.set_permissions(p)?;
+        }
         f.write_all(bytes)?;
         f.sync_all()?;
         drop(f);
-        if let Some(p) = permisos {
-            std::fs::set_permissions(&tmp, p)?;
-        }
         std::fs::rename(&tmp, &destino)
     })();
     resultado.map_err(|e| {

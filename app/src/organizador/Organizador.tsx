@@ -29,7 +29,17 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
   const [foco, setFoco] = useState(0);
   const [insercion, setInsercion] = useState<{ indice: number; fila: number; borde: number } | null>(null);
   /** Arrastre en curso. La captura del puntero va en el contenedor: las celdas se desmontan al desplazarse. */
-  const arrastre = useRef<{ x: number; y: number; ultimoY: number; activo: boolean; indice: number; id: number } | null>(null);
+  const arrastre = useRef<{
+    x: number;
+    y: number;
+    ultimoX: number;
+    ultimoY: number;
+    activo: boolean;
+    indice: number;
+    id: number;
+    /** Dónde cae (se guarda acá y no solo en el estado: el soltar puede llegar antes del próximo render). */
+    destino: { indice: number; fila: number; borde: number } | null;
+  } | null>(null);
   const autoDesplazar = useRef<number | null>(null);
   const n = o.paginas.length;
   const cols = columnas(vista.ancho);
@@ -63,10 +73,6 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
   const ultimaFila = Math.min(filas - 1, Math.ceil((vista.top + vista.alto) / CELDA_ALTO) + 1);
   const dpr = window.devicePixelRatio || 1;
 
-  const punto = (e: React.PointerEvent) => {
-    const r = ref.current!.getBoundingClientRect();
-    return { x: e.clientX - r.left + ref.current!.scrollLeft, y: e.clientY - r.top + ref.current!.scrollTop };
-  };
 
   const pararAutoDesplazar = () => {
     if (autoDesplazar.current !== null) window.clearInterval(autoDesplazar.current);
@@ -80,18 +86,28 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
     setFoco(i);
     // Arrastrar una página no seleccionada (sin ⌘ ni ⇧) la selecciona sola primero.
     if (!o.seleccion.includes(i) && !e.metaKey && !e.ctrlKey && !e.shiftKey) onCambiar(seleccionar(o, i, "solo"));
-    arrastre.current = { x: e.clientX, y: e.clientY, ultimoY: e.clientY, activo: false, indice: i, id: e.pointerId };
+    arrastre.current = { x: e.clientX, y: e.clientY, ultimoX: e.clientX, ultimoY: e.clientY, activo: false, indice: i, id: e.pointerId, destino: null };
     ref.current?.setPointerCapture(e.pointerId);
+  };
+
+  /** Recalcula dónde cae el arrastre para el último punto del puntero (también al desplazarse solo). */
+  const recalcular = () => {
+    const a = arrastre.current;
+    const el = ref.current;
+    if (!a || !el) return;
+    const r = el.getBoundingClientRect();
+    a.destino = insercionEn(a.ultimoX - r.left + el.scrollLeft, a.ultimoY - r.top + el.scrollTop, cols, n);
+    setInsercion(a.destino);
   };
 
   const alMover = (e: React.PointerEvent) => {
     const a = arrastre.current;
     if (!a || e.pointerId !== a.id) return;
+    a.ultimoX = e.clientX;
     a.ultimoY = e.clientY;
     if (!a.activo && Math.hypot(e.clientX - a.x, e.clientY - a.y) < UMBRAL_ARRASTRE) return;
     a.activo = true;
-    const p = punto(e);
-    setInsercion(insercionEn(p.x, p.y, cols, n));
+    recalcular();
     // Cerca del borde, desplazar aunque el puntero no se mueva.
     if (autoDesplazar.current === null) {
       autoDesplazar.current = window.setInterval(() => {
@@ -99,8 +115,10 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
         const ar = arrastre.current;
         if (!el || !ar) return pararAutoDesplazar();
         const r = el.getBoundingClientRect();
+        const antes = el.scrollTop;
         if (ar.ultimoY < r.top + 40) el.scrollTop -= 16;
         else if (ar.ultimoY > r.bottom - 40) el.scrollTop += 16;
+        if (el.scrollTop !== antes) recalcular();
       }, 30);
     }
   };
@@ -114,7 +132,7 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
   const alSoltar = (e: React.PointerEvent) => {
     const a = arrastre.current;
     if (!a || e.pointerId !== a.id) return;
-    const destino = insercion;
+    const destino = a.destino;
     terminar();
     if (a.activo) {
       if (destino !== null) {

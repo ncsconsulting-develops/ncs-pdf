@@ -124,7 +124,7 @@
     "errorGuardar": "No se pudo guardar: {motivo}",
     "avisoTitulo": "Antes de guardar",
     "avisoFirmas": "El documento tiene firmas digitales. Al reorganizarlo dejan de ser válidas: los lectores van a mostrar que el documento cambió después de firmarse.",
-    "avisoContrasena": "Uno de los PDF tiene contraseña. El documento combinado se guarda sin contraseña.",
+    "avisoContrasena": "Uno de los PDF tiene contraseña o restricciones de uso. El documento combinado se guarda sin ellas.",
     "continuar": "Continuar",
     "cancelar": "Cancelar",
     "descartarTitulo": "¿Descartar los cambios?",

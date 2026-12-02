@@ -49,8 +49,11 @@ fn main() {
         // Salir con cambios sin guardar (Salir del Dock, cerrar la última ventana): la interfaz pregunta y,
         // si el usuario confirma, cierra ella misma.
         tauri::RunEvent::ExitRequested { code, api, .. } => {
-            let hay = app.state::<HayCambios>().0.load(std::sync::atomic::Ordering::SeqCst);
-            if comandos::impedir_salida(hay, code) {
+            use std::sync::atomic::Ordering;
+            let estado = app.state::<HayCambios>();
+            let hay = estado.hay.load(Ordering::SeqCst);
+            if comandos::impedir_salida(hay, code, estado.pedida.load(Ordering::SeqCst)) {
+                estado.pedida.store(true, Ordering::SeqCst);
                 api.prevent_exit();
                 let _ = app.emit("pedir-salir", ());
             }

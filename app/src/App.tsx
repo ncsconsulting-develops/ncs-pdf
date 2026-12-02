@@ -65,7 +65,7 @@ export function App() {
     try {
       const info = await api.infoDocumento(id);
       const titulo = estadoRef.current.pestanas.find((p) => p.clave === clave)?.titulo ?? "";
-      setFuentes((f) => ({ ...f, [id]: { info, titulo, cifrado: contrasenas.current.has(clave) } }));
+      setFuentes((f) => ({ ...f, [id]: { info, titulo, cifrado: info.cifrado || contrasenas.current.has(clave) } }));
       despachar({ tipo: "lista", clave, id, info });
       api.indice(id).then((items) => setIndices((m) => ({ ...m, [clave]: items }))).catch(() => {});
     } catch (e) {
@@ -303,7 +303,7 @@ export function App() {
         cifrado = true;
       }
       const info = await api.infoDocumento(r.id);
-      setFuentes((f) => ({ ...f, [r.id]: { info, titulo: nombre, cifrado } }));
+      setFuentes((f) => ({ ...f, [r.id]: { info, titulo: nombre, cifrado: cifrado || info.cifrado } }));
       return { id: r.id, info };
     } catch (e) {
       if (id != null) api.cerrarDocumento(id).catch(() => {});
@@ -521,7 +521,8 @@ export function App() {
           cancelar: t("organizar.cancelar"),
           peligro: true,
         });
-        if (!si) return;
+        // Cancelar también libera el pedido pendiente del proceso (si vino del Dock).
+        if (!si) return void api.marcarCambios(true).catch(() => {});
       }
       await api.marcarCambios(false).catch(() => {});
       await getCurrentWindow().destroy();

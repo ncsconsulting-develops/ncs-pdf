@@ -124,7 +124,7 @@
     "errorGuardar": "Could not save: {motivo}",
     "avisoTitulo": "Before saving",
     "avisoFirmas": "The document has digital signatures. Reorganizing it invalidates them: readers will show that the document changed after it was signed.",
-    "avisoContrasena": "One of the PDFs has a password. The merged document is saved without a password.",
+    "avisoContrasena": "One of the PDFs has a password or usage restrictions. The merged document is saved without them.",
     "continuar": "Continue",
     "cancelar": "Cancel",
     "descartarTitulo": "Discard changes?",
