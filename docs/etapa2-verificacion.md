@@ -7,8 +7,8 @@ Mac Apple Silicon con macOS 27.2. Versión 0.1.0. Fecha: 2026-12-02.
 | Punto | Resultado |
 |---|---|
 | Licencias de Rust (`cargo deny`) y de npm | OK |
-| Pruebas de Rust (motor y app) | OK. Nuevas en esta etapa: componer (15), comandos de separar (4) |
-| Pruebas de interfaz (vitest) | 63 OK. Nuevas: receta, rangos, geometría, estado de pestañas, menú y separar |
+| Pruebas de Rust (motor y app) | OK. Nuevas en esta etapa: componer y copia (17), comandos de separar (4) |
+| Pruebas de interfaz (vitest) | 68 OK. Nuevas: receta, rangos, geometría, estado de pestañas, menú, separar y avisos |
 | `.app` y `.dmg` (7 MB) con firma ad hoc; `codesign --verify --deep --strict` | OK |
 | Juntar 1000 páginas (500 + 500 con rotación), compilación release | 23 ms |
 
@@ -40,7 +40,10 @@ Para entrar al modo Organizar y abrir el diálogo sin clics, hice un cambio temp
 - [ ] **Extraer…** con unas páginas seleccionadas: sugiere `<nombre>-paginas-3-5.pdf`.
 - [ ] **Separar…**: por página, cada 10 páginas y por rangos `1-3, 5, 8-`. El aviso final tiene el botón «Mostrar en el Finder». Separar dos veces en la misma carpeta no pisa archivos: agrega ` (2)`.
 - [ ] PDF con contraseña: al guardar avisa que la copia sale sin contraseña. Al juntar un PDF con contraseña, la pide.
-- [ ] Cerrar una pestaña con cambios (⌘W) o la ventana: pregunta «¿Descartar los cambios?».
+- [ ] Cerrar una pestaña con cambios (⌘W), cerrar la ventana o salir con ⌘Q: pregunta «¿Descartar los cambios?».
+- [ ] «Guardar como» en modo leer, sobre un PDF con formulario completado o anotaciones: la copia conserva todo (es idéntica al original).
+- [ ] Organizar un PDF con anotaciones y guardar: avisa que la copia organizada no las incluye.
+- [ ] Guardar encima de un archivo que está abierto en otra pestaña con cambios: pregunta antes.
 - [ ] En el campo de búsqueda, ⌘Z sigue deshaciendo el texto.
 - [ ] También quedan pendientes los puntos manuales de la etapa 1 (`docs/etapa1-verificacion.md`).
 
@@ -66,8 +69,35 @@ Para entrar al modo Organizar y abrir el diálogo sin clics, hice un cambio temp
   - `geometria.test.ts` y `separar.test.ts` se escribieron junto con su código, sin verlos fallar primero. Los verifiqué rompiendo el código a propósito: las dos pruebas fallaron.
   - Con una caja cuadrada, `encajar()` da el mismo resultado con cualquier rotación, y la prueba lo deja documentado.
 
-## Lo que se pierde en la copia (decisión del plan)
+## Revisión final (revisor independiente, modelo Opus)
 
-- El índice (marcadores), los enlaces internos y las anotaciones (`/Annots`, incluidos los campos de formulario) **no se copian**.
-- Las firmas digitales dejan de valer, y se avisa antes de guardar.
-- La copia de un PDF con contraseña sale **sin contraseña**, y también se avisa.
+Resultado: «lista con correcciones». No encontró nada crítico. Encontró 4 problemas importantes, todos corregidos con una prueba que primero falló:
+
+1. **«Guardar como» perdía las anotaciones** (formularios completados, resaltados, sellos), incluso en modo leer.
+   - Ahora, en modo leer, se copia el archivo tal cual, byte a byte, con el comando `guardar_copia`.
+   - En modo organizar, la app avisa si el documento tiene anotaciones.
+2. **Separar no avisaba** de firmas, contraseña ni anotaciones. Ahora avisa igual que guardar.
+3. **Guardar encima de un archivo abierto en otra pestaña con cambios** los perdía sin preguntar. Ahora pregunta.
+4. **⌘Q cerraba sin preguntar.** El menú tiene ahora su propio «Salir», que pregunta si hay cambios sin guardar.
+
+**Menores que quedan pendientes:**
+- Un arrastre largo puede quedar «pegado» si la página de origen sale de la vista mientras se desplaza.
+- La línea de inserción al final de una fila se dibuja al comienzo de la siguiente. Además, el foco no sigue al bloque movido con ⌥← y ⌥→.
+- ⌘ o ⇧ y arrastrar sobre una página no seleccionada mueve la selección anterior.
+- El error de escritura siempre muestra el texto de permisos, aunque la causa sea otra (por ejemplo, disco lleno).
+- Si el diálogo devuelve un nombre sin `.pdf`, la app le agrega la extensión y puede pisar un archivo sin la confirmación del sistema.
+- Al reemplazar el original no se conservan sus permisos, y un enlace simbólico se reemplaza por un archivo.
+- «Salir» desde el Dock no pregunta por cambios sin guardar.
+- En la interfaz quedan restos menores de memoria de los documentos extra ya cerrados.
+
+**Decisiones sobre lo que el revisor dejó de lado:**
+- Después de guardar una copia, la pestaña vuelve a leer y muestra el original sin cambios. Es lo que dice el plan, aunque puede confundir.
+- Con rutas en otra forma Unicode (NFC/NFD) o vía `/private/var`, la pestaña puede no reabrirse después de guardar encima. El efecto es una vista vieja, sin pérdida de datos.
+- Los atajos del menú siguen activos con un diálogo propio abierto. Ya pasaba antes de esta etapa.
+
+## Lo que se pierde en la copia organizada
+
+- El índice (marcadores) y los enlaces internos. Es una decisión del plan.
+- Las anotaciones (notas, resaltados, sellos, campos de formulario, recuadros de firma). Es una decisión de construcción **que tiene que confirmar Nico**; hoy se avisa antes de guardar. Copiarlas bien implica rehacer sus referencias a la página y al formulario, y queda para otra etapa. «Guardar como» en modo leer no pierde nada.
+- Las firmas digitales dejan de valer, y se avisa.
+- La copia de un PDF con contraseña sale **sin contraseña**, y se avisa.
