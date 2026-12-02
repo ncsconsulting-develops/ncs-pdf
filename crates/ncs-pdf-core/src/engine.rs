@@ -6,7 +6,8 @@
 
 use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
-use crate::{DocId, DocInfo, EngineError, OpenOutcome, OutlineItem, RenderedPage, SearchHit};
+use crate::{DocId, DocInfo, EngineError, OpenOutcome, OutlineItem, PaginaRef, RenderedPage, SearchHit};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::collections::HashMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -117,6 +118,12 @@ impl Engine {
 
     pub fn outline(&self, id: DocId) -> Result<Vec<OutlineItem>, EngineError> {
         self.ejecutar(move |e| e.doc(id)?.indice())
+    }
+
+    /// Arma un PDF nuevo con `paginas` (de uno o varios documentos abiertos) y lo escribe en `destino` de forma
+    /// atómica. `destino` puede ser el archivo de uno de los documentos abiertos.
+    pub fn componer(&self, paginas: Vec<PaginaRef>, destino: PathBuf) -> Result<(), EngineError> {
+        self.ejecutar(move |e| crate::componer::componer(e, &paginas, &destino))
     }
 
     /// Bytes originales del archivo, tal como se abrió (sirve aunque el archivo se haya borrado).

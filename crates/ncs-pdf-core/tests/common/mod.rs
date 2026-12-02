@@ -49,6 +49,11 @@ fn armar_pdf(objetos: &[Vec<u8>], raiz: usize, extra_trailer: &str) -> Vec<u8> {
 
 /// Objetos comunes: 1 catálogo, 2 árbol de páginas, 3 fuente; después, por página, (página, contenido).
 fn objetos_paginas(paginas: &[&str], catalogo_extra: &str) -> Vec<Vec<u8>> {
+    objetos_paginas_con(paginas, catalogo_extra, "")
+}
+
+/// Como `objetos_paginas`, con `pagina_extra` agregado al diccionario de cada página (p. ej. `/Rotate 90`).
+fn objetos_paginas_con(paginas: &[&str], catalogo_extra: &str, pagina_extra: &str) -> Vec<Vec<u8>> {
     let n = paginas.len();
     let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
     let mut objs = vec![
@@ -60,7 +65,7 @@ fn objetos_paginas(paginas: &[&str], catalogo_extra: &str) -> Vec<Vec<u8>> {
         let contenido_num = 5 + 2 * i;
         objs.push(
             format!(
-                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {contenido_num} 0 R >>"
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {contenido_num} 0 R {pagina_extra}>>"
             )
             .into_bytes(),
         );
@@ -111,4 +116,17 @@ pub fn escribir_tmp(nombre: &str, bytes: &[u8]) -> (tempfile::TempDir, PathBuf) 
     }
     std::fs::write(&ruta, bytes).expect("escribir");
     (dir, ruta)
+}
+
+/// PDF A4 de una página con `/Rotate grados` y el texto «girada».
+pub fn pdf_rotado(grados: i32) -> Vec<u8> {
+    armar_pdf(&objetos_paginas_con(&["girada"], "", &format!("/Rotate {grados} ")), 1, "")
+}
+
+/// PDF de una página con un campo de firma digital (vacío) en el AcroForm.
+pub fn pdf_con_campo_firma() -> Vec<u8> {
+    // 1 catálogo, 2 páginas, 3 fuente, 4 página, 5 contenido, 6 campo de firma.
+    let mut objs = objetos_paginas(&["contrato"], "/AcroForm << /Fields [6 0 R] /SigFlags 3 >> ");
+    objs.push(b"<< /FT /Sig /T (Firma1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 4 0 R /F 132 >>".to_vec());
+    armar_pdf(&objs, 1, "")
 }

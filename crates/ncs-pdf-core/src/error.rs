@@ -19,6 +19,10 @@ pub enum EngineError {
     NoSuchDoc,
     #[error("la página {page} no existe (el documento tiene {count})")]
     PageOutOfRange { page: u32, count: u32 },
+    #[error("no hay páginas para guardar")]
+    SinPaginas,
+    #[error("no se pudo escribir el archivo: {0}")]
+    Escritura(String),
     #[error("error interno: {0}")]
     Internal(String),
 }

@@ -69,12 +69,19 @@ impl Doc {
         for i in 0..n {
             let r = self.pdf.load_page(i as i32).and_then(|p| p.bounds());
             let r = r.map_err(|e| EngineError::Corrupt(e.to_string()))?;
-            pages.push(PageSize { width: r.x1 - r.x0, height: r.y1 - r.y0 });
+            let rotacion = self.rotacion_original(i);
+            pages.push(PageSize { width: r.x1 - r.x0, height: r.y1 - r.y0, rotacion });
         }
         let title = self.pdf.metadata(MetadataName::Title).ok().filter(|t| !t.trim().is_empty());
-        let info = DocInfo { page_count: n, pages, title, path: self.path.clone() };
+        let firmado = tiene_campos_de_firma(&self.pdf);
+        let info = DocInfo { page_count: n, pages, title, path: self.path.clone(), firmado };
         self.info = Some(info.clone());
         Ok(info)
+    }
+
+    /// `/Rotate` de la página `i`, normalizado a 0/90/180/270 (0 si no se puede leer).
+    pub(crate) fn rotacion_original(&self, i: u32) -> i32 {
+        self.pdf.load_pdf_page(i as i32).and_then(|p| p.rotation()).map(|r| r.rem_euclid(360) / 90 * 90).unwrap_or(0)
     }
 
     /// Dibuja una página (base 0) a `escala` píxeles por punto, ya acotada por el llamador.
@@ -142,6 +149,35 @@ impl Doc {
             }
         }
         Ok(self.pdf.outlines()?.iter().map(convertir).collect())
+    }
+}
+
+/// ¿El AcroForm tiene algún campo `/FT /Sig`? Recorre `/Kids` en profundidad. Ante cualquier error, `false`:
+/// es solo para avisar, no para bloquear.
+fn tiene_campos_de_firma(pdf: &PdfDocument) -> bool {
+    fn buscar(campo: &mupdf::pdf::PdfObject, prof: u32) -> bool {
+        if prof > 32 {
+            return false;
+        }
+        let es_firma = campo.get_dict("FT").ok().flatten().and_then(|ft| ft.as_name().ok().map(|n| n == b"Sig")).unwrap_or(false);
+        if es_firma {
+            return true;
+        }
+        match campo.get_dict("Kids").ok().flatten() {
+            Some(kids) => (0..kids.len().unwrap_or(0) as i32)
+                .any(|i| kids.get_array(i).ok().flatten().is_some_and(|k| buscar(&k, prof + 1))),
+            None => false,
+        }
+    }
+    let campos = pdf
+        .catalog()
+        .ok()
+        .and_then(|c| c.get_dict("AcroForm").ok().flatten())
+        .and_then(|f| f.get_dict("Fields").ok().flatten());
+    match campos {
+        Some(campos) => (0..campos.len().unwrap_or(0) as i32)
+            .any(|i| campos.get_array(i).ok().flatten().is_some_and(|c| buscar(&c, 0))),
+        None => false,
     }
 }
 

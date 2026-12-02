@@ -20,6 +20,8 @@ pub struct OpenOutcome {
 pub struct PageSize {
     pub width: f32,
     pub height: f32,
+    /// `/Rotate` original de la página, normalizado a 0, 90, 180 o 270.
+    pub rotacion: i32,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -28,6 +30,17 @@ pub struct DocInfo {
     pub pages: Vec<PageSize>,
     pub title: Option<String>,
     pub path: PathBuf,
+    /// `true` si el formulario del PDF tiene algún campo de firma digital (`/FT /Sig`).
+    pub firmado: bool,
+}
+
+/// Una página de una receta: qué documento, qué página (base 0) y cuánto la rotó el usuario.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaginaRef {
+    pub doc: DocId,
+    pub page: u32,
+    /// Rotación agregada por el usuario, múltiplo de 90 (puede ser negativa). Se suma a la original.
+    pub rotacion: i32,
 }
 
 /// Página dibujada como PNG RGB.
