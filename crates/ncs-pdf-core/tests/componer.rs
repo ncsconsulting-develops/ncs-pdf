@@ -215,3 +215,45 @@ fn perf_juntar_1000_paginas() {
     println!("juntar 1000 páginas: {ms} ms");
     assert!(ms < 5000);
 }
+
+/// Muestras para revisar con otro lector (Vista Previa, Adobe): `NCS_PDF_ORIGEN=<pdf> NCS_PDF_SALIDA=<carpeta>
+/// cargo test -p ncs-pdf-core --test componer muestras -- --ignored`.
+#[test]
+#[ignore]
+fn muestras_para_verificar_a_mano() {
+    let origen = std::env::var("NCS_PDF_ORIGEN").expect("NCS_PDF_ORIGEN");
+    let salida = std::path::PathBuf::from(std::env::var("NCS_PDF_SALIDA").expect("NCS_PDF_SALIDA"));
+    let m = Engine::start();
+    let id = abrir(&m, Path::new(&origen));
+    let n = m.info(id).unwrap().page_count;
+    let otro = abrir(&m, Path::new(&origen));
+    let mut junto: Vec<PaginaRef> = (0..n).map(|i| r(id, i, 0)).collect();
+    junto.extend((0..n).map(|i| r(otro, i, 0)));
+    m.componer(junto, salida.join("juntado.pdf")).unwrap();
+    m.componer(vec![r(id, 0, 90), r(id, 1, 180), r(id, 2, -90)], salida.join("rotado.pdf")).unwrap();
+    m.componer((0..10.min(n)).rev().map(|i| r(id, i, 0)).collect(), salida.join("diez-al-reves.pdf")).unwrap();
+}
+
+#[test]
+fn componer_no_duplica_recursos_compartidos() {
+    // 20 páginas que comparten un recurso de ~200 KB: la copia no debe repetirlo por página.
+    let bytes = pdf_con_recurso_compartido(20, 200);
+    let (d, ruta) = escribir_tmp("compartido.pdf", &bytes);
+    let m = Engine::start();
+    let id = abrir(&m, &ruta);
+    let salida = d.path().join("salida.pdf");
+    m.componer((0..20).rev().map(|i| r(id, i, 0)).collect(), salida.clone()).unwrap();
+    let tam = std::fs::metadata(&salida).unwrap().len();
+    assert!(tam < 2 * bytes.len() as u64, "salida {tam} bytes vs original {}", bytes.len());
+    // Y juntar el mismo documento abierto dos veces tampoco multiplica por página.
+    let otro = abrir(&m, &ruta);
+    let junto = d.path().join("junto.pdf");
+    let mut receta: Vec<PaginaRef> = (0..20).map(|i| r(id, i, 0)).collect();
+    receta.extend((0..20).map(|i| r(otro, i, 90)));
+    m.componer(receta, junto.clone()).unwrap();
+    let tam = std::fs::metadata(&junto).unwrap().len();
+    assert!(tam < 3 * bytes.len() as u64, "junto {tam} bytes vs original {}", bytes.len());
+    let (n, pos) = donde(&junto, &["p0", "p19"]);
+    assert_eq!(n, 40);
+    assert_eq!(pos, vec![Some(0), Some(19)]);
+}

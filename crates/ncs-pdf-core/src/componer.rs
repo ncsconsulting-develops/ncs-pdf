@@ -6,9 +6,15 @@
 
 use crate::engine::Estado;
 use crate::{EngineError, PaginaRef};
-use mupdf::pdf::{InsertPdfOptions, InsertPosition, PdfDocument};
+use crate::DocId;
+use mupdf::pdf::{PdfDocument, PdfGraftMap};
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+
+/// Lo que se copia de cada página (como `pdf_graft_page` de MuPDF). Sin `/Annots`: los enlaces y anotaciones
+/// apuntan a la página y al árbol del original; se pierden en la copia (decisión de la etapa 2).
+const CLAVES_PAGINA: &[&str] = &["Contents", "Resources", "MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox", "UserUnit"];
 
 pub(crate) fn componer(estado: &mut Estado, paginas: &[PaginaRef], destino: &Path) -> Result<(), EngineError> {
     if paginas.is_empty() {
@@ -26,16 +32,30 @@ pub(crate) fn componer(estado: &mut Estado, paginas: &[PaginaRef], destino: &Pat
         }
     }
     let mut nuevo = PdfDocument::new();
+    // Un mapa de copia por documento de origen: los recursos compartidos (fuentes, imágenes) se copian una
+    // sola vez aunque los usen muchas páginas. Copiar página por página con mapas nuevos los repetiría.
+    let mut mapas: HashMap<DocId, PdfGraftMap> = HashMap::new();
     for p in paginas {
         let doc = estado.doc(p.doc)?;
         let rot = (doc.rotacion_original(p.page) + p.rotacion).rem_euclid(360) / 90 * 90;
-        let opciones = InsertPdfOptions {
-            source_pages: vec![p.page as usize].into(),
-            target: InsertPosition::Append,
-            rotate: Some(rot),
-            ..Default::default()
+        let mapa = match mapas.entry(p.doc) {
+            std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
+            std::collections::hash_map::Entry::Vacant(e) => e.insert(nuevo.new_graft_map()?),
         };
-        nuevo.insert_pdf(&doc.pdf, opciones)?;
+        let origen = doc.pdf.find_page(p.page as i32)?;
+        let mut pagina = nuevo.new_dict()?;
+        pagina.dict_put("Type", nuevo.new_name("Page")?)?;
+        for clave in CLAVES_PAGINA {
+            if let Some(valor) = origen.get_dict_inheritable(*clave)? {
+                if !valor.is_null()? {
+                    pagina.dict_put(*clave, mapa.graft_object(&valor)?)?;
+                }
+            }
+        }
+        pagina.dict_put("Rotate", nuevo.new_int(rot)?)?;
+        let referencia = nuevo.add_object(&pagina)?;
+        let al_final = nuevo.page_count()?;
+        nuevo.insert_page(al_final, &referencia)?;
     }
     let mut bytes = Vec::new();
     nuevo.write_to(&mut bytes)?;

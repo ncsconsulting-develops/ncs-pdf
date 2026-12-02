@@ -130,3 +130,33 @@ pub fn pdf_con_campo_firma() -> Vec<u8> {
     objs.push(b"<< /FT /Sig /T (Firma1) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 4 0 R /F 132 >>".to_vec());
     armar_pdf(&objs, 1, "")
 }
+
+/// PDF de `n` páginas que comparten un mismo recurso grande (un XObject de formulario de ~`kb` KB).
+pub fn pdf_con_recurso_compartido(n: usize, kb: usize) -> Vec<u8> {
+    // 1 catálogo, 2 páginas, 3 fuente, 4 recurso compartido; luego (página, contenido) por página.
+    let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 5 + 2 * i)).collect();
+    let mut grande = String::from("% recurso compartido\n");
+    let mut x: u32 = 12345;
+    while grande.len() < kb * 1024 {
+        x = x.wrapping_mul(1103515245).wrapping_add(12345);
+        grande.push_str(&format!("% {x:08x}\n"));
+    }
+    let mut objs = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        format!("<< /Type /Pages /Count {n} /Kids [{}] >>", kids.join(" ")).into_bytes(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        format!("<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length {} >>\nstream\n{grande}\nendstream", grande.len()).into_bytes(),
+    ];
+    for i in 0..n {
+        objs.push(
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> /XObject << /X1 4 0 R >> >> /Contents {} 0 R >>",
+                6 + 2 * i
+            )
+            .into_bytes(),
+        );
+        let flujo = format!("BT /F1 24 Tf 72 720 Td (p{i}) Tj ET /X1 Do");
+        objs.push(format!("<< /Length {} >>\nstream\n{flujo}\nendstream", flujo.len()).into_bytes());
+    }
+    armar_pdf(&objs, 1, "")
+}
