@@ -28,8 +28,8 @@ export function gruposPara(modo: Modo, n: string, rangos: string, total: number)
 }
 
 export function DialogoSeparar({ total, onCancelar, onSeparar }: Props) {
-  const [modo, setModo] = useState<Modo>("cadaN");
-  const [n, setN] = useState("1");
+  const [modo, setModo] = useState<Modo>("cada");
+  const [n, setN] = useState("10");
   const [rangos, setRangos] = useState("");
   const r = gruposPara(modo, n, rangos, total);
   const error = "error" in r && !(modo === "rangos" && !rangos.trim()) ? r.error : null;
@@ -50,11 +50,11 @@ export function DialogoSeparar({ total, onCancelar, onSeparar }: Props) {
         <h2 id="titulo-separar">{t("separar.titulo")}</h2>
         <fieldset className="opciones">
           <label>
-            <input type="radio" name="modo" checked={modo === "cada"} onChange={() => setModo("cada")} />
+            <input type="radio" name="modo" checked={modo === "cada"} onChange={() => setModo("cada")} autoFocus />
             {t("separar.cada")}
           </label>
           <label>
-            <input type="radio" name="modo" checked={modo === "cadaN"} onChange={() => setModo("cadaN")} autoFocus />
+            <input type="radio" name="modo" checked={modo === "cadaN"} onChange={() => setModo("cadaN")} />
             {t("separar.cadaN")}
             <input
               className="campo-numero"
