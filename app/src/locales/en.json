@@ -17,7 +17,9 @@
     "imprimirCorto": "Print",
     "organizar": "Organize",
     "organizarAyuda": "Organize pages: reorder, rotate, delete, split (⌥⌘O)",
-    "leer": "Back to reading"
+    "leer": "Back to reading",
+    "juntar": "Merge",
+    "juntarAyuda": "Merge several PDFs into one (⇧⌘J)"
   },
   "vacio": {
     "titulo": "Open a PDF to get started",
@@ -85,7 +87,12 @@
     "alejar": "Zoom Out",
     "ajustar": "Fit to Width",
     "lateral": "Show or Hide Sidebar",
-    "ventana": "Window"
+    "ventana": "Window",
+    "juntar": "Merge PDFs…",
+    "guardarComo": "Save As…",
+    "deshacer": "Undo",
+    "rehacer": "Redo",
+    "organizar": "Organize Pages"
   },
   "organizar": {
     "barra": "Page organizing tools",
@@ -122,6 +129,25 @@
     "descartarTitulo": "Discard changes?",
     "descartarTexto": "The changes to {nombre} were not saved. If you close it, they are lost.",
     "descartarVentana": "Some tabs have unsaved changes. If you quit NCS PDF, they are lost.",
-    "descartar": "Discard"
+    "descartar": "Discard",
+    "omitido": "Skipped {nombre}: no password was entered."
+  },
+  "separar": {
+    "titulo": "Split into several PDFs",
+    "cada": "One page per file",
+    "cadaN": "Every",
+    "cadaNSufijo": "pages",
+    "rangos": "By ranges",
+    "rangosAyuda": "For example: 1-3, 5, 8- (each range is one file)",
+    "vacio": "Type at least one range.",
+    "formato": "Can't read “{detalle}”. Use numbers and dashes, e.g. 1-3, 5, 8-.",
+    "fuera": "“{detalle}” goes past the {total} pages.",
+    "nInvalido": "Type a number of pages greater than zero.",
+    "resumen": "{n} files will be created.",
+    "elegirCarpeta": "Choose folder and split…",
+    "cancelar": "Cancel",
+    "listo": "Saved {n} files in {carpeta}.",
+    "parcial": "Saved {n} files; the next one failed: {motivo}",
+    "mostrar": "Show in Finder"
   }
 }

@@ -5,6 +5,7 @@ import { dirname, desktopDir, join } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import * as api from "./api";
 import { DialogoContrasena } from "./dialogos/DialogoContrasena";
@@ -23,7 +24,8 @@ import { acercar, ajustarAncho, alejar } from "./visor/zoom";
 import { DialogoConfirmar, type Confirmacion } from "./dialogos/DialogoConfirmar";
 import { BarraOrganizar } from "./organizador/BarraOrganizar";
 import { Organizador, type Fuente } from "./organizador/Organizador";
-import { borrar, deshacer, rehacer, rotar, type Organizar } from "./organizador/receta";
+import { borrar, deshacer, desdeDocumento, insertar, rehacer, rotar, type Organizar } from "./organizador/receta";
+import { DialogoSeparar } from "./dialogos/DialogoSeparar";
 
 let contador = 0;
 const nuevaClave = () => `p${++contador}`;
@@ -44,6 +46,10 @@ export function App() {
   const anchoVisor = useRef(800);
   /** Información de cada documento abierto (de las pestañas y los extras), para las miniaturas del organizador. */
   const [fuentes, setFuentes] = useState<Record<api.DocId, Fuente>>({});
+  /** Archivo a mostrar en el Finder desde el aviso (después de separar). */
+  const [revelar, setRevelar] = useState<string | null>(null);
+  const [separando, setSeparando] = useState<string | null>(null);
+  const [pideClave, setPideClave] = useState<{ nombre: string; id: api.DocId; resolver: (c: string | null) => void } | null>(null);
   const [confirmacion, setConfirmacion] = useState<(Confirmacion & { resolver: (si: boolean) => void }) | null>(null);
   const confirmar = useCallback(
     (c: Confirmacion) => new Promise<boolean>((resolver) => setConfirmacion({ ...c, resolver })),
@@ -170,7 +176,8 @@ export function App() {
   const guardar = useCallback(
     async (clave: string, soloSeleccion: boolean) => {
       const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
-      const o = p?.organizar;
+      // Sin receta (modo leer): «Guardar como» guarda una copia del documento entero.
+      const o = p?.organizar ?? (p?.id != null && p.info ? desdeDocumento(p.id, p.info.page_count) : null);
       if (!p || !o) return;
       const paginas = soloSeleccion ? o.seleccion.map((i) => o.paginas[i]) : o.paginas;
       if (paginas.length === 0) return;
@@ -208,6 +215,7 @@ export function App() {
         setAviso(t("organizar.errorGuardar", { motivo: t(`errores.${err.tipo}`) }));
         return;
       }
+      setRevelar(null);
       setAviso(t("organizar.guardado", { ruta: destino }));
       if (soloSeleccion) {
         await recargarRuta(destino);
@@ -222,7 +230,7 @@ export function App() {
         await abrirRuta(destino);
         return;
       }
-      if (ahora) {
+      if (ahora?.organizar) {
         for (const id of ahora.extras) api.cerrarDocumento(id).catch(() => {});
         despachar({ tipo: "guardado", clave });
       }
@@ -230,6 +238,101 @@ export function App() {
     },
     [fuentes, confirmar, liberar, recargarRuta, abrirRuta],
   );
+
+  /** Abre un PDF solo para usar sus páginas (juntar o insertar). Pide la contraseña si hace falta. */
+  const abrirExtra = useCallback(async (ruta: string): Promise<{ id: api.DocId; info: api.DocInfo } | null> => {
+    const nombre = ruta.split(/[\\/]/).pop() || ruta;
+    let id: api.DocId | null = null;
+    try {
+      const r = await api.abrirDocumento(ruta);
+      id = r.id;
+      let cifrado = false;
+      if (r.locked) {
+        const clave = await new Promise<string | null>((resolver) => setPideClave({ nombre, id: r.id, resolver }));
+        setPideClave(null);
+        if (clave === null) {
+          api.cerrarDocumento(r.id).catch(() => {});
+          setAviso(t("organizar.omitido", { nombre }));
+          return null;
+        }
+        cifrado = true;
+      }
+      const info = await api.infoDocumento(r.id);
+      setFuentes((f) => ({ ...f, [r.id]: { info, titulo: nombre, cifrado } }));
+      return { id: r.id, info };
+    } catch (e) {
+      if (id != null) api.cerrarDocumento(id).catch(() => {});
+      setAviso(`${nombre}: ${t(`errores.${api.comoError(e).tipo}`)}`);
+      return null;
+    }
+  }, []);
+
+  const elegirPdfs = async () => {
+    const elegidos = await open({ multiple: true, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    return [elegidos ?? []].flat();
+  };
+
+  const juntar = useCallback(async () => {
+    const rutas = await elegirPdfs();
+    const abiertos = [];
+    for (const ruta of rutas) {
+      const a = await abrirExtra(ruta);
+      if (a) abiertos.push(a);
+    }
+    if (!abiertos.length) return;
+    const paginas = abiertos.flatMap((a) => desdeDocumento(a.id, a.info.page_count).paginas);
+    despachar({
+      tipo: "composicion",
+      clave: nuevaClave(),
+      titulo: t("organizar.sinTitulo"),
+      organizar: { ...desdeDocumento(0, 0), paginas },
+      extras: abiertos.map((a) => a.id),
+    });
+  }, [abrirExtra]);
+
+  const insertarPdf = useCallback(
+    async (clave: string) => {
+      const rutas = await elegirPdfs();
+      const refs: api.PaginaRef[] = [];
+      const abiertos: api.DocId[] = [];
+      for (const ruta of rutas) {
+        const a = await abrirExtra(ruta);
+        if (!a) continue;
+        abiertos.push(a.id);
+        refs.push(...desdeDocumento(a.id, a.info.page_count).paginas);
+      }
+      // Si la pestaña se cerró mientras se elegía, liberar lo abierto.
+      if (!existe(estadoRef.current, clave)) {
+        for (const id of abiertos) api.cerrarDocumento(id).catch(() => {});
+        return;
+      }
+      for (const id of abiertos) despachar({ tipo: "extras", clave, id });
+      recetaDe(clave, (o) => insertar(o, o.seleccion.length ? Math.max(...o.seleccion) + 1 : o.paginas.length, refs));
+    },
+    [abrirExtra],
+  );
+
+  const separarEn = useCallback(async (clave: string, grupos: number[][]) => {
+    setSeparando(null);
+    const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
+    const o = p?.organizar;
+    if (!p || !o) return;
+    const carpeta = await open({ directory: true, defaultPath: p.ruta ? await dirname(p.ruta) : await desktopDir() });
+    if (typeof carpeta !== "string") return;
+    const base = p.ruta ? sinExtension(p.titulo) : t("organizar.nombreCombinado");
+    try {
+      const r = await api.separar(grupos.map((g) => g.map((i) => o.paginas[i])), carpeta, base);
+      setRevelar(r.rutas[0] ?? null);
+      setAviso(
+        r.error
+          ? t("separar.parcial", { n: r.rutas.length, motivo: t(`errores.${r.error.tipo}`) })
+          : t("separar.listo", { n: r.rutas.length, carpeta }),
+      );
+    } catch (e) {
+      setRevelar(null);
+      setAviso(t("organizar.errorGuardar", { motivo: t(`errores.${api.comoError(e).tipo}`) }));
+    }
+  }, []);
 
   // Cerrar la ventana con cambios sin guardar: preguntar antes.
   useEffect(() => {
@@ -321,10 +424,31 @@ export function App() {
     const p = pestanaActiva();
     if (p?.estado === "lista") despachar({ tipo: "zoom", clave: p.clave, zoom: f(p) });
   };
+  /** En un campo de texto, deshace el texto; en el organizador, los cambios de páginas. */
+  const deshacerORehacer = (que: "undo" | "redo") => {
+    const el = document.activeElement;
+    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+      document.execCommand(que);
+      return;
+    }
+    const p = pestanaActiva();
+    if (p?.modo === "organizar") recetaDe(p.clave, que === "undo" ? deshacer : rehacer);
+  };
   const acciones = useRef<Record<IdMenu, () => void>>(null!);
   acciones.current = {
     acerca: () => setAcercaDe(true),
     abrir: () => abrirDialogo(),
+    juntar: () => juntar(),
+    guardarComo: () => {
+      const p = pestanaActiva();
+      if (p?.estado === "lista") guardar(p.clave, false);
+    },
+    organizar: () => {
+      const p = pestanaActiva();
+      if (p) despachar({ tipo: p.modo === "organizar" ? "leer" : "organizar", clave: p.clave });
+    },
+    deshacer: () => deshacerORehacer("undo"),
+    rehacer: () => deshacerORehacer("redo"),
     imprimir: () => {
       const p = pestanaActiva();
       if (p) imprimirPestana(p);
@@ -333,7 +457,7 @@ export function App() {
       const p = pestanaActiva();
       if (p) cerrar(p.clave);
     },
-    buscar: () => pestanaActiva()?.estado === "lista" && setBusq((b) => ({ ...b, abierta: true })),
+    buscar: () => pestanaActiva()?.modo === "leer" && pestanaActiva()?.estado === "lista" && setBusq((b) => ({ ...b, abierta: true })),
     acercar: () => conZoom((p) => acercar(p.zoom)),
     alejar: () => conZoom((p) => alejar(p.zoom)),
     ajustar: () => conZoom((p) => ajustarAncho(anchoVisor.current, p.info!.pages[p.pagina].width)),
@@ -360,6 +484,9 @@ export function App() {
       <header className="barra">
         <button className="principal" onClick={abrirDialogo} title={t("barra.abrirAyuda")}>
           {t("barra.abrir")}
+        </button>
+        <button onClick={juntar} title={t("barra.juntarAyuda")}>
+          {t("barra.juntar")}
         </button>
         {activa?.estado === "lista" && activa.id != null && (
           <button
@@ -421,9 +548,18 @@ export function App() {
       {aviso && (
         <div className="aviso" role="alert">
           <span>{aviso}</span>
-          <button onClick={() => setAviso(null)} aria-label={t("contrasena.cancelar")}>
-            ×
-          </button>
+          <span className="aviso-acciones">
+            {revelar && <button onClick={() => revealItemInDir(revelar).catch(() => {})}>{t("separar.mostrar")}</button>}
+            <button
+              onClick={() => {
+                setAviso(null);
+                setRevelar(null);
+              }}
+              aria-label={t("contrasena.cancelar")}
+            >
+              ×
+            </button>
+          </span>
         </div>
       )}
 
@@ -483,6 +619,8 @@ export function App() {
               onRotar={(g) => recetaDe(activa.clave, (o) => rotar(o, g))}
               onBorrar={() => recetaDe(activa.clave, borrar)}
               onExtraer={() => guardar(activa.clave, true)}
+              onInsertar={() => insertarPdf(activa.clave)}
+              onSeparar={() => setSeparando(activa.clave)}
               onDeshacer={() => recetaDe(activa.clave, deshacer)}
               onRehacer={() => recetaDe(activa.clave, rehacer)}
               onGuardar={() => guardar(activa.clave, false)}
@@ -563,6 +701,25 @@ export function App() {
         )}
       </main>
       {acercaDe && <AcercaDe onCerrar={() => setAcercaDe(false)} />}
+      {separando && estado.pestanas.find((p) => p.clave === separando)?.organizar && (
+        <DialogoSeparar
+          total={estado.pestanas.find((p) => p.clave === separando)!.organizar!.paginas.length}
+          onCancelar={() => setSeparando(null)}
+          onSeparar={(g) => separarEn(separando, g)}
+        />
+      )}
+      {pideClave && (
+        <DialogoContrasena
+          key={pideClave.id}
+          nombre={pideClave.nombre}
+          onProbar={async (c) => {
+            const ok = await api.desbloquear(pideClave.id, c).catch(() => false);
+            if (ok) pideClave.resolver(c);
+            return ok;
+          }}
+          onCancelar={() => pideClave.resolver(null)}
+        />
+      )}
       {confirmacion && (
         <DialogoConfirmar
           {...confirmacion}

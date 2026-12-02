@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 
-export type IdMenu = "acerca" | "abrir" | "imprimir" | "cerrar" | "buscar" | "acercar" | "alejar" | "ajustar" | "lateral";
+export type IdMenu =
+  | "acerca" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
+  | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar";
 export interface Item {
   id: IdMenu;
   texto: string;
@@ -39,6 +41,9 @@ export function definicionMenu(t: T): Submenu[] {
       titulo: t("menu.archivo"),
       items: [
         { id: "abrir", texto: t("menu.abrir"), atajo: "CmdOrCtrl+O" },
+        { id: "juntar", texto: t("menu.juntar"), atajo: "CmdOrCtrl+Shift+J" },
+        { predef: "Separator" },
+        { id: "guardarComo", texto: t("menu.guardarComo"), atajo: "CmdOrCtrl+Shift+S" },
         { predef: "Separator" },
         { id: "imprimir", texto: t("menu.imprimir"), atajo: "CmdOrCtrl+P" },
         { predef: "Separator" },
@@ -48,8 +53,9 @@ export function definicionMenu(t: T): Submenu[] {
     {
       titulo: t("menu.edicion"),
       items: [
-        { predef: "Undo" },
-        { predef: "Redo" },
+        // Propios: en un campo de texto deshacen el texto; en el organizador, los cambios de páginas.
+        { id: "deshacer", texto: t("menu.deshacer"), atajo: "CmdOrCtrl+Z" },
+        { id: "rehacer", texto: t("menu.rehacer"), atajo: "CmdOrCtrl+Shift+Z" },
         { predef: "Separator" },
         { predef: "Cut" },
         { predef: "Copy" },
@@ -67,6 +73,7 @@ export function definicionMenu(t: T): Submenu[] {
         { id: "ajustar", texto: t("menu.ajustar"), atajo: "CmdOrCtrl+0" },
         { predef: "Separator" },
         { id: "lateral", texto: t("menu.lateral") },
+        { id: "organizar", texto: t("menu.organizar"), atajo: "CmdOrCtrl+Alt+O" },
         { predef: "Separator" },
         { predef: "Fullscreen" },
       ],

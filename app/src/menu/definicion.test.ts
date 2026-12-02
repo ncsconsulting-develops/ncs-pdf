@@ -28,3 +28,23 @@ test("atajos únicos y los esperados", () => {
 test("acerca de está en el primer submenú", () => {
   expect(definicionMenu((k) => k)[0].items.some((i) => "id" in i && i.id === "acerca")).toBe(true);
 });
+
+test("organizar: atajos nuevos", () => {
+  const por = Object.fromEntries(items(definicionMenu((k) => k)).map((i) => [i.id, i.atajo]));
+  expect(por).toMatchObject({
+    juntar: "CmdOrCtrl+Shift+J",
+    guardarComo: "CmdOrCtrl+Shift+S",
+    organizar: "CmdOrCtrl+Alt+O",
+    deshacer: "CmdOrCtrl+Z",
+    rehacer: "CmdOrCtrl+Shift+Z",
+  });
+});
+
+test("Edición usa deshacer y rehacer propios, no los predefinidos", () => {
+  const edicion = definicionMenu((k) => k).find((s) => s.titulo === "menu.edicion")!;
+  const predef = edicion.items.filter((i) => "predef" in i).map((i) => ("predef" in i ? i.predef : ""));
+  expect(predef).not.toContain("Undo");
+  expect(predef).not.toContain("Redo");
+  const ids = edicion.items.filter((i): i is Item => "id" in i).map((i) => i.id);
+  expect(ids.slice(0, 2)).toEqual(["deshacer", "rehacer"]);
+});

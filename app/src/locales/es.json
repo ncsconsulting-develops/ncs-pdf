@@ -17,7 +17,9 @@
     "imprimirCorto": "Imprimir",
     "organizar": "Organizar",
     "organizarAyuda": "Organizar páginas: reordenar, rotar, borrar, separar (⌥⌘O)",
-    "leer": "Volver a leer"
+    "leer": "Volver a leer",
+    "juntar": "Juntar",
+    "juntarAyuda": "Juntar varios PDF en uno (⇧⌘J)"
   },
   "vacio": {
     "titulo": "Abrí un PDF para empezar",
@@ -85,7 +87,12 @@
     "alejar": "Alejar",
     "ajustar": "Ajustar al ancho",
     "lateral": "Mostrar u ocultar el panel lateral",
-    "ventana": "Ventana"
+    "ventana": "Ventana",
+    "juntar": "Juntar PDF…",
+    "guardarComo": "Guardar como…",
+    "deshacer": "Deshacer",
+    "rehacer": "Rehacer",
+    "organizar": "Organizar páginas"
   },
   "organizar": {
     "barra": "Herramientas para organizar páginas",
@@ -122,6 +129,25 @@
     "descartarTitulo": "¿Descartar los cambios?",
     "descartarTexto": "Los cambios en {nombre} no se guardaron. Si cerrás, se pierden.",
     "descartarVentana": "Hay pestañas con cambios sin guardar. Si cerrás NCS PDF, se pierden.",
-    "descartar": "Descartar"
+    "descartar": "Descartar",
+    "omitido": "Se omitió {nombre}: no se ingresó la contraseña."
+  },
+  "separar": {
+    "titulo": "Separar en varios PDF",
+    "cada": "Una página por archivo",
+    "cadaN": "Cada",
+    "cadaNSufijo": "páginas",
+    "rangos": "Por rangos",
+    "rangosAyuda": "Por ejemplo: 1-3, 5, 8- (cada rango es un archivo)",
+    "vacio": "Escribí al menos un rango.",
+    "formato": "No entiendo «{detalle}». Usá números y guiones, por ejemplo 1-3, 5, 8-.",
+    "fuera": "«{detalle}» se pasa de las {total} páginas.",
+    "nInvalido": "Escribí un número de páginas mayor que cero.",
+    "resumen": "Se van a crear {n} archivos.",
+    "elegirCarpeta": "Elegir carpeta y separar…",
+    "cancelar": "Cancelar",
+    "listo": "Se guardaron {n} archivos en {carpeta}.",
+    "parcial": "Se guardaron {n} archivos; el siguiente falló: {motivo}",
+    "mostrar": "Mostrar en el Finder"
   }
 }

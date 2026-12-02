@@ -25,8 +25,10 @@ export const indice = (id: DocId) => invoke<OutlineItem[]>("indice", { id });
 export const cerrarDocumento = (id: DocId) => invoke<void>("cerrar_documento", { id });
 export const imprimir = (id: DocId, contrasena: string | null) => invoke<void>("imprimir", { id, contrasena });
 export const componer = (paginas: PaginaRef[], destino: string) => invoke<void>("componer", { paginas, destino });
+/** Partes escritas en orden; si una falló, `error` (las anteriores quedan guardadas). */
+export interface Separado { rutas: string[]; error: EngineError | null }
 export const separar = (grupos: PaginaRef[][], carpeta: string, base: string) =>
-  invoke<string[]>("separar", { grupos, carpeta, base });
+  invoke<Separado>("separar", { grupos, carpeta, base });
 export const archivosPendientes = () => invoke<string[]>("archivos_pendientes");
 
 const enWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);

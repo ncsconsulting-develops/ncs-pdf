@@ -74,26 +74,35 @@ pub async fn componer(motor: State<'_, Engine>, paginas: Vec<PaginaRef>, destino
     en_hilo(&motor, move |m| m.componer(paginas, PathBuf::from(destino))).await
 }
 
-/// Guarda cada grupo como `<base>-parte-<n>.pdf` en `carpeta`, sin pisar archivos. Devuelve las rutas escritas.
+/// Resultado de separar: las partes escritas (en orden) y, si una falló, el error. Las anteriores quedan.
+#[derive(Debug, serde::Serialize)]
+pub struct Separado {
+    pub rutas: Vec<String>,
+    pub error: Option<EngineError>,
+}
+
+/// Guarda cada grupo como `<base>-parte-<n>.pdf` en `carpeta`, sin pisar archivos.
 #[tauri::command]
 pub async fn separar(
     motor: State<'_, Engine>,
     grupos: Vec<Vec<PaginaRef>>,
     carpeta: String,
     base: String,
-) -> Result<Vec<String>, EngineError> {
-    en_hilo(&motor, move |m| separar_en(&m, grupos, Path::new(&carpeta), &base)).await
+) -> Result<Separado, EngineError> {
+    en_hilo(&motor, move |m| Ok(separar_en(&m, grupos, Path::new(&carpeta), &base))).await
 }
 
-pub(crate) fn separar_en(motor: &Engine, grupos: Vec<Vec<PaginaRef>>, carpeta: &Path, base: &str) -> Result<Vec<String>, EngineError> {
+pub(crate) fn separar_en(motor: &Engine, grupos: Vec<Vec<PaginaRef>>, carpeta: &Path, base: &str) -> Separado {
     let total = grupos.len();
-    let mut escritas = Vec::with_capacity(total);
+    let mut rutas = Vec::with_capacity(total);
     for (i, grupo) in grupos.into_iter().enumerate() {
         let destino = nombre_libre(carpeta, base, i + 1, total);
-        motor.componer(grupo, destino.clone())?;
-        escritas.push(destino.to_string_lossy().into_owned());
+        if let Err(e) = motor.componer(grupo, destino.clone()) {
+            return Separado { rutas, error: Some(e) };
+        }
+        rutas.push(destino.to_string_lossy().into_owned());
     }
-    Ok(escritas)
+    Separado { rutas, error: None }
 }
 
 /// `<base>-parte-<n>.pdf` con `n` rellenado según el ancho de `total`; si existe, agrega ` (2)`, ` (3)`…
@@ -163,13 +172,29 @@ mod tests {
         let motor = Engine::start();
         let id = motor.open(&origen).unwrap().id;
         let pr = |page| PaginaRef { doc: id, page, rotacion: 0 };
-        let rutas = separar_en(&motor, vec![vec![pr(0)], vec![pr(1)]], &dir, "contrato").unwrap();
+        let r = separar_en(&motor, vec![vec![pr(0)], vec![pr(1)]], &dir, "contrato");
+        assert!(r.error.is_none());
+        let rutas = r.rutas;
         assert_eq!(rutas, vec![dir.join("contrato-parte-1.pdf").to_string_lossy(), dir.join("contrato-parte-2.pdf").to_string_lossy()]);
         for r in &rutas {
             let m = Engine::start();
             let a = m.open(std::path::Path::new(r)).unwrap();
             assert_eq!(m.info(a.id).unwrap().page_count, 1);
         }
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn separar_informa_las_partes_escritas_si_una_falla() {
+        let dir = carpeta("separar-falla");
+        let origen = dir.join("origen.pdf");
+        std::fs::write(&origen, crate::pruebas::pdf_paginas(2)).unwrap();
+        let motor = Engine::start();
+        let id = motor.open(&origen).unwrap().id;
+        let pr = |page| PaginaRef { doc: id, page, rotacion: 0 };
+        let r = separar_en(&motor, vec![vec![pr(0)], vec![pr(9)], vec![pr(1)]], &dir, "x");
+        assert_eq!(r.rutas, vec![dir.join("x-parte-1.pdf").to_string_lossy()]);
+        assert!(matches!(r.error, Some(EngineError::PageOutOfRange { .. })), "{:?}", r.error);
         std::fs::remove_dir_all(dir).ok();
     }
 
