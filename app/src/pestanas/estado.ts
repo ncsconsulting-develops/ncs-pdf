@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import type { DocId, DocInfo, EngineError } from "../api";
+import { desdeDocumento, type Organizar } from "../organizador/receta";
 
 export interface Pestana {
   /** Clave local de la pestaña (el id del motor llega después de abrir). */
@@ -16,6 +17,11 @@ export interface Pestana {
   zoom: number;
   /** Sube cada vez que hay que llevar el visor a `pagina` (miniatura, búsqueda, campo de página). */
   salto: number;
+  modo: "leer" | "organizar";
+  /** Receta del organizador (null hasta que se entra a organizar, y otra vez después de guardar). */
+  organizar: Organizar | null;
+  /** Documentos abiertos solo para esta receta (insertados o juntados): se cierran con la pestaña. */
+  extras: DocId[];
 }
 
 export interface Estado {
@@ -31,7 +37,14 @@ export type Accion =
   | { tipo: "cerrar"; clave: string }
   | { tipo: "activar"; clave: string }
   | { tipo: "irAPagina"; clave: string; pagina: number; saltar?: boolean }
-  | { tipo: "zoom"; clave: string; zoom: number };
+  | { tipo: "zoom"; clave: string; zoom: number }
+  | { tipo: "organizar"; clave: string }
+  | { tipo: "leer"; clave: string }
+  | { tipo: "receta"; clave: string; organizar: Organizar }
+  | { tipo: "extras"; clave: string; id: DocId }
+  | { tipo: "guardado"; clave: string }
+  | { tipo: "recargar"; clave: string }
+  | { tipo: "composicion"; clave: string; titulo: string; organizar: Organizar; extras: DocId[] };
 
 export const inicial: Estado = { pestanas: [], activa: null };
 
@@ -41,13 +54,17 @@ function cambiar(e: Estado, clave: string, f: (p: Pestana) => Pestana): Estado {
   return { ...e, pestanas: e.pestanas.map((p) => (p.clave === clave ? f(p) : p)) };
 }
 
+const base: Pick<Pestana, "id" | "pagina" | "zoom" | "salto" | "modo" | "organizar" | "extras"> = {
+  id: null, pagina: 0, zoom: 1, salto: 0, modo: "leer", organizar: null, extras: [],
+};
+
 export function reducir(e: Estado, a: Accion): Estado {
   switch (a.tipo) {
     case "abrir":
       return {
         pestanas: [
           ...e.pestanas,
-          { clave: a.clave, id: null, ruta: a.ruta, titulo: nombreArchivo(a.ruta), estado: "cargando", pagina: 0, zoom: 1, salto: 0 },
+          { ...base, clave: a.clave, ruta: a.ruta, titulo: nombreArchivo(a.ruta), estado: "cargando" },
         ],
         activa: a.clave,
       };
@@ -74,6 +91,34 @@ export function reducir(e: Estado, a: Accion): Estado {
       });
     case "zoom":
       return cambiar(e, a.clave, (p) => ({ ...p, zoom: a.zoom }));
+    case "organizar": {
+      const p = e.pestanas.find((x) => x.clave === a.clave);
+      if (!p || p.estado !== "lista" || !p.info || p.id == null) return e;
+      const organizar = p.organizar ?? desdeDocumento(p.id, p.info.page_count);
+      return cambiar(e, a.clave, (x) => ({ ...x, modo: "organizar", organizar }));
+    }
+    case "leer": {
+      const p = e.pestanas.find((x) => x.clave === a.clave);
+      // Una composición nueva (juntar) no tiene documento propio para leer.
+      if (!p || p.id == null) return e;
+      return cambiar(e, a.clave, (x) => ({ ...x, modo: "leer" }));
+    }
+    case "receta":
+      return cambiar(e, a.clave, (p) => ({ ...p, organizar: a.organizar }));
+    case "extras":
+      return cambiar(e, a.clave, (p) => ({ ...p, extras: [...p.extras, a.id] }));
+    case "guardado":
+      return cambiar(e, a.clave, (p) => ({ ...p, organizar: null, modo: "leer", extras: [] }));
+    case "recargar":
+      return cambiar(e, a.clave, (p) => ({ ...p, ...base, estado: "cargando", info: undefined, error: undefined, zoom: p.zoom }));
+    case "composicion":
+      return {
+        pestanas: [
+          ...e.pestanas,
+          { ...base, clave: a.clave, ruta: "", titulo: a.titulo, estado: "lista", modo: "organizar", organizar: a.organizar, extras: a.extras },
+        ],
+        activa: a.clave,
+      };
   }
 }
 

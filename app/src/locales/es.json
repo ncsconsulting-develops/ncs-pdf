@@ -14,7 +14,10 @@
     "buscar": "Buscar (⌘F)",
     "imprimir": "Imprimir (⌘P)",
     "cerrarPestana": "Cerrar {nombre}",
-    "imprimirCorto": "Imprimir"
+    "imprimirCorto": "Imprimir",
+    "organizar": "Organizar",
+    "organizarAyuda": "Organizar páginas: reordenar, rotar, borrar, separar (⌥⌘O)",
+    "leer": "Volver a leer"
   },
   "vacio": {
     "titulo": "Abrí un PDF para empezar",
@@ -39,7 +42,9 @@
     "NoSuchDoc": "El documento se cerró. Volvé a abrirlo.",
     "PageOutOfRange": "Esa página no existe.",
     "Internal": "Ocurrió un error inesperado. Cerrá la pestaña y probá de nuevo.",
-    "cerrar": "Cerrar pestaña"
+    "cerrar": "Cerrar pestaña",
+    "SinPaginas": "No hay páginas para guardar.",
+    "Escritura": "No se pudo escribir el archivo. Revisá que la carpeta exista y que tengas permiso."
   },
   "lateral": {
     "miniaturas": "Páginas",
@@ -81,5 +86,42 @@
     "ajustar": "Ajustar al ancho",
     "lateral": "Mostrar u ocultar el panel lateral",
     "ventana": "Ventana"
+  },
+  "organizar": {
+    "barra": "Herramientas para organizar páginas",
+    "cuadricula": "Páginas del documento. Flechas para moverse, espacio para seleccionar, ⌥ + flechas para mover, R para rotar, ⌫ para borrar.",
+    "celda": "Posición {n}: página {pagina} de {archivo}",
+    "sinPaginas": "No quedan páginas. Deshacé (⌘Z) o insertá un PDF.",
+    "rotarIzq": "Rotar a la izquierda (⇧R)",
+    "rotarDer": "Rotar a la derecha (R)",
+    "borrar": "Borrar las páginas seleccionadas (⌫)",
+    "borrarCorto": "Borrar",
+    "insertar": "Insertar las páginas de otro PDF después de la selección",
+    "insertarCorto": "Insertar PDF…",
+    "extraer": "Guardar solo las páginas seleccionadas en un PDF nuevo",
+    "extraerCorto": "Extraer…",
+    "separar": "Separar en varios PDF",
+    "separarCorto": "Separar…",
+    "deshacer": "Deshacer (⌘Z)",
+    "rehacer": "Rehacer (⇧⌘Z)",
+    "seleccionadas": "{n} de {total} seleccionadas",
+    "total": "{total} páginas",
+    "guardar": "Guardar como…",
+    "sufijo": "organizado",
+    "sufijoPaginas": "paginas",
+    "sufijoExtracto": "extracto",
+    "nombreCombinado": "combinado",
+    "sinTitulo": "Sin título",
+    "guardado": "Guardado en {ruta}",
+    "errorGuardar": "No se pudo guardar: {motivo}",
+    "avisoTitulo": "Antes de guardar",
+    "avisoFirmas": "El documento tiene firmas digitales. La copia organizada no las va a conservar válidas.",
+    "avisoContrasena": "El documento tenía contraseña. La copia se guarda sin contraseña.",
+    "continuar": "Continuar",
+    "cancelar": "Cancelar",
+    "descartarTitulo": "¿Descartar los cambios?",
+    "descartarTexto": "Los cambios en {nombre} no se guardaron. Si cerrás, se pierden.",
+    "descartarVentana": "Hay pestañas con cambios sin guardar. Si cerrás NCS PDF, se pierden.",
+    "descartar": "Descartar"
   }
 }

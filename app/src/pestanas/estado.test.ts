@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
+import { borrar, desdeDocumento, seleccionar } from "../organizador/receta";
 import { existe, inicial, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
 
@@ -84,4 +85,67 @@ test("existe dice si la pestaña sigue abierta", () => {
   const e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "cerrar", clave: "a" });
   expect(existe(e, "a")).toBe(false);
   expect(existe(con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }), "a")).toBe(true);
+});
+
+describe("organizar", () => {
+  const lista = () => con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "lista", clave: "a", id: 1, info });
+  const pa = (e: Estado) => e.pestanas.find((p) => p.clave === "a")!;
+
+  test("organizar crea la receta una sola vez", () => {
+    let e = reducir(lista(), { tipo: "organizar", clave: "a" });
+    expect(pa(e).modo).toBe("organizar");
+    expect(pa(e).organizar?.paginas.length).toBe(2);
+    const cambiada = borrar(seleccionar(pa(e).organizar!, 0, "solo"));
+    e = reducir(e, { tipo: "receta", clave: "a", organizar: cambiada });
+    e = reducir(e, { tipo: "leer", clave: "a" });
+    expect(pa(e).modo).toBe("leer");
+    e = reducir(e, { tipo: "organizar", clave: "a" });
+    expect(pa(e).organizar).toBe(cambiada);
+  });
+
+  test("organizar sin documento listo no hace nada", () => {
+    const e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" });
+    expect(reducir(e, { tipo: "organizar", clave: "a" })).toEqual(e);
+  });
+
+  test("extras se acumulan", () => {
+    let e = reducir(lista(), { tipo: "extras", clave: "a", id: 5 });
+    e = reducir(e, { tipo: "extras", clave: "a", id: 6 });
+    expect(pa(e).extras).toEqual([5, 6]);
+  });
+
+  test("guardado limpia la receta", () => {
+    let e = reducir(lista(), { tipo: "organizar", clave: "a" });
+    e = reducir(e, { tipo: "guardado", clave: "a" });
+    expect(pa(e).organizar).toBeNull();
+    expect(pa(e).modo).toBe("leer");
+  });
+
+  test("receta de otra pestaña no cambia la activa", () => {
+    let e = reducir(lista(), { tipo: "organizar", clave: "a" });
+    e = reducir(e, { tipo: "abrir", clave: "b", ruta: "/b.pdf" });
+    const otra = desdeDocumento(9, 1);
+    e = reducir(e, { tipo: "receta", clave: "a", organizar: otra });
+    expect(e.activa).toBe("b");
+    expect(pa(e).organizar).toBe(otra);
+    expect(e.pestanas.find((p) => p.clave === "b")!.organizar).toBeNull();
+  });
+
+  test("composición nueva abre una pestaña en modo organizar", () => {
+    const o = desdeDocumento(3, 2);
+    const e = reducir(inicial, { tipo: "composicion", clave: "c", titulo: "Sin título", organizar: o, extras: [3, 4] });
+    const p = e.pestanas[0];
+    expect(e.activa).toBe("c");
+    expect(p).toMatchObject({ modo: "organizar", organizar: o, extras: [3, 4], estado: "lista", id: null, ruta: "" });
+    expect(reducir(e, { tipo: "leer", clave: "c" })).toEqual(e);
+  });
+});
+
+test("recargar vuelve a cargando, limpia la receta y conserva el zoom", () => {
+  let e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "lista", clave: "a", id: 1, info }, { tipo: "zoom", clave: "a", zoom: 2 });
+  e = reducir(e, { tipo: "irAPagina", clave: "a", pagina: 1 });
+  e = reducir(e, { tipo: "organizar", clave: "a" });
+  e = reducir(e, { tipo: "extras", clave: "a", id: 7 });
+  e = reducir(e, { tipo: "recargar", clave: "a" });
+  expect(e.pestanas[0]).toMatchObject({ estado: "cargando", id: null, info: undefined, organizar: null, modo: "leer", extras: [], zoom: 2, pagina: 0 });
 });

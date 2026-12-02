@@ -151,3 +151,22 @@ button.principal { background: var(--acento-fondo); border-color: var(--acento-f
 .acerca-ancho { width: min(760px, 92vw); }
 .avisos { max-height: 45vh; overflow: auto; margin: 0; padding: 10px; font-size: 12px; background: var(--panel-2); border: 1px solid var(--borde); border-radius: 6px; white-space: pre-wrap; }
 button.enlace { border: none; background: none; padding: 0; min-height: 0; min-width: 0; color: var(--foco); text-decoration: underline; }
+
+/* Organizador */
+button.peligro { background: var(--acento-fondo); border-color: var(--acento-fondo); color: var(--acento-texto); }
+.barra-organizar { display: flex; align-items: center; gap: 6px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--borde); flex-wrap: wrap; }
+.barra-organizar .separador { width: 1px; align-self: stretch; background: var(--borde); margin: 0 4px; }
+.org-estado { margin-left: auto; font-variant-numeric: tabular-nums; }
+.organizador { flex: 1; overflow: auto; outline: none; position: relative; user-select: none; touch-action: none; }
+.org-celda {
+  position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px; padding-top: 8px;
+  border: 2px solid transparent; border-radius: 8px; cursor: grab;
+}
+.org-celda:hover { background: var(--panel); }
+.org-seleccionada { background: var(--panel-2); border-color: var(--acento); }
+.organizador:focus-visible .org-foco { outline: 2px solid var(--foco); outline-offset: -2px; }
+.org-caja { position: relative; flex: none; }
+.org-caja img { position: absolute; left: 50%; top: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.org-numero { font-size: 12px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+.org-origen { font-size: 11px; color: var(--tenue); max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.org-insercion { position: absolute; width: 4px; border-radius: 2px; background: var(--foco); pointer-events: none; }

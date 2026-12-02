@@ -14,7 +14,10 @@
     "buscar": "Find (⌘F)",
     "imprimir": "Print (⌘P)",
     "cerrarPestana": "Close {nombre}",
-    "imprimirCorto": "Print"
+    "imprimirCorto": "Print",
+    "organizar": "Organize",
+    "organizarAyuda": "Organize pages: reorder, rotate, delete, split (⌥⌘O)",
+    "leer": "Back to reading"
   },
   "vacio": {
     "titulo": "Open a PDF to get started",
@@ -39,7 +42,9 @@
     "NoSuchDoc": "The document was closed. Open it again.",
     "PageOutOfRange": "That page doesn't exist.",
     "Internal": "Something unexpected went wrong. Close the tab and try again.",
-    "cerrar": "Close tab"
+    "cerrar": "Close tab",
+    "SinPaginas": "There are no pages to save.",
+    "Escritura": "Could not write the file. Check that the folder exists and that you have permission."
   },
   "lateral": {
     "miniaturas": "Pages",
@@ -81,5 +86,42 @@
     "ajustar": "Fit to Width",
     "lateral": "Show or Hide Sidebar",
     "ventana": "Window"
+  },
+  "organizar": {
+    "barra": "Page organizing tools",
+    "cuadricula": "Document pages. Arrows to move around, space to select, ⌥ + arrows to move, R to rotate, ⌫ to delete.",
+    "celda": "Position {n}: page {pagina} of {archivo}",
+    "sinPaginas": "No pages left. Undo (⌘Z) or insert a PDF.",
+    "rotarIzq": "Rotate left (⇧R)",
+    "rotarDer": "Rotate right (R)",
+    "borrar": "Delete the selected pages (⌫)",
+    "borrarCorto": "Delete",
+    "insertar": "Insert the pages of another PDF after the selection",
+    "insertarCorto": "Insert PDF…",
+    "extraer": "Save only the selected pages as a new PDF",
+    "extraerCorto": "Extract…",
+    "separar": "Split into several PDFs",
+    "separarCorto": "Split…",
+    "deshacer": "Undo (⌘Z)",
+    "rehacer": "Redo (⇧⌘Z)",
+    "seleccionadas": "{n} of {total} selected",
+    "total": "{total} pages",
+    "guardar": "Save as…",
+    "sufijo": "organized",
+    "sufijoPaginas": "pages",
+    "sufijoExtracto": "extract",
+    "nombreCombinado": "merged",
+    "sinTitulo": "Untitled",
+    "guardado": "Saved to {ruta}",
+    "errorGuardar": "Could not save: {motivo}",
+    "avisoTitulo": "Before saving",
+    "avisoFirmas": "The document has digital signatures. They will no longer be valid in the organized copy.",
+    "avisoContrasena": "The document had a password. The copy is saved without a password.",
+    "continuar": "Continue",
+    "cancelar": "Cancel",
+    "descartarTitulo": "Discard changes?",
+    "descartarTexto": "The changes to {nombre} were not saved. If you close it, they are lost.",
+    "descartarVentana": "Some tabs have unsaved changes. If you quit NCS PDF, they are lost.",
+    "descartar": "Discard"
   }
 }
