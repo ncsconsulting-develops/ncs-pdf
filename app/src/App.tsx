@@ -10,7 +10,7 @@ import * as api from "./api";
 import { DialogoContrasena } from "./dialogos/DialogoContrasena";
 import { t } from "./i18n";
 import { BarraPestanas } from "./pestanas/BarraPestanas";
-import { existe, inicial, reducir, type Pestana } from "./pestanas/estado";
+import { conCambios, existe, inicial, reducir, type Pestana } from "./pestanas/estado";
 import { Miniaturas } from "./visor/Miniaturas";
 import { Visor } from "./visor/Visor";
 import { BarraBusqueda } from "./busqueda/BarraBusqueda";
@@ -23,18 +23,12 @@ import { acercar, ajustarAncho, alejar } from "./visor/zoom";
 import { DialogoConfirmar, type Confirmacion } from "./dialogos/DialogoConfirmar";
 import { BarraOrganizar } from "./organizador/BarraOrganizar";
 import { Organizador, type Fuente } from "./organizador/Organizador";
-import { borrar, deshacer, desdeDocumento, hayCambios, rehacer, rotar, type Organizar } from "./organizador/receta";
+import { borrar, deshacer, rehacer, rotar, type Organizar } from "./organizador/receta";
 
 let contador = 0;
 const nuevaClave = () => `p${++contador}`;
 const sinExtension = (nombre: string) => nombre.replace(/\.pdf$/i, "");
 
-/** ¿La pestaña tiene cambios del organizador sin guardar? */
-export function conCambios(p: Pestana): boolean {
-  if (!p.organizar) return false;
-  const original = p.id != null && p.info ? desdeDocumento(p.id, p.info.page_count).paginas : [];
-  return hayCambios(p.organizar, original);
-}
 
 export function App() {
   const [estado, despachar] = useReducer(reducir, inicial);

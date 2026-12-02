@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import type { DocId, DocInfo, EngineError } from "../api";
-import { desdeDocumento, type Organizar } from "../organizador/receta";
+import { desdeDocumento, hayCambios, type Organizar } from "../organizador/receta";
 
 export interface Pestana {
   /** Clave local de la pestaña (el id del motor llega después de abrir). */
@@ -123,3 +123,10 @@ export function reducir(e: Estado, a: Accion): Estado {
 }
 
 export const existe = (e: Estado, clave: string) => e.pestanas.some((p) => p.clave === clave);
+
+/** ¿La pestaña tiene cambios del organizador sin guardar? */
+export function conCambios(p: Pestana): boolean {
+  if (!p.organizar) return false;
+  const original = p.id != null && p.info ? desdeDocumento(p.id, p.info.page_count).paginas : [];
+  return hayCambios(p.organizar, original);
+}

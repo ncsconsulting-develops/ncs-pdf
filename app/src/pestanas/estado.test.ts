@@ -2,7 +2,7 @@
 // Copyright (C) 2026 NCS Developer
 import { describe, expect, test } from "vitest";
 import { borrar, desdeDocumento, seleccionar } from "../organizador/receta";
-import { existe, inicial, reducir, type Estado } from "./estado";
+import { conCambios, existe, inicial, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
 
 const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false };
@@ -148,4 +148,15 @@ test("recargar vuelve a cargando, limpia la receta y conserva el zoom", () => {
   e = reducir(e, { tipo: "extras", clave: "a", id: 7 });
   e = reducir(e, { tipo: "recargar", clave: "a" });
   expect(e.pestanas[0]).toMatchObject({ estado: "cargando", id: null, info: undefined, organizar: null, modo: "leer", extras: [], zoom: 2, pagina: 0 });
+});
+
+test("conCambios: sin receta no; receta igual al original no; composición nueva sí", () => {
+  let e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "lista", clave: "a", id: 1, info });
+  expect(conCambios(e.pestanas[0])).toBe(false);
+  e = reducir(e, { tipo: "organizar", clave: "a" });
+  expect(conCambios(e.pestanas[0])).toBe(false);
+  e = reducir(e, { tipo: "receta", clave: "a", organizar: borrar(seleccionar(e.pestanas[0].organizar!, 0, "solo")) });
+  expect(conCambios(e.pestanas[0])).toBe(true);
+  const c = reducir(inicial, { tipo: "composicion", clave: "c", titulo: "x", organizar: desdeDocumento(3, 1), extras: [3] });
+  expect(conCambios(c.pestanas[0])).toBe(true);
 });
