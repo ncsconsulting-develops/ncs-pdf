@@ -27,6 +27,9 @@ import { BarraOrganizar } from "./organizador/BarraOrganizar";
 import { Organizador, type Fuente } from "./organizador/Organizador";
 import { borrar, deshacer, desdeDocumento, insertar, rehacer, rotar, type Organizar } from "./organizador/receta";
 import { DialogoSeparar } from "./dialogos/DialogoSeparar";
+import { Inicio } from "./inicio/Inicio";
+import type { IdHerramienta } from "./inicio/herramientas";
+import { agregarReciente, CLAVE_RECIENTES, leerRecientes, quitarReciente } from "./inicio/recientes";
 
 let contador = 0;
 const nuevaClave = () => `p${++contador}`;
@@ -45,6 +48,13 @@ export function App() {
   /** Contraseñas de las pestañas cifradas, solo en memoria (para imprimir). */
   const contrasenas = useRef(new Map<string, string>());
   const anchoVisor = useRef(800);
+  /** Archivos recientes: solo rutas, guardadas en esta computadora. */
+  const [recientes, setRecientes] = useState<string[]>(() => leerRecientes(localStorage.getItem(CLAVE_RECIENTES)));
+  useEffect(() => {
+    localStorage.setItem(CLAVE_RECIENTES, JSON.stringify(recientes));
+  }, [recientes]);
+  /** Lo que hay que hacer con un documento apenas termine de abrirse (desde una herramienta del inicio). */
+  const [pendiente, setPendiente] = useState<{ clave: string; accion: IdHerramienta } | null>(null);
   /** Información de cada documento abierto (de las pestañas y los extras), para las miniaturas del organizador. */
   const [fuentes, setFuentes] = useState<Record<api.DocId, Fuente>>({});
   /** Archivo a mostrar en el Finder desde el aviso (después de separar). */
@@ -64,7 +74,9 @@ export function App() {
   const cargarInfo = useCallback(async (clave: string, id: api.DocId) => {
     try {
       const info = await api.infoDocumento(id);
-      const titulo = estadoRef.current.pestanas.find((p) => p.clave === clave)?.titulo ?? "";
+      const pestana = estadoRef.current.pestanas.find((p) => p.clave === clave);
+      const titulo = pestana?.titulo ?? "";
+      if (pestana?.ruta) setRecientes((r) => agregarReciente(r, pestana.ruta));
       setFuentes((f) => ({ ...f, [id]: { info, titulo, cifrado: info.cifrado || contrasenas.current.has(clave) } }));
       despachar({ tipo: "lista", clave, id, info });
       api.indice(id).then((items) => setIndices((m) => ({ ...m, [clave]: items }))).catch(() => {});
@@ -92,13 +104,18 @@ export function App() {
     [cargarInfo],
   );
 
+  /** Abre `ruta` en una pestaña (o activa la que ya la muestra) y devuelve su clave. */
   const abrirRuta = useCallback(
-    async (ruta: string) => {
+    async (ruta: string): Promise<string> => {
       const ya = estadoRef.current.pestanas.find((p) => p.ruta === ruta && p.estado !== "error");
-      if (ya) return despachar({ tipo: "activar", clave: ya.clave });
+      if (ya) {
+        despachar({ tipo: "activar", clave: ya.clave });
+        return ya.clave;
+      }
       const clave = nuevaClave();
       despachar({ tipo: "abrir", clave, ruta });
       await cargarEn(clave, ruta);
+      return clave;
     },
     [cargarEn],
   );
@@ -489,6 +506,45 @@ export function App() {
     const p = pestanaActiva();
     if (p?.estado === "lista") despachar({ tipo: "zoom", clave: p.clave, zoom: f(p) });
   };
+  /** Herramientas de la pantalla de inicio. Las que trabajan sobre un documento piden uno y siguen al abrirse. */
+  const usarHerramienta = async (id: IdHerramienta) => {
+    if (id === "abrir") return abrirDialogo();
+    if (id === "juntar") return juntar();
+    const elegido = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    if (typeof elegido !== "string") return;
+    const clave = await abrirRuta(elegido);
+    setPendiente({ clave, accion: id });
+  };
+
+  const abrirReciente = async (ruta: string) => {
+    if (!(await api.existe(ruta).catch(() => true))) {
+      setRecientes((r) => quitarReciente(r, ruta));
+      setRevelar(null);
+      setAviso(t("inicio.noEsta", { nombre: ruta.split(/[\\/]/).pop() ?? ruta }));
+      return;
+    }
+    await abrirRuta(ruta);
+  };
+
+  // Cuando el documento elegido desde una herramienta está listo (o falló), se hace lo pedido.
+  useEffect(() => {
+    if (!pendiente) return;
+    const p = estado.pestanas.find((x) => x.clave === pendiente.clave);
+    if (!p || p.estado === "error") return setPendiente(null);
+    if (p.estado !== "lista" || p.id == null) return; // abriendo o esperando la contraseña
+    setPendiente(null);
+    if (pendiente.accion === "imprimir") {
+      imprimirPestana(p);
+      return;
+    }
+    despachar({ tipo: "organizar", clave: p.clave });
+    if (pendiente.accion === "separar") setSeparando(p.clave);
+    else if (pendiente.accion === "extraer" || pendiente.accion === "rotar" || pendiente.accion === "organizar") {
+      setRevelar(null);
+      setAviso(t(`inicio.pista.${pendiente.accion}`));
+    }
+  }, [pendiente, estado.pestanas, imprimirPestana]);
+
   /** En un campo de texto, deshace el texto; en el organizador, los cambios de páginas. */
   const deshacerORehacer = (que: "undo" | "redo") => {
     const el = document.activeElement;
@@ -623,7 +679,7 @@ export function App() {
         )}
       </header>
 
-      <BarraPestanas pestanas={estado.pestanas} activa={estado.activa} onActivar={(c) => despachar({ tipo: "activar", clave: c })} onCerrar={cerrar} />
+      <BarraPestanas pestanas={estado.pestanas} activa={estado.activa} onActivar={(c) => despachar({ tipo: "activar", clave: c })} onCerrar={cerrar} onInicio={() => despachar({ tipo: "inicio" })} />
 
       {aviso && (
         <div className="aviso" role="alert">
@@ -645,14 +701,13 @@ export function App() {
 
       <main className="cuerpo">
         {!activa && (
-          <div className="vacio">
-            <h1>{t("vacio.titulo")}</h1>
-            <p>{t("vacio.texto")}</p>
-            <button className="principal" onClick={abrirDialogo}>
-              {t("barra.abrir")}
-            </button>
-            <p className="tenue">{t("vacio.privacidad")}</p>
-          </div>
+          <Inicio
+            recientes={recientes}
+            onHerramienta={usarHerramienta}
+            onAbrirReciente={abrirReciente}
+            onQuitarReciente={(r) => setRecientes((l) => quitarReciente(l, r))}
+            onVaciarRecientes={() => setRecientes([])}
+          />
         )}
         {activa?.estado === "cargando" && (
           <div className="vacio" role="status">

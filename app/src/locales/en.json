@@ -154,5 +154,78 @@
     "listo": "Saved {n} files in {carpeta}.",
     "parcial": "Saved {n} files; the next one failed: {motivo}",
     "mostrar": "Show in Finder"
+  },
+  "inicio": {
+    "pestana": "Home",
+    "titulo": "What do you want to do?",
+    "privacidad": "Your documents never leave this computer.",
+    "soltar": "You can also drag a PDF onto this window.",
+    "proximamente": "Coming soon",
+    "grupos": {
+      "leer": "Read and print",
+      "organizar": "Organize pages",
+      "firmar": "Sign",
+      "convertir": "Convert"
+    },
+    "herramientas": {
+      "abrir": {
+        "titulo": "Open a PDF",
+        "texto": "Read, search and browse the outline."
+      },
+      "imprimir": {
+        "titulo": "Print",
+        "texto": "With your Mac's print dialog."
+      },
+      "juntar": {
+        "titulo": "Merge PDFs",
+        "texto": "Combine several files into one, in any order."
+      },
+      "organizar": {
+        "titulo": "Organize pages",
+        "texto": "Reorder by dragging, delete or insert pages."
+      },
+      "separar": {
+        "titulo": "Split",
+        "texto": "By page, every few pages or by ranges."
+      },
+      "extraer": {
+        "titulo": "Extract pages",
+        "texto": "Pick pages and save them as a new PDF."
+      },
+      "rotar": {
+        "titulo": "Rotate pages",
+        "texto": "Straighten scanned or landscape pages."
+      },
+      "firmaDibujada": {
+        "titulo": "Hand signature",
+        "texto": "Draw it with your mouse or trackpad."
+      },
+      "timbre": {
+        "titulo": "Stamp or scanned signature",
+        "texto": "Use an image and reuse it."
+      },
+      "firmaDigital": {
+        "titulo": "Digital signature",
+        "texto": "With a .p12 certificate, Keychain or USB token."
+      },
+      "aWord": {
+        "titulo": "PDF to Word",
+        "texto": "Also to images and plain text."
+      },
+      "aPdf": {
+        "titulo": "Convert to PDF",
+        "texto": "From Word, Excel, PowerPoint and images."
+      }
+    },
+    "recientes": "Recent",
+    "sinRecientes": "PDFs you open will show up here.",
+    "limpiar": "Clear list",
+    "quitar": "Remove {nombre} from recent",
+    "noEsta": "{nombre} is no longer at that location. Removed it from recent.",
+    "pista": {
+      "extraer": "Select pages (⌘ or ⇧ and click), then choose “Extract…”.",
+      "rotar": "Select pages and choose ↻ (or press R).",
+      "organizar": "Drag pages to reorder them. ⌫ deletes the selection."
+    }
   }
 }

@@ -175,3 +175,12 @@ test("otrasConCambios: pestañas de esa ruta con cambios, salvo la indicada", ()
   expect(otrasConCambios(e, "/a.pdf", "a")).toEqual([]);
   expect(otrasConCambios(e, "/b.pdf")).toEqual([]);
 });
+
+test("inicio muestra la pantalla de herramientas sin cerrar pestañas; activar vuelve", () => {
+  let e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" });
+  e = reducir(e, { tipo: "inicio" });
+  expect(e.activa).toBeNull();
+  expect(e.pestanas.length).toBe(1);
+  e = reducir(e, { tipo: "activar", clave: "a" });
+  expect(e.activa).toBe("a");
+});

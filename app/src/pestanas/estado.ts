@@ -36,6 +36,7 @@ export type Accion =
   | { tipo: "error"; clave: string; error: EngineError }
   | { tipo: "cerrar"; clave: string }
   | { tipo: "activar"; clave: string }
+  | { tipo: "inicio" }
   | { tipo: "irAPagina"; clave: string; pagina: number; saltar?: boolean }
   | { tipo: "zoom"; clave: string; zoom: number }
   | { tipo: "organizar"; clave: string }
@@ -74,6 +75,8 @@ export function reducir(e: Estado, a: Accion): Estado {
       return cambiar(e, a.clave, (p) => ({ ...p, id: a.id, info: a.info, estado: "lista", error: undefined }));
     case "error":
       return cambiar(e, a.clave, (p) => ({ ...p, estado: "error", error: a.error }));
+    case "inicio":
+      return { ...e, activa: null };
     case "activar":
       return e.pestanas.some((p) => p.clave === a.clave) ? { ...e, activa: a.clave } : e;
     case "cerrar": {

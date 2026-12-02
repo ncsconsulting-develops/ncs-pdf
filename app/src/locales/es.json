@@ -154,5 +154,78 @@
     "listo": "Se guardaron {n} archivos en {carpeta}.",
     "parcial": "Se guardaron {n} archivos; el siguiente falló: {motivo}",
     "mostrar": "Mostrar en el Finder"
+  },
+  "inicio": {
+    "pestana": "Inicio",
+    "titulo": "¿Qué querés hacer?",
+    "privacidad": "Tus documentos no salen de esta computadora.",
+    "soltar": "También podés arrastrar un PDF a esta ventana.",
+    "proximamente": "Próximamente",
+    "grupos": {
+      "leer": "Leer e imprimir",
+      "organizar": "Organizar páginas",
+      "firmar": "Firmar",
+      "convertir": "Convertir"
+    },
+    "herramientas": {
+      "abrir": {
+        "titulo": "Abrir un PDF",
+        "texto": "Leé, buscá y navegá por el índice."
+      },
+      "imprimir": {
+        "titulo": "Imprimir",
+        "texto": "Con el diálogo de impresión de tu Mac."
+      },
+      "juntar": {
+        "titulo": "Juntar PDF",
+        "texto": "Uní varios archivos en uno, en el orden que elijas."
+      },
+      "organizar": {
+        "titulo": "Organizar páginas",
+        "texto": "Reordená arrastrando, borrá o insertá páginas."
+      },
+      "separar": {
+        "titulo": "Separar",
+        "texto": "Por página, cada tantas páginas o por rangos."
+      },
+      "extraer": {
+        "titulo": "Extraer páginas",
+        "texto": "Elegí páginas y guardalas en un PDF nuevo."
+      },
+      "rotar": {
+        "titulo": "Rotar páginas",
+        "texto": "Enderezá páginas escaneadas o apaisadas."
+      },
+      "firmaDibujada": {
+        "titulo": "Firma a mano",
+        "texto": "Dibujala con el mouse o el trackpad."
+      },
+      "timbre": {
+        "titulo": "Timbre o firma escaneada",
+        "texto": "Usá una imagen y reutilizala."
+      },
+      "firmaDigital": {
+        "titulo": "Firma digital",
+        "texto": "Con certificado .p12, Llavero o token USB."
+      },
+      "aWord": {
+        "titulo": "PDF a Word",
+        "texto": "También a imágenes y a texto."
+      },
+      "aPdf": {
+        "titulo": "Convertir a PDF",
+        "texto": "Desde Word, Excel, PowerPoint e imágenes."
+      }
+    },
+    "recientes": "Recientes",
+    "sinRecientes": "Los PDF que abras van a aparecer acá.",
+    "limpiar": "Vaciar lista",
+    "quitar": "Quitar {nombre} de recientes",
+    "noEsta": "{nombre} ya no está en esa ubicación. Lo quité de recientes.",
+    "pista": {
+      "extraer": "Seleccioná las páginas (⌘ o ⇧ y clic) y tocá «Extraer…».",
+      "rotar": "Seleccioná las páginas y tocá ↻ (o la tecla R).",
+      "organizar": "Arrastrá las páginas para reordenarlas. ⌫ borra la selección."
+    }
   }
 }
