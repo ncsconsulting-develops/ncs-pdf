@@ -31,6 +31,9 @@ export const componer = (paginas: PaginaRef[], destino: string) => invoke<void>(
 export interface Separado { rutas: string[]; error: EngineError | null }
 export const separar = (grupos: PaginaRef[][], carpeta: string, base: string) =>
   invoke<Separado>("separar", { grupos, carpeta, base });
+/** Avisa al proceso si hay cambios sin guardar (para frenar la salida desde el Dock). */
+export const marcarCambios = (hay: boolean) => invoke<void>("marcar_cambios", { hay });
+export const existe = (ruta: string) => invoke<boolean>("existe", { ruta });
 export const archivosPendientes = () => invoke<string[]>("archivos_pendientes");
 
 const enWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
@@ -39,6 +42,12 @@ const enWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.u
 export function urlPagina(id: DocId, pagina: number, escala: number): string {
   const base = enWindows ? "http://ncspdf.localhost" : "ncspdf://localhost";
   return `${base}/pagina/${id}/${pagina}?escala=${escala.toFixed(2)}`;
+}
+
+/** Texto para mostrar un error del motor. El de escritura suma el detalle del sistema (disco lleno, permisos…). */
+export function mensajeError(e: EngineError, t: (clave: string) => string): string {
+  const base = t(`errores.${e.tipo}`);
+  return e.tipo === "Escritura" && typeof e.detalle === "string" && e.detalle ? `${base} (${e.detalle})` : base;
 }
 
 /** Los errores del motor llegan como { tipo, detalle }; cualquier otra cosa se trata como interna. */

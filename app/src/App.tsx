@@ -103,18 +103,24 @@ export function App() {
     [cargarEn],
   );
 
-  /** Libera en el motor el documento de la pestaña y sus extras. */
-  const liberar = useCallback((p: Pestana) => {
-    for (const id of [p.id, ...p.extras]) {
-      if (id == null) continue;
+  /** Documentos ya cerrados en el motor (los ids no se reutilizan): evita cerrar dos veces. */
+  const cerrados = useRef(new Set<api.DocId>());
+  /** Cierra documentos en el motor y olvida su información. */
+  const liberarIds = useCallback((ids: Array<api.DocId | null>) => {
+    const nuevos = ids.filter((id): id is api.DocId => id != null && !cerrados.current.has(id));
+    if (!nuevos.length) return;
+    for (const id of nuevos) {
+      cerrados.current.add(id);
       api.cerrarDocumento(id).catch(() => {});
     }
     setFuentes((f) => {
       const g = { ...f };
-      for (const id of [p.id, ...p.extras]) if (id != null) delete g[id];
+      for (const id of nuevos) delete g[id];
       return g;
     });
   }, []);
+  /** Libera en el motor el documento de la pestaña y sus extras. */
+  const liberar = useCallback((p: Pestana) => liberarIds([p.id, ...p.extras]), [liberarIds]);
 
   const abrirDialogo = useCallback(async () => {
     const elegidos = await open({ multiple: true, filters: [{ name: "PDF", extensions: ["pdf"] }] });
@@ -178,7 +184,7 @@ export function App() {
     async (docs: api.DocId[]) => {
       const avisos = avisosAntesDeCopiar(docs.map((id) => fuentes[id]).filter(Boolean));
       if (!avisos.length) return true;
-      const textos = { firmas: "organizar.avisoFirmas", contrasena: "organizar.avisoContrasena", anotaciones: "organizar.avisoAnotaciones" };
+      const textos = { firmas: "organizar.avisoFirmas", contrasena: "organizar.avisoContrasena" };
       return confirmar({
         titulo: t("organizar.avisoTitulo"),
         texto: avisos.map((a) => t(textos[a])).join(" "),
@@ -231,15 +237,27 @@ export function App() {
       }
       const elegido = await save({ defaultPath: await join(carpeta, nombre), filters: [{ name: "PDF", extensions: ["pdf"] }] });
       if (!elegido) return;
-      const destino = /\.pdf$/i.test(elegido) ? elegido : `${elegido}.pdf`;
+      const conExtension = /\.pdf$/i.test(elegido);
+      const destino = conExtension ? elegido : `${elegido}.pdf`;
+      // El diálogo confirmó reemplazar «elegido», no «elegido.pdf»: si ese ya existe, preguntar.
+      if (!conExtension && (await api.existe(destino).catch(() => false))) {
+        const nombreDestino = destino.split(/[\\/]/).pop() ?? destino;
+        const si = await confirmar({
+          titulo: t("organizar.reemplazarTitulo", { nombre: nombreDestino }),
+          texto: t("organizar.reemplazarTexto"),
+          confirmar: t("organizar.reemplazar"),
+          cancelar: t("organizar.cancelar"),
+          peligro: true,
+        });
+        if (!si) return;
+      }
       // Guardar la receta completa encima del propio archivo no pierde nada de esta pestaña; el resto sí.
       if (!(await confirmarSobrescribir(destino, !soloSeleccion && !copiaDirecta ? clave : undefined))) return;
       try {
         if (copiaDirecta) await api.guardarCopia(p.id!, destino);
         else await api.componer(paginas, destino);
       } catch (e) {
-        const err = api.comoError(e);
-        setAviso(t("organizar.errorGuardar", { motivo: t(`errores.${err.tipo}`) }));
+        setAviso(t("organizar.errorGuardar", { motivo: api.mensajeError(api.comoError(e), t) }));
         return;
       }
       setRevelar(null);
@@ -258,12 +276,12 @@ export function App() {
         return;
       }
       if (ahora?.organizar) {
-        for (const id of ahora.extras) api.cerrarDocumento(id).catch(() => {});
+        liberarIds(ahora.extras);
         despachar({ tipo: "guardado", clave });
       }
       await recargarRuta(destino);
     },
-    [confirmarAvisos, confirmarSobrescribir, liberar, recargarRuta, abrirRuta],
+    [confirmarAvisos, confirmarSobrescribir, confirmar, liberar, liberarIds, recargarRuta, abrirRuta],
   );
 
   /** Abre un PDF solo para usar sus páginas (juntar o insertar). Pide la contraseña si hace falta. */
@@ -330,13 +348,13 @@ export function App() {
       }
       // Si la pestaña se cerró mientras se elegía, liberar lo abierto.
       if (!existe(estadoRef.current, clave)) {
-        for (const id of abiertos) api.cerrarDocumento(id).catch(() => {});
+        liberarIds(abiertos);
         return;
       }
       for (const id of abiertos) despachar({ tipo: "extras", clave, id });
       recetaDe(clave, (o) => insertar(o, o.seleccion.length ? Math.max(...o.seleccion) + 1 : o.paginas.length, refs));
     },
-    [abrirExtra],
+    [abrirExtra, liberarIds],
   );
 
   const separarEn = useCallback(async (clave: string, grupos: number[][]) => {
@@ -354,12 +372,12 @@ export function App() {
       setRevelar(r.rutas[0] ?? null);
       setAviso(
         r.error
-          ? t("separar.parcial", { n: r.rutas.length, motivo: t(`errores.${r.error.tipo}`) })
+          ? t("separar.parcial", { n: r.rutas.length, motivo: api.mensajeError(r.error, t) })
           : t("separar.listo", { n: r.rutas.length, carpeta }),
       );
     } catch (e) {
       setRevelar(null);
-      setAviso(t("organizar.errorGuardar", { motivo: t(`errores.${api.comoError(e).tipo}`) }));
+      setAviso(t("organizar.errorGuardar", { motivo: api.mensajeError(api.comoError(e), t) }));
     }
   }, [confirmarAvisos]);
 
@@ -379,7 +397,10 @@ export function App() {
           cancelar: t("organizar.cancelar"),
           peligro: true,
         });
-        if (si) await ventana.destroy();
+        if (si) {
+          await api.marcarCambios(false).catch(() => {});
+          await ventana.destroy();
+        }
       })
       .then((f) => (vivo ? (quitar = f) : f()));
     return () => {
@@ -387,6 +408,21 @@ export function App() {
       quitar?.();
     };
   }, [confirmar]);
+
+  // El proceso necesita saber si hay cambios sin guardar para frenar «Salir» desde el Dock.
+  const hayCambios = estado.pestanas.some(conCambios);
+  useEffect(() => {
+    api.marcarCambios(hayCambios).catch(() => {});
+  }, [hayCambios]);
+  useEffect(() => {
+    let quitar: (() => void) | null = null;
+    let vivo = true;
+    listen("pedir-salir", () => acciones.current.salir()).then((f) => (vivo ? (quitar = f) : f()));
+    return () => {
+      vivo = false;
+      quitar?.();
+    };
+  }, []);
 
   // Archivos desde el Finder (doble clic, «Abrir con…») y arrastrados a la ventana.
   useEffect(() => {
@@ -487,6 +523,7 @@ export function App() {
         });
         if (!si) return;
       }
+      await api.marcarCambios(false).catch(() => {});
       await getCurrentWindow().destroy();
     },
     deshacer: () => deshacerORehacer("undo"),

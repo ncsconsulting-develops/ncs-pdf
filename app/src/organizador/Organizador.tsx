@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { urlPagina, type DocId, type DocInfo } from "../api";
 import { t } from "../i18n";
 import { escalaReal } from "../visor/zoom";
-import { CAJA, CELDA_ALTO, CELDA_ANCHO, columnas, encajar, indiceInsercion } from "./geometria";
-import { borrar, mover, rotar, seleccionar, seleccionarTodo, type Organizar } from "./receta";
+import { CAJA, CELDA_ALTO, CELDA_ANCHO, columnas, encajar, insercionEn } from "./geometria";
+import { borrar, mover, moverArrastrando, rotar, seleccionar, seleccionarTodo, type Organizar } from "./receta";
 
 export interface Fuente {
   info: DocInfo;
@@ -27,8 +27,10 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
   const ref = useRef<HTMLDivElement>(null);
   const [vista, setVista] = useState({ top: 0, alto: 600, ancho: 800 });
   const [foco, setFoco] = useState(0);
-  const [insercion, setInsercion] = useState<number | null>(null);
-  const arrastre = useRef<{ x: number; y: number; activo: boolean; indice: number } | null>(null);
+  const [insercion, setInsercion] = useState<{ indice: number; fila: number; borde: number } | null>(null);
+  /** Arrastre en curso. La captura del puntero va en el contenedor: las celdas se desmontan al desplazarse. */
+  const arrastre = useRef<{ x: number; y: number; ultimoY: number; activo: boolean; indice: number; id: number } | null>(null);
+  const autoDesplazar = useRef<number | null>(null);
   const n = o.paginas.length;
   const cols = columnas(vista.ancho);
   const filas = Math.ceil(n / cols);
@@ -66,42 +68,65 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
     return { x: e.clientX - r.left + ref.current!.scrollLeft, y: e.clientY - r.top + ref.current!.scrollTop };
   };
 
+  const pararAutoDesplazar = () => {
+    if (autoDesplazar.current !== null) window.clearInterval(autoDesplazar.current);
+    autoDesplazar.current = null;
+  };
+  useEffect(() => pararAutoDesplazar, []);
+
   const alBajar = (e: React.PointerEvent, i: number) => {
     if (e.button !== 0) return;
     ref.current?.focus();
     setFoco(i);
-    // Arrastrar una página no seleccionada la selecciona sola primero.
+    // Arrastrar una página no seleccionada (sin ⌘ ni ⇧) la selecciona sola primero.
     if (!o.seleccion.includes(i) && !e.metaKey && !e.ctrlKey && !e.shiftKey) onCambiar(seleccionar(o, i, "solo"));
-    arrastre.current = { x: e.clientX, y: e.clientY, activo: false, indice: i };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    arrastre.current = { x: e.clientX, y: e.clientY, ultimoY: e.clientY, activo: false, indice: i, id: e.pointerId };
+    ref.current?.setPointerCapture(e.pointerId);
   };
 
   const alMover = (e: React.PointerEvent) => {
     const a = arrastre.current;
-    if (!a) return;
+    if (!a || e.pointerId !== a.id) return;
+    a.ultimoY = e.clientY;
     if (!a.activo && Math.hypot(e.clientX - a.x, e.clientY - a.y) < UMBRAL_ARRASTRE) return;
     a.activo = true;
-    const el = ref.current!;
-    const r = el.getBoundingClientRect();
-    if (e.clientY < r.top + 40) el.scrollTop -= 20;
-    else if (e.clientY > r.bottom - 40) el.scrollTop += 20;
     const p = punto(e);
-    setInsercion(indiceInsercion(p.x, p.y, cols, n));
+    setInsercion(insercionEn(p.x, p.y, cols, n));
+    // Cerca del borde, desplazar aunque el puntero no se mueva.
+    if (autoDesplazar.current === null) {
+      autoDesplazar.current = window.setInterval(() => {
+        const el = ref.current;
+        const ar = arrastre.current;
+        if (!el || !ar) return pararAutoDesplazar();
+        const r = el.getBoundingClientRect();
+        if (ar.ultimoY < r.top + 40) el.scrollTop -= 16;
+        else if (ar.ultimoY > r.bottom - 40) el.scrollTop += 16;
+      }, 30);
+    }
   };
 
-  const alSoltar = (e: React.PointerEvent, i: number) => {
-    const a = arrastre.current;
+  const terminar = () => {
     arrastre.current = null;
-    if (!a) return;
+    pararAutoDesplazar();
+    setInsercion(null);
+  };
+
+  const alSoltar = (e: React.PointerEvent) => {
+    const a = arrastre.current;
+    if (!a || e.pointerId !== a.id) return;
+    const destino = insercion;
+    terminar();
     if (a.activo) {
-      const destino = insercion;
-      setInsercion(null);
-      if (destino !== null) onCambiar(mover(o, destino));
+      if (destino !== null) {
+        const r = moverArrastrando(o, a.indice, destino.indice);
+        onCambiar(r);
+        if (r.seleccion.length) setFoco(r.seleccion[0]);
+      }
       return;
     }
-    if (e.shiftKey) onCambiar(seleccionar(o, i, "rango"));
-    else if (e.metaKey || e.ctrlKey) onCambiar(seleccionar(o, i, "alternar"));
-    else onCambiar(seleccionar(o, i, "solo"));
+    if (e.shiftKey) onCambiar(seleccionar(o, a.indice, "rango"));
+    else if (e.metaKey || e.ctrlKey) onCambiar(seleccionar(o, a.indice, "alternar"));
+    else onCambiar(seleccionar(o, a.indice, "solo"));
   };
 
   const alTeclear = (e: React.KeyboardEvent) => {
@@ -115,8 +140,13 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
     const max = Math.max(...o.seleccion);
     const hay = o.seleccion.length > 0;
     let hecho = true;
-    if (e.altKey && e.key === "ArrowLeft") hay && min > 0 && onCambiar(mover(o, min - 1));
-    else if (e.altKey && e.key === "ArrowRight") hay && max < n - 1 && onCambiar(mover(o, max + 2));
+    const moverYSeguir = (destino: number) => {
+      const r = mover(o, destino);
+      onCambiar(r);
+      if (r.seleccion.length) setFoco(r.seleccion[0]);
+    };
+    if (e.altKey && e.key === "ArrowLeft") hay && min > 0 && moverYSeguir(min - 1);
+    else if (e.altKey && e.key === "ArrowRight") hay && max < n - 1 && moverYSeguir(max + 2);
     else if (e.key === "ArrowLeft") ir(foco - 1);
     else if (e.key === "ArrowRight") ir(foco + 1);
     else if (e.key === "ArrowUp") ir(foco - cols);
@@ -151,12 +181,6 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
           className={"org-celda" + (seleccionada ? " org-seleccionada" : "") + (i === foco ? " org-foco" : "")}
           style={{ left: 8 + col * CELDA_ANCHO, top: 8 + fila * CELDA_ALTO, width: CELDA_ANCHO, height: CELDA_ALTO }}
           onPointerDown={(e) => alBajar(e, i)}
-          onPointerMove={alMover}
-          onPointerUp={(e) => alSoltar(e, i)}
-          onPointerCancel={() => {
-            arrastre.current = null;
-            setInsercion(null);
-          }}
         >
           <div className="org-caja" style={{ width: CAJA, height: CAJA }}>
             {caja && (
@@ -181,11 +205,7 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
     insercion === null ? null : (
       <div
         className="org-insercion"
-        style={{
-          left: 8 + (insercion % cols === 0 && insercion > 0 && insercion === n ? cols : insercion % cols) * CELDA_ANCHO - 2,
-          top: 8 + Math.floor((insercion === n && n % cols === 0 && n > 0 ? n - 1 : insercion) / cols) * CELDA_ALTO,
-          height: CELDA_ALTO,
-        }}
+        style={{ left: 8 + insercion.borde * CELDA_ANCHO - 2, top: 8 + insercion.fila * CELDA_ALTO, height: CELDA_ALTO }}
       />
     );
 
@@ -199,6 +219,10 @@ export function Organizador({ organizar: o, fuentes, principal, onCambiar }: Pro
       aria-label={t("organizar.cuadricula")}
       aria-activedescendant={n ? `org-${foco}` : undefined}
       onKeyDown={alTeclear}
+      onPointerMove={alMover}
+      onPointerUp={alSoltar}
+      onPointerCancel={terminar}
+      onLostPointerCapture={(e) => arrastre.current?.id === e.pointerId && terminar()}
       onScroll={(e) => setVista((v) => ({ ...v, top: e.currentTarget.scrollTop }))}
     >
       {n === 0 ? (

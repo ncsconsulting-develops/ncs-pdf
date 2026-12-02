@@ -2,17 +2,16 @@
 // Copyright (C) 2026 NCS Developer
 import type { Fuente } from "./Organizador";
 
-export type Aviso = "firmas" | "contrasena" | "anotaciones";
+export type Aviso = "firmas" | "contrasena";
 
 /**
- * Qué avisar antes de escribir una copia armada con páginas de `fuentes` (guardar, extraer, separar).
- * Un documento firmado ya tiene anotaciones (el campo de firma): con avisar de las firmas alcanza.
+ * Qué avisar antes de escribir una copia armada con páginas de `fuentes` (los orígenes distintos usados).
+ * Las anotaciones, los formularios, los enlaces y el índice se conservan; un solo origen conserva también
+ * la contraseña. Lo que se pierde: la validez de las firmas, y la contraseña al juntar varios documentos.
  */
 export function avisosAntesDeCopiar(fuentes: Fuente[]): Aviso[] {
-  const firmas = fuentes.some((f) => f.info.firmado);
   const avisos: Aviso[] = [];
-  if (firmas) avisos.push("firmas");
-  if (fuentes.some((f) => f.cifrado)) avisos.push("contrasena");
-  if (fuentes.some((f) => f.info.anotaciones && !f.info.firmado)) avisos.push("anotaciones");
+  if (fuentes.some((f) => f.info.firmado)) avisos.push("firmas");
+  if (fuentes.length > 1 && fuentes.some((f) => f.cifrado)) avisos.push("contrasena");
   return avisos;
 }

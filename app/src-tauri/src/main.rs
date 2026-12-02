@@ -8,7 +8,7 @@ mod protocolo;
 #[cfg(test)]
 mod pruebas;
 
-use comandos::Pendientes;
+use comandos::{HayCambios, Pendientes};
 use ncs_pdf_core::Engine;
 use tauri::{Emitter, Manager};
 
@@ -17,6 +17,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(Engine::start())
+        .manage(HayCambios::default())
         .manage(Pendientes(std::sync::Mutex::new(comandos::pdfs_de_argumentos(std::env::args()))))
         .register_asynchronous_uri_scheme_protocol("ncspdf", |ctx, pedido, responder| {
             let motor = ctx.app_handle().state::<Engine>().inner().clone();
@@ -38,14 +39,25 @@ fn main() {
             comandos::componer,
             comandos::guardar_copia,
             comandos::separar,
+            comandos::marcar_cambios,
+            comandos::existe,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar NCS PDF");
 
-    app.run(|app, evento| {
+    app.run(|app, evento| match evento {
+        // Salir con cambios sin guardar (Salir del Dock, cerrar la última ventana): la interfaz pregunta y,
+        // si el usuario confirma, cierra ella misma.
+        tauri::RunEvent::ExitRequested { code, api, .. } => {
+            let hay = app.state::<HayCambios>().0.load(std::sync::atomic::Ordering::SeqCst);
+            if comandos::impedir_salida(hay, code) {
+                api.prevent_exit();
+                let _ = app.emit("pedir-salir", ());
+            }
+        }
         // macOS: doble clic en un PDF del Finder o «Abrir con… → NCS PDF».
         #[cfg(target_os = "macos")]
-        if let tauri::RunEvent::Opened { urls } = evento {
+        tauri::RunEvent::Opened { urls } => {
             let rutas: Vec<String> = urls
                 .iter()
                 .filter_map(|u| u.to_file_path().ok())
@@ -54,7 +66,6 @@ fn main() {
             app.state::<Pendientes>().0.lock().unwrap().extend(rutas.clone());
             let _ = app.emit("abrir-archivos", rutas);
         }
-        #[cfg(not(target_os = "macos"))]
-        let _ = (app, evento);
+        _ => {}
     });
 }

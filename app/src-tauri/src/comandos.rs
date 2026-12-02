@@ -5,8 +5,33 @@
 
 use ncs_pdf_core::{DocId, DocInfo, Engine, EngineError, OpenOutcome, OutlineItem, PaginaRef, SearchHit};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::State;
+
+/// ¿La interfaz tiene cambios sin guardar? La marca la interfaz; la usa la salida de la app (Dock, ⌘Q del sistema).
+#[derive(Default)]
+pub struct HayCambios(pub AtomicBool);
+
+#[tauri::command]
+pub fn marcar_cambios(estado: State<'_, HayCambios>, hay: bool) {
+    estado.0.store(hay, Ordering::SeqCst);
+}
+
+/// Impedir la salida si hay cambios y la pidió el usuario (sin código). Con código, la pidió la app después
+/// de que el usuario confirmó descartar.
+pub fn impedir_salida(hay_cambios: bool, codigo: Option<i32>) -> bool {
+    hay_cambios && codigo.is_none()
+}
+
+#[tauri::command]
+pub fn existe(ruta: String) -> bool {
+    existe_ruta(Path::new(&ruta))
+}
+
+pub(crate) fn existe_ruta(ruta: &Path) -> bool {
+    ruta.exists()
+}
 
 /// Archivos que macOS pidió abrir (Finder, «Abrir con…») antes de que la interfaz estuviera lista.
 #[derive(Default)]
@@ -201,6 +226,25 @@ mod tests {
         let r = separar_en(&motor, vec![vec![pr(0)], vec![pr(9)], vec![pr(1)]], &dir, "x");
         assert_eq!(r.rutas, vec![dir.join("x-parte-1.pdf").to_string_lossy()]);
         assert!(matches!(r.error, Some(EngineError::PageOutOfRange { .. })), "{:?}", r.error);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn salir_se_detiene_solo_con_cambios_y_si_lo_pide_el_usuario() {
+        // Sin código: lo pidió el usuario (Salir del Dock, cerrar la última ventana).
+        assert!(impedir_salida(true, None));
+        assert!(!impedir_salida(false, None));
+        // Con código: la app pidió salir (después de confirmar): no se impide.
+        assert!(!impedir_salida(true, Some(0)));
+    }
+
+    #[test]
+    fn existe_archivo() {
+        let dir = carpeta("existe");
+        let f = dir.join("a.pdf");
+        assert!(!existe_ruta(&f));
+        std::fs::write(&f, b"").unwrap();
+        assert!(existe_ruta(&f));
         std::fs::remove_dir_all(dir).ok();
     }
 

@@ -3,7 +3,7 @@
 import { describe, expect, test } from "vitest";
 import type { PaginaRef } from "../api";
 import {
-  borrar, deshacer, desdeDocumento, hayCambios, insertar, limpiarSeleccion, mover, rehacer, rotar, seleccionar,
+  borrar, deshacer, desdeDocumento, hayCambios, insertar, limpiarSeleccion, mover, moverArrastrando, rehacer, rotar, seleccionar,
   seleccionarTodo, type Organizar,
 } from "./receta";
 
@@ -102,5 +102,17 @@ describe("receta", () => {
     const rotada = rotar(conSel(o, 0), 90);
     expect(hayCambios(rotada, original)).toBe(true);
     expect(hayCambios(rotar(rotada, -90), original)).toBe(false);
+  });
+});
+
+describe("arrastrar", () => {
+  test("arrastrar una página no seleccionada (con ⌘ o ⇧) la suma a la selección que se mueve", () => {
+    const base = conSel(desdeDocumento(1, 5), 0); // seleccionada la 0; se arrastra la 3 con ⌘
+    const o = moverArrastrando(base, 3, 5);
+    expect(pags(o)).toEqual([1, 2, 4, 0, 3]);
+  });
+  test("arrastrar una página ya seleccionada mueve la selección tal cual", () => {
+    const base = conSel(desdeDocumento(1, 5), 1, 2);
+    expect(pags(moverArrastrando(base, 2, 0))).toEqual([1, 2, 0, 3, 4]);
   });
 });

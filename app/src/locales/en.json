@@ -123,8 +123,8 @@
     "guardado": "Saved to {ruta}",
     "errorGuardar": "Could not save: {motivo}",
     "avisoTitulo": "Before saving",
-    "avisoFirmas": "The document has digital signatures. The organized copy loses the signatures and their visible boxes.",
-    "avisoContrasena": "The document had a password. The copy is saved without a password.",
+    "avisoFirmas": "The document has digital signatures. Reorganizing it invalidates them: readers will show that the document changed after it was signed.",
+    "avisoContrasena": "One of the PDFs has a password. The merged document is saved without a password.",
     "continuar": "Continue",
     "cancelar": "Cancel",
     "descartarTitulo": "Discard changes?",
@@ -132,8 +132,10 @@
     "descartarVentana": "Some tabs have unsaved changes. If you quit NCS PDF, they are lost.",
     "descartar": "Discard",
     "omitido": "Skipped {nombre}: no password was entered.",
-    "avisoAnotaciones": "The document has annotations (notes, highlights, stamps or filled-in form fields). The organized copy does not include them.",
-    "sobrescribirTexto": "{nombre} has unsaved changes in another tab. If you save over it, those changes are lost."
+    "sobrescribirTexto": "{nombre} has unsaved changes in another tab. If you save over it, those changes are lost.",
+    "reemplazarTitulo": "Replace “{nombre}”?",
+    "reemplazarTexto": "A file with that name already exists in the folder. Replacing it overwrites its contents.",
+    "reemplazar": "Replace"
   },
   "separar": {
     "titulo": "Split into several PDFs",

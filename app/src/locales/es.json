@@ -123,8 +123,8 @@
     "guardado": "Guardado en {ruta}",
     "errorGuardar": "No se pudo guardar: {motivo}",
     "avisoTitulo": "Antes de guardar",
-    "avisoFirmas": "El documento tiene firmas digitales. En la copia organizada se pierden las firmas y sus recuadros visibles.",
-    "avisoContrasena": "El documento tenía contraseña. La copia se guarda sin contraseña.",
+    "avisoFirmas": "El documento tiene firmas digitales. Al reorganizarlo dejan de ser válidas: los lectores van a mostrar que el documento cambió después de firmarse.",
+    "avisoContrasena": "Uno de los PDF tiene contraseña. El documento combinado se guarda sin contraseña.",
     "continuar": "Continuar",
     "cancelar": "Cancelar",
     "descartarTitulo": "¿Descartar los cambios?",
@@ -132,8 +132,10 @@
     "descartarVentana": "Hay pestañas con cambios sin guardar. Si cerrás NCS PDF, se pierden.",
     "descartar": "Descartar",
     "omitido": "Se omitió {nombre}: no se ingresó la contraseña.",
-    "avisoAnotaciones": "El documento tiene anotaciones (notas, resaltados, sellos o campos de formulario completados). La copia organizada no las incluye.",
-    "sobrescribirTexto": "{nombre} tiene cambios sin guardar en otra pestaña. Si guardás encima, esos cambios se pierden."
+    "sobrescribirTexto": "{nombre} tiene cambios sin guardar en otra pestaña. Si guardás encima, esos cambios se pierden.",
+    "reemplazarTitulo": "¿Reemplazar «{nombre}»?",
+    "reemplazarTexto": "Ya existe un archivo con ese nombre en la carpeta. Si lo reemplazás, se pierde su contenido.",
+    "reemplazar": "Reemplazar"
   },
   "separar": {
     "titulo": "Separar en varios PDF",

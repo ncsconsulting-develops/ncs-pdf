@@ -77,6 +77,13 @@ export function mover(o: Organizar, destino: number): Organizar {
   return cambiar(o, paginas, movidas.map((_, j) => k + j));
 }
 
+/** Soltar un arrastre: si la página agarrada no estaba seleccionada (⌘ o ⇧ al agarrar), se suma. */
+export function moverArrastrando(o: Organizar, agarrada: number, destino: number): Organizar {
+  const base = o.seleccion.includes(agarrada) ? o : seleccionar(o, agarrada, "alternar");
+  const r = mover(base, destino);
+  return r === base ? o : r;
+}
+
 export function insertar(o: Organizar, en: number, refs: PaginaRef[]): Organizar {
   if (refs.length === 0) return o;
   const k = Math.max(0, Math.min(en, o.paginas.length));

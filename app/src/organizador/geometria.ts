@@ -21,11 +21,22 @@ export function encajar(w: number, h: number, rotacion: number): { ancho: number
   return { ancho: w * escala, alto: h * escala, escala };
 }
 
-/** Índice de inserción (0..n) para un punto (x, y) en coordenadas del contenido de la cuadrícula. */
-export function indiceInsercion(x: number, y: number, cols: number, n: number): number {
+/**
+ * Dónde cae lo que se arrastra, para un punto (x, y) del contenido de la cuadrícula: `indice` (0..n) para
+ * `mover`, y la línea: en la fila `fila`, en el borde `borde` (0 = antes de la primera columna, `cols` =
+ * después de la última). A la derecha de la última columna la línea queda en esa fila, no al inicio de la
+ * siguiente; más allá de la última página, va después de la última.
+ */
+export function insercionEn(x: number, y: number, cols: number, n: number): { indice: number; fila: number; borde: number } {
   const fila = Math.max(0, Math.floor((y - 8) / CELDA_ALTO));
   const xr = x - 8;
   const col = Math.max(0, Math.min(cols - 1, Math.floor(xr / CELDA_ANCHO)));
-  const mitad = xr - col * CELDA_ANCHO > CELDA_ANCHO / 2 ? 1 : 0;
-  return Math.max(0, Math.min(n, fila * cols + col + mitad));
+  const borde = col + (xr - col * CELDA_ANCHO > CELDA_ANCHO / 2 ? 1 : 0);
+  const indice = fila * cols + borde;
+  if (n === 0) return { indice: 0, fila: 0, borde: 0 };
+  if (indice >= n) {
+    const ultima = n - 1;
+    return { indice: n, fila: Math.floor(ultima / cols), borde: (ultima % cols) + 1 };
+  }
+  return { indice, fila, borde };
 }
