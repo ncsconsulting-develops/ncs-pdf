@@ -7,8 +7,8 @@ Mac Apple Silicon con macOS 27.2. Versión 0.1.0. Fecha: 2026-12-02.
 | Punto | Resultado |
 |---|---|
 | Licencias de Rust (`cargo deny`) y de npm | OK |
-| Pruebas de Rust (motor y app) | OK. Nuevas en esta etapa: componer y copia (17), comandos de separar (4) |
-| Pruebas de interfaz (vitest) | 68 OK. Nuevas: receta, rangos, geometría, estado de pestañas, menú, separar y avisos |
+| Pruebas de Rust (motor y app) | 60 OK. Nuevas en esta etapa: componer (16), conservar (15), comandos (6) |
+| Pruebas de interfaz (vitest) | 75 OK. Nuevas: receta, rangos, geometría, estado de pestañas, menú, separar, avisos y errores |
 | `.app` y `.dmg` (7 MB) con firma ad hoc; `codesign --verify --deep --strict` | OK |
 | Juntar 1000 páginas (500 + 500 con rotación), compilación release | 23 ms |
 
@@ -40,7 +40,9 @@ Para entrar al modo Organizar y abrir el diálogo sin clics, hice un cambio temp
 - [ ] **Extraer…** con unas páginas seleccionadas: sugiere `<nombre>-paginas-3-5.pdf`.
 - [ ] **Separar…**: por página, cada 10 páginas y por rangos `1-3, 5, 8-`. El aviso final tiene el botón «Mostrar en el Finder». Separar dos veces en la misma carpeta no pisa archivos: agrega ` (2)`.
 - [ ] PDF con contraseña: al guardar avisa que la copia sale sin contraseña. Al juntar un PDF con contraseña, la pide.
-- [ ] Cerrar una pestaña con cambios (⌘W), cerrar la ventana o salir con ⌘Q: pregunta «¿Descartar los cambios?».
+- [ ] Cerrar una pestaña con cambios (⌘W), cerrar la ventana, salir con ⌘Q o con «Salir» del Dock: pregunta «¿Descartar los cambios?».
+- [ ] Extraer páginas de un formulario completado o de un PDF con notas: en Acrobat se ven los campos con sus valores, las notas y los marcadores.
+- [ ] Juntar dos copias del mismo formulario completado: cada copia mantiene sus valores (la segunda con campos «(2)»).
 - [ ] «Guardar como» en modo leer, sobre un PDF con formulario completado o anotaciones: la copia conserva todo (es idéntica al original).
 - [ ] Organizar un PDF con anotaciones y guardar: avisa que la copia organizada no las incluye.
 - [ ] Guardar encima de un archivo que está abierto en otra pestaña con cambios: pregunta antes.
@@ -95,9 +97,60 @@ Resultado: «lista con correcciones». No encontró nada crítico. Encontró 4 p
 - Con rutas en otra forma Unicode (NFC/NFD) o vía `/private/var`, la pestaña puede no reabrirse después de guardar encima. El efecto es una vista vieja, sin pérdida de datos.
 - Los atajos del menú siguen activos con un diálogo propio abierto. Ya pasaba antes de esta etapa.
 
+## Nivel profesional (pedido de Nico: «dejalo lo más profesional posible»)
+
+Organizar, extraer, separar y juntar se comportan ahora como Acrobat o Foxit. La copia **conserva**:
+
+- las anotaciones (notas, resaltados, sellos y dibujos);
+- los formularios con sus valores;
+- los enlaces internos, que se renumeran, y los de botones;
+- el índice (marcadores), renumerado;
+- la contraseña, cuando se trabaja con un solo documento.
+
+Al juntar, se unen los formularios y los índices de todos los documentos. Si dos documentos tienen un campo con el mismo nombre, el segundo pasa a llamarse «campo (2)».
+
+**Extraer no deja restos de las páginas quitadas.** Esas páginas se eliminan del archivo y se quita todo lo que apuntaba a ellas:
+- enlaces, campos del formulario y entradas del índice;
+- destinos con nombre y la acción de apertura;
+- árbol de estructura, etiquetas de página y artículos;
+- `/XFA` y `/Perms`;
+- los adjuntos del documento.
+
+La prueba revisa los bytes del archivo: no aparece texto de las páginas quitadas, ni valores de sus campos, ni datos XFA, ni adjuntos.
+
+### Segunda revisión independiente (modelo Opus) sobre esta reescritura
+
+Resultado: «lista con correcciones». No encontró nada crítico. Encontró 4 problemas importantes, todos corregidos con pruebas que primero fallaron:
+
+1. Restos que llegaban por acciones `/Next` y por anotaciones con `/P` apuntando a otra página. Ahora las páginas quitadas se eliminan del archivo y cada anotación apunta a su página.
+2. `/XFA`: sus datos llevaban los valores de los campos de páginas quitadas.
+3. `/Perms`: si se conserva, Adobe Reader avisa que las funciones extendidas ya no están disponibles.
+4. Juntar el mismo formulario dos veces dejaba nombres de campo repetidos.
+
+También corregí estos menores:
+- Los botones con acciones a páginas quitadas se conservan, sin la acción.
+- Las páginas repetidas o que comparten objeto se copian aparte: rotan por separado y sus enlaces siguen funcionando.
+- La acción de apertura directa queda bien corregida.
+- Al juntar, el índice se arma antes de aplicar la rotación y se unen las fuentes del formulario.
+- Se avisa al juntar un PDF que tiene solo restricciones de uso.
+- El arrastre recalcula el destino mientras se desplaza solo.
+- Salir desde el Dock pregunta, y nunca deja la app trabada: un segundo pedido de salir cierra igual.
+- El archivo temporal toma los permisos del original antes de escribir.
+- Los errores de escritura muestran el detalle del sistema.
+- Si el diálogo devuelve un nombre sin `.pdf` y ese archivo existe, la app pregunta antes de reemplazarlo.
+
+**Menores que quedan pendientes, conocidos:**
+- **Separar documentos muy grandes:** cada parte vuelve a leer el original, unos 11 ms por parte. Separar uno de 3000 páginas en 3000 archivos tarda cerca de medio minuto, y mientras tanto el visor no dibuja miniaturas.
+- Los marcadores pierden su color, su estilo y si estaban abiertos o cerrados. Se pierden también los marcadores con acciones de JavaScript o con nombre.
+- Se quitan el árbol de estructura (las etiquetas de accesibilidad) y las etiquetas de página («i, ii, 1, 2…»). Es más seguro contra restos de páginas quitadas, pero se pierde accesibilidad respecto de Acrobat.
+- Las firmas digitales quedan en la copia como firmas inválidas, y se avisa antes de guardar. Acrobat hace lo mismo.
+- La copia no usa *object streams*, así que puede quedar algo más grande que el original.
+- Al reemplazar un archivo se pierden sus etiquetas del Finder.
+- El detalle de los errores del sistema viene en inglés.
+- No pude comprobar a mano que «Salir» desde el Dock dispare la pregunta, porque depende de macOS y de Tauri. Está en la lista de prueba manual.
+
 ## Lo que se pierde en la copia organizada
 
-- El índice (marcadores) y los enlaces internos. Es una decisión del plan.
-- Las anotaciones (notas, resaltados, sellos, campos de formulario, recuadros de firma). Es una decisión de construcción **que tiene que confirmar Nico**; hoy se avisa antes de guardar. Copiarlas bien implica rehacer sus referencias a la página y al formulario, y queda para otra etapa. «Guardar como» en modo leer no pierde nada.
-- Las firmas digitales dejan de valer, y se avisa.
-- La copia de un PDF con contraseña sale **sin contraseña**, y se avisa.
+- La validez de las firmas digitales (se avisa).
+- Al juntar varios documentos, la contraseña y las restricciones de uso (se avisa).
+- Las etiquetas de accesibilidad y las etiquetas de página, y el estilo de los marcadores (ver arriba).
