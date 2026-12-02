@@ -126,6 +126,15 @@ impl Engine {
         self.ejecutar(move |e| crate::componer::componer(e, &paginas, &destino))
     }
 
+    /// Guarda el archivo tal como se abrió (byte a byte) en `destino`, de forma atómica. Conserva todo:
+    /// anotaciones, formularios, firmas, índice, contraseña.
+    pub fn guardar_copia(&self, id: DocId, destino: PathBuf) -> Result<(), EngineError> {
+        self.ejecutar(move |e| {
+            let bytes = e.doc(id)?.bytes.clone();
+            crate::componer::escribir_atomico(&destino, &bytes)
+        })
+    }
+
     /// Bytes originales del archivo, tal como se abrió (sirve aunque el archivo se haya borrado).
     pub fn bytes(&self, id: DocId) -> Result<Arc<Vec<u8>>, EngineError> {
         self.ejecutar(move |e| Ok(e.doc(id)?.bytes.clone()))

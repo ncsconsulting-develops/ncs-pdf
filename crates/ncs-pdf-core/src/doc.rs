@@ -66,17 +66,27 @@ impl Doc {
         }
         let n = self.pdf.page_count().map_err(|e| EngineError::Corrupt(e.to_string()))?.max(0) as u32;
         let mut pages = Vec::with_capacity(n as usize);
+        let mut anotaciones = false;
         for i in 0..n {
             let r = self.pdf.load_page(i as i32).and_then(|p| p.bounds());
             let r = r.map_err(|e| EngineError::Corrupt(e.to_string()))?;
-            let rotacion = self.rotacion_original(i);
+            let (rotacion, con_annots) = self.datos_pagina(i);
+            anotaciones |= con_annots;
             pages.push(PageSize { width: r.x1 - r.x0, height: r.y1 - r.y0, rotacion });
         }
         let title = self.pdf.metadata(MetadataName::Title).ok().filter(|t| !t.trim().is_empty());
         let firmado = tiene_campos_de_firma(&self.pdf);
-        let info = DocInfo { page_count: n, pages, title, path: self.path.clone(), firmado };
+        let info = DocInfo { page_count: n, pages, title, path: self.path.clone(), firmado, anotaciones };
         self.info = Some(info.clone());
         Ok(info)
+    }
+
+    /// `/Rotate` normalizado y si la página tiene `/Annots` no vacío (en una sola carga de la página).
+    fn datos_pagina(&self, i: u32) -> (i32, bool) {
+        let Ok(p) = self.pdf.load_pdf_page(i as i32) else { return (0, false) };
+        let rot = p.rotation().map(|r| r.rem_euclid(360) / 90 * 90).unwrap_or(0);
+        let annots = p.object().get_dict("Annots").ok().flatten().is_some_and(|a| a.len().unwrap_or(0) > 0);
+        (rot, annots)
     }
 
     /// `/Rotate` de la página `i`, normalizado a 0/90/180/270 (0 si no se puede leer).

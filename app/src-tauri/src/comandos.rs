@@ -68,6 +68,12 @@ pub async fn imprimir(
     crate::imprimir::imprimir_pdf(bytes, contrasena, &ventana)
 }
 
+/// Guarda el documento `id` tal como se abrió (byte a byte) en `destino`.
+#[tauri::command]
+pub async fn guardar_copia(motor: State<'_, Engine>, id: DocId, destino: String) -> Result<(), EngineError> {
+    en_hilo(&motor, move |m| m.guardar_copia(id, PathBuf::from(destino))).await
+}
+
 /// Guarda la receta `paginas` como un PDF nuevo en `destino` (escritura atómica).
 #[tauri::command]
 pub async fn componer(motor: State<'_, Engine>, paginas: Vec<PaginaRef>, destino: String) -> Result<(), EngineError> {

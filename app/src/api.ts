@@ -8,7 +8,7 @@ export type DocId = number;
 export interface OpenOutcome { id: DocId; locked: boolean }
 /** `rotacion`: /Rotate original de la página (0, 90, 180 o 270); `width`/`height` ya rotados. */
 export interface PageSize { width: number; height: number; rotacion: number }
-export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean }
+export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean; anotaciones: boolean }
 /** Una página de una receta. `rotacion`: la agregada por el usuario (múltiplo de 90). */
 export interface PaginaRef { doc: DocId; page: number; rotacion: number }
 export interface RectPt { x0: number; y0: number; x1: number; y1: number }
@@ -24,6 +24,8 @@ export const buscar = (id: DocId, texto: string) => invoke<SearchHit[]>("buscar"
 export const indice = (id: DocId) => invoke<OutlineItem[]>("indice", { id });
 export const cerrarDocumento = (id: DocId) => invoke<void>("cerrar_documento", { id });
 export const imprimir = (id: DocId, contrasena: string | null) => invoke<void>("imprimir", { id, contrasena });
+/** Copia byte a byte del archivo abierto (conserva anotaciones, formularios, firmas y contraseña). */
+export const guardarCopia = (id: DocId, destino: string) => invoke<void>("guardar_copia", { id, destino });
 export const componer = (paginas: PaginaRef[], destino: string) => invoke<void>("componer", { paginas, destino });
 /** Partes escritas en orden; si una falló, `error` (las anteriores quedan guardadas). */
 export interface Separado { rutas: string[]; error: EngineError | null }

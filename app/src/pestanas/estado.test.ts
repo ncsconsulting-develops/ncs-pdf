@@ -2,10 +2,10 @@
 // Copyright (C) 2026 NCS Developer
 import { describe, expect, test } from "vitest";
 import { borrar, desdeDocumento, seleccionar } from "../organizador/receta";
-import { conCambios, existe, inicial, reducir, type Estado } from "./estado";
+import { conCambios, existe, inicial, otrasConCambios, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
 
-const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false };
+const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false };
 
 function con(...acciones: Parameters<typeof reducir>[1][]): Estado {
   return acciones.reduce(reducir, inicial);
@@ -159,4 +159,19 @@ test("conCambios: sin receta no; receta igual al original no; composición nueva
   expect(conCambios(e.pestanas[0])).toBe(true);
   const c = reducir(inicial, { tipo: "composicion", clave: "c", titulo: "x", organizar: desdeDocumento(3, 1), extras: [3] });
   expect(conCambios(c.pestanas[0])).toBe(true);
+});
+
+test("otrasConCambios: pestañas de esa ruta con cambios, salvo la indicada", () => {
+  let e = con(
+    { tipo: "abrir", clave: "a", ruta: "/a.pdf" },
+    { tipo: "lista", clave: "a", id: 1, info },
+    { tipo: "abrir", clave: "b", ruta: "/b.pdf" },
+    { tipo: "lista", clave: "b", id: 2, info },
+  );
+  expect(otrasConCambios(e, "/a.pdf")).toEqual([]);
+  e = reducir(e, { tipo: "organizar", clave: "a" });
+  e = reducir(e, { tipo: "receta", clave: "a", organizar: borrar(seleccionar(e.pestanas[0].organizar!, 0, "solo")) });
+  expect(otrasConCambios(e, "/a.pdf").map((p) => p.clave)).toEqual(["a"]);
+  expect(otrasConCambios(e, "/a.pdf", "a")).toEqual([]);
+  expect(otrasConCambios(e, "/b.pdf")).toEqual([]);
 });

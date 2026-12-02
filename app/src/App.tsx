@@ -11,7 +11,8 @@ import * as api from "./api";
 import { DialogoContrasena } from "./dialogos/DialogoContrasena";
 import { t } from "./i18n";
 import { BarraPestanas } from "./pestanas/BarraPestanas";
-import { conCambios, existe, inicial, reducir, type Pestana } from "./pestanas/estado";
+import { conCambios, existe, inicial, otrasConCambios, reducir, type Pestana } from "./pestanas/estado";
+import { avisosAntesDeCopiar } from "./organizador/avisos";
 import { Miniaturas } from "./visor/Miniaturas";
 import { Visor } from "./visor/Visor";
 import { BarraBusqueda } from "./busqueda/BarraBusqueda";
@@ -172,33 +173,56 @@ export function App() {
     if (nueva !== p.organizar) despachar({ tipo: "receta", clave, organizar: nueva });
   };
 
-  /** Guarda la receta de la pestaña (o solo la selección) como un PDF nuevo, con los avisos que correspondan. */
+  /** Avisa lo que la copia armada pierde (firmas, contraseña, anotaciones). Devuelve si el usuario sigue. */
+  const confirmarAvisos = useCallback(
+    async (docs: api.DocId[]) => {
+      const avisos = avisosAntesDeCopiar(docs.map((id) => fuentes[id]).filter(Boolean));
+      if (!avisos.length) return true;
+      const textos = { firmas: "organizar.avisoFirmas", contrasena: "organizar.avisoContrasena", anotaciones: "organizar.avisoAnotaciones" };
+      return confirmar({
+        titulo: t("organizar.avisoTitulo"),
+        texto: avisos.map((a) => t(textos[a])).join(" "),
+        confirmar: t("organizar.continuar"),
+        cancelar: t("organizar.cancelar"),
+      });
+    },
+    [fuentes, confirmar],
+  );
+
+  /** Si escribir en `destino` haría perder cambios sin guardar de otra pestaña, pregunta antes. */
+  const confirmarSobrescribir = useCallback(
+    async (destino: string, excepto?: string) => {
+      const afectadas = otrasConCambios(estadoRef.current, destino, excepto);
+      if (!afectadas.length) return true;
+      return confirmar({
+        titulo: t("organizar.descartarTitulo"),
+        texto: t("organizar.sobrescribirTexto", { nombre: afectadas[0].titulo }),
+        confirmar: t("organizar.descartar"),
+        cancelar: t("organizar.cancelar"),
+        peligro: true,
+      });
+    },
+    [confirmar],
+  );
+
+  /**
+   * «Guardar como». En modo leer guarda el archivo tal cual (byte a byte: conserva anotaciones, formularios,
+   * firmas y contraseña). En modo organizar (o al extraer) arma un PDF nuevo con la receta, con avisos.
+   */
   const guardar = useCallback(
     async (clave: string, soloSeleccion: boolean) => {
       const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
-      // Sin receta (modo leer): «Guardar como» guarda una copia del documento entero.
-      const o = p?.organizar ?? (p?.id != null && p.info ? desdeDocumento(p.id, p.info.page_count) : null);
-      if (!p || !o) return;
-      const paginas = soloSeleccion ? o.seleccion.map((i) => o.paginas[i]) : o.paginas;
-      if (paginas.length === 0) return;
-      const docs = [...new Set(paginas.map((x) => x.doc))].map((id) => fuentes[id]).filter(Boolean);
-      const avisos = [
-        docs.some((f) => f.info.firmado) && t("organizar.avisoFirmas"),
-        docs.some((f) => f.cifrado) && t("organizar.avisoContrasena"),
-      ].filter(Boolean) as string[];
-      if (avisos.length) {
-        const si = await confirmar({
-          titulo: t("organizar.avisoTitulo"),
-          texto: avisos.join(" "),
-          confirmar: t("organizar.continuar"),
-          cancelar: t("organizar.cancelar"),
-        });
-        if (!si) return;
-      }
+      if (!p) return;
+      const copiaDirecta = !soloSeleccion && p.modo === "leer" && p.id != null;
+      const o = copiaDirecta ? null : p.organizar;
+      if (!copiaDirecta && !o) return;
+      const paginas = o ? (soloSeleccion ? o.seleccion.map((i) => o.paginas[i]) : o.paginas) : [];
+      if (!copiaDirecta && paginas.length === 0) return;
+      if (!copiaDirecta && !(await confirmarAvisos([...new Set(paginas.map((x) => x.doc))]))) return;
       const carpeta = p.ruta ? await dirname(p.ruta) : await desktopDir();
       const base = p.ruta ? sinExtension(p.titulo) : t("organizar.nombreCombinado");
       let nombre = p.ruta ? `${base}-${t("organizar.sufijo")}.pdf` : `${base}.pdf`;
-      if (soloSeleccion) {
+      if (soloSeleccion && o) {
         const sel = o.seleccion;
         const seguidas = sel.every((x, i) => i === 0 || x === sel[i - 1] + 1);
         nombre = seguidas
@@ -208,8 +232,11 @@ export function App() {
       const elegido = await save({ defaultPath: await join(carpeta, nombre), filters: [{ name: "PDF", extensions: ["pdf"] }] });
       if (!elegido) return;
       const destino = /\.pdf$/i.test(elegido) ? elegido : `${elegido}.pdf`;
+      // Guardar la receta completa encima del propio archivo no pierde nada de esta pestaña; el resto sí.
+      if (!(await confirmarSobrescribir(destino, !soloSeleccion && !copiaDirecta ? clave : undefined))) return;
       try {
-        await api.componer(paginas, destino);
+        if (copiaDirecta) await api.guardarCopia(p.id!, destino);
+        else await api.componer(paginas, destino);
       } catch (e) {
         const err = api.comoError(e);
         setAviso(t("organizar.errorGuardar", { motivo: t(`errores.${err.tipo}`) }));
@@ -217,7 +244,7 @@ export function App() {
       }
       setRevelar(null);
       setAviso(t("organizar.guardado", { ruta: destino }));
-      if (soloSeleccion) {
+      if (soloSeleccion || copiaDirecta) {
         await recargarRuta(destino);
         return;
       }
@@ -236,7 +263,7 @@ export function App() {
       }
       await recargarRuta(destino);
     },
-    [fuentes, confirmar, liberar, recargarRuta, abrirRuta],
+    [confirmarAvisos, confirmarSobrescribir, liberar, recargarRuta, abrirRuta],
   );
 
   /** Abre un PDF solo para usar sus páginas (juntar o insertar). Pide la contraseña si hace falta. */
@@ -317,6 +344,8 @@ export function App() {
     const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
     const o = p?.organizar;
     if (!p || !o) return;
+    const usados = [...new Set(grupos.flat().map((i) => o.paginas[i].doc))];
+    if (!(await confirmarAvisos(usados))) return;
     const carpeta = await open({ directory: true, defaultPath: p.ruta ? await dirname(p.ruta) : await desktopDir() });
     if (typeof carpeta !== "string") return;
     const base = p.ruta ? sinExtension(p.titulo) : t("organizar.nombreCombinado");
@@ -332,7 +361,7 @@ export function App() {
       setRevelar(null);
       setAviso(t("organizar.errorGuardar", { motivo: t(`errores.${api.comoError(e).tipo}`) }));
     }
-  }, []);
+  }, [confirmarAvisos]);
 
   // Cerrar la ventana con cambios sin guardar: preguntar antes.
   useEffect(() => {
@@ -446,6 +475,19 @@ export function App() {
     organizar: () => {
       const p = pestanaActiva();
       if (p) despachar({ tipo: p.modo === "organizar" ? "leer" : "organizar", clave: p.clave });
+    },
+    salir: async () => {
+      if (estadoRef.current.pestanas.some(conCambios)) {
+        const si = await confirmar({
+          titulo: t("organizar.descartarTitulo"),
+          texto: t("organizar.descartarVentana"),
+          confirmar: t("organizar.descartar"),
+          cancelar: t("organizar.cancelar"),
+          peligro: true,
+        });
+        if (!si) return;
+      }
+      await getCurrentWindow().destroy();
     },
     deshacer: () => deshacerORehacer("undo"),
     rehacer: () => deshacerORehacer("redo"),

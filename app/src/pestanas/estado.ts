@@ -130,3 +130,8 @@ export function conCambios(p: Pestana): boolean {
   const original = p.id != null && p.info ? desdeDocumento(p.id, p.info.page_count).paginas : [];
   return hayCambios(p.organizar, original);
 }
+
+/** Pestañas que muestran `ruta` y tienen cambios sin guardar (salvo `excepto`): se perderían al escribir encima. */
+export function otrasConCambios(e: Estado, ruta: string, excepto?: string): Pestana[] {
+  return e.pestanas.filter((p) => p.ruta === ruta && p.clave !== excepto && conCambios(p));
+}

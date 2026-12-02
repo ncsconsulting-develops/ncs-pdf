@@ -257,3 +257,28 @@ fn componer_no_duplica_recursos_compartidos() {
     assert_eq!(n, 40);
     assert_eq!(pos, vec![Some(0), Some(19)]);
 }
+
+#[test]
+fn detecta_anotaciones() {
+    let (d, ruta) = escribir_tmp("n.pdf", &pdf_con_anotacion());
+    let otra = d.path().join("t.pdf");
+    std::fs::write(&otra, pdf_con_texto(&["x"])).unwrap();
+    let m = Engine::start();
+    let (a, t) = (abrir(&m, &ruta), abrir(&m, &otra));
+    assert!(m.info(a).unwrap().anotaciones);
+    assert!(!m.info(t).unwrap().anotaciones);
+}
+
+#[test]
+fn guardar_copia_es_identica_y_atomica() {
+    let original = pdf_con_anotacion();
+    let (d, ruta) = escribir_tmp("n.pdf", &original);
+    let m = Engine::start();
+    let id = abrir(&m, &ruta);
+    let copia = d.path().join("copia.pdf");
+    m.guardar_copia(id, copia.clone()).unwrap();
+    assert_eq!(std::fs::read(&copia).unwrap(), original, "copia byte a byte: conserva anotaciones, formularios y firmas");
+    let res = m.guardar_copia(id, d.path().join("no-existe").join("x.pdf"));
+    assert!(matches!(res, Err(EngineError::Escritura(_))), "{res:?}");
+    assert!(matches!(m.guardar_copia(DocId(999), copia), Err(EngineError::NoSuchDoc)));
+}

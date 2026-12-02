@@ -36,6 +36,7 @@ fn main() {
             comandos::archivos_pendientes,
             comandos::imprimir,
             comandos::componer,
+            comandos::guardar_copia,
             comandos::separar,
         ])
         .build(tauri::generate_context!())

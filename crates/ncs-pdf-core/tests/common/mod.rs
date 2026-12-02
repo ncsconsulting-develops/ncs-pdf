@@ -160,3 +160,11 @@ pub fn pdf_con_recurso_compartido(n: usize, kb: usize) -> Vec<u8> {
     }
     armar_pdf(&objs, 1, "")
 }
+
+/// PDF de una página con una anotación de texto (nota) en `/Annots`.
+pub fn pdf_con_anotacion() -> Vec<u8> {
+    // 1 catálogo, 2 páginas, 3 fuente, 4 página, 5 contenido, 6 anotación.
+    let mut objs = objetos_paginas_con(&["con nota"], "", "/Annots [6 0 R] ");
+    objs.push(b"<< /Type /Annot /Subtype /Text /Rect [100 100 120 120] /Contents (hola) /P 4 0 R >>".to_vec());
+    armar_pdf(&objs, 1, "")
+}

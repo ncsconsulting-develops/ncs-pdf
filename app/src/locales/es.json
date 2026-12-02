@@ -92,7 +92,8 @@
     "guardarComo": "Guardar como…",
     "deshacer": "Deshacer",
     "rehacer": "Rehacer",
-    "organizar": "Organizar páginas"
+    "organizar": "Organizar páginas",
+    "salir": "Salir de NCS PDF"
   },
   "organizar": {
     "barra": "Herramientas para organizar páginas",
@@ -122,7 +123,7 @@
     "guardado": "Guardado en {ruta}",
     "errorGuardar": "No se pudo guardar: {motivo}",
     "avisoTitulo": "Antes de guardar",
-    "avisoFirmas": "El documento tiene firmas digitales. La copia organizada no las va a conservar válidas.",
+    "avisoFirmas": "El documento tiene firmas digitales. En la copia organizada se pierden las firmas y sus recuadros visibles.",
     "avisoContrasena": "El documento tenía contraseña. La copia se guarda sin contraseña.",
     "continuar": "Continuar",
     "cancelar": "Cancelar",
@@ -130,7 +131,9 @@
     "descartarTexto": "Los cambios en {nombre} no se guardaron. Si cerrás, se pierden.",
     "descartarVentana": "Hay pestañas con cambios sin guardar. Si cerrás NCS PDF, se pierden.",
     "descartar": "Descartar",
-    "omitido": "Se omitió {nombre}: no se ingresó la contraseña."
+    "omitido": "Se omitió {nombre}: no se ingresó la contraseña.",
+    "avisoAnotaciones": "El documento tiene anotaciones (notas, resaltados, sellos o campos de formulario completados). La copia organizada no las incluye.",
+    "sobrescribirTexto": "{nombre} tiene cambios sin guardar en otra pestaña. Si guardás encima, esos cambios se pierden."
   },
   "separar": {
     "titulo": "Separar en varios PDF",

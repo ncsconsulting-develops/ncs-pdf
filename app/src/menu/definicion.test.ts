@@ -48,3 +48,9 @@ test("Edición usa deshacer y rehacer propios, no los predefinidos", () => {
   const ids = edicion.items.filter((i): i is Item => "id" in i).map((i) => i.id);
   expect(ids.slice(0, 2)).toEqual(["deshacer", "rehacer"]);
 });
+
+test("Salir es propio (⌘Q pasa por la confirmación de cambios sin guardar)", () => {
+  const d = definicionMenu((k) => k);
+  expect(d[0].items.some((i) => "predef" in i && i.predef === "Quit")).toBe(false);
+  expect(items(d).find((i) => i.id === "salir")?.atajo).toBe("CmdOrCtrl+Q");
+});

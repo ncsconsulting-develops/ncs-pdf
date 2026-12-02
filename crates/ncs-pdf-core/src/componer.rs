@@ -64,7 +64,7 @@ pub(crate) fn componer(estado: &mut Estado, paginas: &[PaginaRef], destino: &Pat
 
 /// Escribe en un temporal de la misma carpeta y lo renombra sobre `destino`. Si algo falla, borra el temporal
 /// y el destino queda como estaba.
-fn escribir_atomico(destino: &Path, bytes: &[u8]) -> Result<(), EngineError> {
+pub(crate) fn escribir_atomico(destino: &Path, bytes: &[u8]) -> Result<(), EngineError> {
     let carpeta = destino.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let nombre = destino.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "salida".into());
     let tmp: PathBuf = carpeta.join(format!(".{nombre}.ncs-pdf-{}.tmp", std::process::id()));

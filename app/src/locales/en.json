@@ -92,7 +92,8 @@
     "guardarComo": "Save As…",
     "deshacer": "Undo",
     "rehacer": "Redo",
-    "organizar": "Organize Pages"
+    "organizar": "Organize Pages",
+    "salir": "Quit NCS PDF"
   },
   "organizar": {
     "barra": "Page organizing tools",
@@ -122,7 +123,7 @@
     "guardado": "Saved to {ruta}",
     "errorGuardar": "Could not save: {motivo}",
     "avisoTitulo": "Before saving",
-    "avisoFirmas": "The document has digital signatures. They will no longer be valid in the organized copy.",
+    "avisoFirmas": "The document has digital signatures. The organized copy loses the signatures and their visible boxes.",
     "avisoContrasena": "The document had a password. The copy is saved without a password.",
     "continuar": "Continue",
     "cancelar": "Cancel",
@@ -130,7 +131,9 @@
     "descartarTexto": "The changes to {nombre} were not saved. If you close it, they are lost.",
     "descartarVentana": "Some tabs have unsaved changes. If you quit NCS PDF, they are lost.",
     "descartar": "Discard",
-    "omitido": "Skipped {nombre}: no password was entered."
+    "omitido": "Skipped {nombre}: no password was entered.",
+    "avisoAnotaciones": "The document has annotations (notes, highlights, stamps or filled-in form fields). The organized copy does not include them.",
+    "sobrescribirTexto": "{nombre} has unsaved changes in another tab. If you save over it, those changes are lost."
   },
   "separar": {
     "titulo": "Split into several PDFs",

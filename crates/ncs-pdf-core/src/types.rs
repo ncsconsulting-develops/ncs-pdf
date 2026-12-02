@@ -32,6 +32,8 @@ pub struct DocInfo {
     pub path: PathBuf,
     /// `true` si el formulario del PDF tiene algún campo de firma digital (`/FT /Sig`).
     pub firmado: bool,
+    /// `true` si alguna página tiene anotaciones (notas, resaltados, sellos, campos de formulario, enlaces).
+    pub anotaciones: bool,
 }
 
 /// Una página de una receta: qué documento, qué página (base 0) y cuánto la rotó el usuario.

@@ -3,7 +3,7 @@
 
 export type IdMenu =
   | "acerca" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
-  | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar";
+  | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar" | "salir";
 export interface Item {
   id: IdMenu;
   texto: string;
@@ -34,7 +34,8 @@ export function definicionMenu(t: T): Submenu[] {
         { predef: "HideOthers" },
         { predef: "ShowAll" },
         { predef: "Separator" },
-        { predef: "Quit" },
+        // Propio (no el predefinido): ⌘Q pregunta antes de perder cambios sin guardar.
+        { id: "salir", texto: t("menu.salir"), atajo: "CmdOrCtrl+Q" },
       ],
     },
     {
