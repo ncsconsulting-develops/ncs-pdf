@@ -29,6 +29,8 @@ pub enum EngineError {
     ReservaChica,
     #[error("no se encontró un campo de firma vacío con ese nombre")]
     CampoFirma,
+    #[error("el PDF está certificado y solo admite firmas en sus campos de firma")]
+    CertificadoSoloCampos,
     #[error("la imagen es demasiado grande")]
     ImagenGrande,
     #[error("error interno: {0}")]

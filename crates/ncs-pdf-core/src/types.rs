@@ -101,6 +101,8 @@ pub struct LugarFirma {
     pub tipo: TipoLugar,
     /// Texto que lo motivó (o el nombre del campo).
     pub etiqueta: String,
+    /// Nombre completo del campo de firma (con los de sus padres, separados por punto), si es un campo.
+    pub campo: Option<String>,
 }
 
 /// Una imagen de firma colocada. `rect` en coordenadas de vista; la imagen se estira a ese rectángulo.

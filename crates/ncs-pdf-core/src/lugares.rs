@@ -80,8 +80,9 @@ fn campos_vacios(pdf: &PdfDocument, i: u32) -> Result<Vec<LugarFirma>, EngineErr
         if rect.x1 - rect.x0 < 4.0 || rect.y1 - rect.y0 < 4.0 {
             continue; // campo invisible
         }
-        let etiqueta = heredado(&a, "T")?.and_then(|t| t.as_string().ok()).unwrap_or_default();
-        out.push(LugarFirma { pagina: i, rect, tipo: TipoLugar::Campo, etiqueta });
+        let campo = crate::firma_digital::nombre_completo(&a);
+        let etiqueta = campo.rsplit('.').next().unwrap_or_default().to_string();
+        out.push(LugarFirma { pagina: i, rect, tipo: TipoLugar::Campo, etiqueta, campo: Some(campo) });
     }
     Ok(out)
 }
@@ -286,7 +287,7 @@ pub(crate) fn lugares_de_texto(tramos: &[Tramo], pagina: u32) -> Vec<LugarFirma>
         let solo_guiones = t.texto.chars().all(|c| c == '_' || c == '.' || c == '…' || c.is_whitespace());
         if let (true, Some(g)) = (es_etiqueta(&t.texto), t.guiones.first()) {
             // «Firma: ______» (o «Firma: ____ Fecha: ____»): la primera línea después de la etiqueta.
-            out.push(LugarFirma { pagina, rect: sobre_linea(g), tipo: TipoLugar::Linea, etiqueta: util(&t.texto) });
+            out.push(LugarFirma { pagina, rect: sobre_linea(g), tipo: TipoLugar::Linea, etiqueta: util(&t.texto), campo: None });
         } else if solo_guiones && !t.guiones.is_empty() {
             // Una línea sola: es lugar de firma si justo debajo (y a la misma altura horizontal) hay una etiqueta,
             // un nombre o un RUT, en un texto que no es otro campo para llenar («Nombre: ____» no cuenta).
@@ -301,11 +302,11 @@ pub(crate) fn lugares_de_texto(tramos: &[Tramo], pagina: u32) -> Vec<LugarFirma>
                         && identifica(&o.texto)
                 });
                 if let Some((_, o)) = debajo {
-                    out.push(LugarFirma { pagina, rect: sobre_linea(g), tipo: TipoLugar::Linea, etiqueta: util(&o.texto) });
+                    out.push(LugarFirma { pagina, rect: sobre_linea(g), tipo: TipoLugar::Linea, etiqueta: util(&o.texto), campo: None });
                 }
             }
         } else if es_etiqueta(&t.texto) {
-            out.push(LugarFirma { pagina, rect: sobre_etiqueta(&t.rect), tipo: TipoLugar::Texto, etiqueta: util(&t.texto) });
+            out.push(LugarFirma { pagina, rect: sobre_etiqueta(&t.rect), tipo: TipoLugar::Texto, etiqueta: util(&t.texto), campo: None });
         }
     }
     out

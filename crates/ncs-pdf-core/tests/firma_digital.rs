@@ -192,7 +192,7 @@ fn certificado_p1_es_error() {
 }
 
 #[test]
-fn certificado_p2_se_puede_firmar() {
+fn certificado_p2_sin_campo_es_error() {
     let original = common::pdf_una_pagina(
         "BT /F1 12 Tf 72 720 Td (Certificado) Tj ET",
         "",
@@ -200,7 +200,7 @@ fn certificado_p2_se_puede_firmar() {
         &["<< /Type /Sig /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 2 /V /1.2 >> >>] >>"],
     );
     let (m, id, _d) = abrir(&original);
-    assert!(m.preparar_firma(id, CampoDigital::default(), "x".into(), CUANDO.into(), 4096).is_ok());
+    assert_eq!(m.preparar_firma(id, CampoDigital::default(), "x".into(), CUANDO.into(), 4096).unwrap_err(), EngineError::CertificadoSoloCampos);
 }
 
 #[test]
@@ -227,4 +227,73 @@ fn dss_incremental() {
     let id3 = m3.open(&ruta).unwrap().id;
     assert_eq!(m3.dss_cantidades(id3).unwrap(), (2, 1, 1));
     comprobar_qpdf(&mas);
+}
+
+/// Firma envuelta: lo que hay entre los dos tramos del `/ByteRange` debe ser exactamente `<hex>` (si no, alguien pudo
+/// esconder bytes junto al CMS) y coincidir con `/Contents`.
+#[test]
+fn contenido_envuelto_no_se_acepta() {
+    let original = common::pdf_para_firmar();
+    let (m, id, _d) = abrir(&original);
+    let (p, firmado) = firmar_falso(&m, id, CampoDigital::default());
+    let [_, b, c, _] = p.byte_range.map(|x| x as usize);
+    // Un carácter que no es hexadecimal en el relleno.
+    let mut malo = firmado.clone();
+    malo[c - 10] = b'Z';
+    assert!(m.firmas_crudas_de_bytes(malo).unwrap()[0].contents.is_empty());
+    // El hueco no empieza en `<`.
+    let mut malo = firmado.clone();
+    malo.swap(b, b + 1);
+    assert!(m.firmas_crudas_de_bytes(malo).unwrap()[0].contents.is_empty());
+    // Distinto de `/Contents` del diccionario: se cambia un dígito del relleno por otro dígito.
+    let mut malo = firmado.clone();
+    malo[c - 10] = b'1';
+    // (el diccionario y el hueco son los mismos bytes en un archivo así: siguen iguales, se acepta)
+    assert_eq!(m.firmas_crudas_de_bytes(malo).unwrap()[0].contents, CMS_FALSO);
+}
+
+/// Un campo dentro de otro (nombres con punto, como los formularios de LiveCycle) se firma por su nombre completo,
+/// que es el que dan los lugares detectados.
+#[test]
+fn campo_anidado_por_nombre_completo() {
+    let original = common::pdf_una_pagina(
+        "BT /F1 12 Tf 72 720 Td (Formulario) Tj ET",
+        "/Annots [7 0 R]",
+        "/AcroForm << /Fields [6 0 R] /SigFlags 3 >> ",
+        &[
+            "<< /T (form1[0]) /Kids [7 0 R] >>",
+            "<< /FT /Sig /T (Firma1[0]) /Parent 6 0 R /Type /Annot /Subtype /Widget /Rect [300 100 500 150] /P 4 0 R /F 4 >>",
+        ],
+    );
+    let (m, id, _d) = abrir(&original);
+    let lugares = m.lugares_firma(id).unwrap();
+    assert_eq!(lugares[0].campo.as_deref(), Some("form1[0].Firma1[0]"));
+    let campo = CampoDigital { nombre_campo: lugares[0].campo.clone(), apariencia: None };
+    let (_p, firmado) = firmar_falso(&m, id, campo);
+    let crudas = m.firmas_crudas_de_bytes(firmado.clone()).unwrap();
+    assert_eq!(crudas.len(), 1);
+    assert_eq!(crudas[0].campo, "form1[0].Firma1[0]");
+    comprobar_qpdf(&firmado);
+}
+
+/// DocMDP P=2 (solo llenar formularios y firmar): se firma en un campo existente, no se agregan campos nuevos.
+#[test]
+fn certificado_p2_solo_en_campo_existente() {
+    let original = common::pdf_una_pagina(
+        "BT /F1 12 Tf 72 720 Td (Certificado) Tj ET",
+        "/Annots [7 0 R]",
+        "/Perms << /DocMDP 6 0 R >> /AcroForm << /Fields [7 0 R] >> ",
+        &[
+            "<< /Type /Sig /Reference [<< /TransformMethod /DocMDP /TransformParams << /P 2 /V /1.2 >> >>] >>",
+            "<< /FT /Sig /T (Firma cliente) /Type /Annot /Subtype /Widget /Rect [300 100 500 150] /P 4 0 R /F 4 >>",
+        ],
+    );
+    let (m, id, _d) = abrir(&original);
+    let r = m.preparar_firma(id, CampoDigital::default(), "x".into(), CUANDO.into(), 4096);
+    assert_eq!(r.unwrap_err(), EngineError::CertificadoSoloCampos);
+    let campo = CampoDigital { nombre_campo: Some("Firma cliente".into()), apariencia: None };
+    let (_p, firmado) = firmar_falso(&m, id, campo);
+    // En el campo existente también queda /SigFlags 3.
+    let texto = String::from_utf8_lossy(&firmado[original.len()..]).to_string();
+    assert!(texto.contains("/SigFlags 3"), "{texto}");
 }

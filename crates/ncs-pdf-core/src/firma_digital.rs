@@ -57,8 +57,12 @@ pub(crate) fn preparar(
     let mut base: Vec<u8> = doc.bytes.as_ref().clone();
     let mut pdf = copia(&base, contrasena.as_deref())?;
     // Certificado sin cambios permitidos (DocMDP P=1): firmar invalidaría la certificación.
-    if permiso_docmdp(&pdf) == Some(1) {
-        return Err(EngineError::Certificado);
+    // Con P=2 (llenar formularios y firmar) se firma en un campo que ya existe: agregar uno nuevo es una anotación
+    // nueva, que la certificación no permite.
+    match permiso_docmdp(&pdf) {
+        Some(1) => return Err(EngineError::Certificado),
+        Some(2) if campo.nombre_campo.is_none() => return Err(EngineError::CertificadoSoloCampos),
+        _ => {}
     }
     if !pdf.can_be_saved_incrementally() {
         // Un PDF reparado al abrirlo no admite una actualización. Si no tiene firmas, primero se reescribe entero
@@ -84,6 +88,9 @@ pub(crate) fn preparar(
         Some(n) => {
             let (mut campo_obj, mut widget) = buscar_campo(&pdf, n).ok_or(EngineError::CampoFirma)?;
             campo_obj.dict_put("V", sig)?;
+            if let Some(mut form) = pdf.catalog()?.get_dict("AcroForm")?.filter(|f| f.is_dict().unwrap_or(false)) {
+                form.dict_put("SigFlags", PdfObject::new_int(3)?)?;
+            }
             if let Some(a) = &campo.apariencia {
                 let (rect, ap) = apariencia(&mut pdf, a)?;
                 widget.dict_put("AP", pdf.new_object_from_str(&format!("<< /N {} 0 R >>", ap.as_indirect()?))?)?;
@@ -173,6 +180,21 @@ fn texto_de(obj: &PdfObject, clave: &str) -> Option<String> {
 
 fn es_nombre(obj: &PdfObject, clave: &str, valor: &[u8]) -> bool {
     obj.get_dict(clave).ok().flatten().and_then(|n| n.as_name().ok()).is_some_and(|n| n == valor)
+}
+
+/// Nombre completo de un campo o widget: los `/T` de él y sus padres, separados por punto.
+pub(crate) fn nombre_completo(obj: &PdfObject) -> String {
+    let mut partes = Vec::new();
+    let mut actual = obj.try_clone().ok();
+    for _ in 0..32 {
+        let Some(o) = actual else { break };
+        if let Some(t) = texto_de(&o, "T") {
+            partes.push(t);
+        }
+        actual = o.get_dict("Parent").ok().flatten();
+    }
+    partes.reverse();
+    partes.join(".")
 }
 
 /// Un campo del formulario: el objeto, su nombre completo, si es de firma y su `/V`.
@@ -396,7 +418,9 @@ pub(crate) fn crudas(pdf: &PdfDocument, bytes: &[u8]) -> Vec<FirmaCruda> {
                 .collect(),
             None => Vec::new(),
         };
-        let contents = contents_del_archivo(bytes, &byte_range).unwrap_or_default();
+        // MuPDF no descifra el `/Contents` de un `/Sig` (PDF 32000-1 §7.6.1): se compara byte a byte.
+        let del_dic = v.get_dict("Contents").ok().flatten().and_then(|c| c.as_bytes().ok());
+        let contents = contents_del_archivo(bytes, &byte_range, del_dic.as_deref()).unwrap_or_default();
         let widget = widget_de(&c.obj);
         let visible = widget
             .get_dict("Rect")
@@ -425,20 +449,32 @@ pub(crate) fn crudas(pdf: &PdfDocument, bytes: &[u8]) -> Vec<FirmaCruda> {
 }
 
 /// El CMS tal como está en el archivo, entre los dos tramos del `/ByteRange` (nunca cifrado), sin el relleno.
-fn contents_del_archivo(bytes: &[u8], br: &[u64]) -> Option<Vec<u8>> {
+/// El hueco tiene que ser exactamente `<hex>` y coincidir con `/Contents` del diccionario (si se puede leer): si no,
+/// alguien pudo esconder bytes sin firmar junto al CMS («firma envuelta») y se devuelve `None`.
+fn contents_del_archivo(bytes: &[u8], br: &[u64], del_diccionario: Option<&[u8]>) -> Option<Vec<u8>> {
     if br.len() != 4 {
         return None;
     }
     let (ini, fin) = (br[1] as usize, br[2] as usize);
     let tramo = bytes.get(ini..fin)?;
-    let hex: Vec<u8> = tramo.iter().copied().filter(|c| c.is_ascii_hexdigit()).collect();
+    if tramo.len() < 2 || tramo[0] != b'<' || tramo[tramo.len() - 1] != b'>' {
+        return None;
+    }
+    let hex = &tramo[1..tramo.len() - 1];
+    if hex.len() % 2 != 0 || !hex.iter().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
     let mut der: Vec<u8> = hex
         .chunks_exact(2)
         .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap_or("00"), 16).unwrap_or(0))
         .collect();
+    if let Some(d) = del_diccionario
+        && d != der.as_slice()
+    {
+        return None;
+    }
     // Largo real según la cabecera DER (SEQUENCE); si no se entiende, se quitan los ceros finales.
-    let largo = largo_der(&der).filter(|l| *l <= der.len());
-    match largo {
+    match largo_der(&der).filter(|l| *l <= der.len()) {
         Some(l) => der.truncate(l),
         None => {
             while der.last() == Some(&0) {
