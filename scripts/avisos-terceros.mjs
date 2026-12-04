@@ -62,6 +62,22 @@ function tabla(filas) {
     .join("\n");
 }
 
+// Letras incluidas en el motor (crates/ncs-pdf-core/fuentes): la OFL pide acompañarlas con su licencia completa.
+function letras() {
+  const carpeta = join(raiz, "crates", "ncs-pdf-core", "fuentes");
+  const ofl = readFileSync(join(carpeta, "OFL.txt"), "utf8").trim();
+  return `## Letras incluidas
+
+Noto Sans y Noto Serif (normal, negrita, cursiva y negrita cursiva), © 2022 The Noto Project Authors
+(https://github.com/notofonts/latin-greek-cyrillic), recortadas a los caracteres de WinAnsi. Se incrustan en los PDF
+donde se escribe con ellas. Licencia: SIL Open Font License 1.1, cuyo texto completo es:
+
+\`\`\`text
+${ofl}
+\`\`\`
+`;
+}
+
 const r = rust();
 const n = npm();
 const enApp = n.filter((f) => !f.dev);
@@ -83,7 +99,8 @@ ${tabla(r)}
 | Componente | Versión | Licencia | Repositorio |
 |---|---|---|---|
 ${tabla(enApp)}
-`,
+
+${letras()}`,
 );
 console.log(`THIRD-PARTY-NOTICES.md: ${r.length} de Rust, ${enApp.length} de npm`);
 
