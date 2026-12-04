@@ -776,3 +776,85 @@ fn word_abre_en_libreoffice() {
         assert!(convertido.contains(p), "falta «{p}» en el PDF de LibreOffice: {convertido:?}");
     }
 }
+
+/// Extensiones (`(cx, cy)` en EMU) de los dibujos que usan `word/media/<nombre>`.
+fn extension_de(xml: &str, rels: &str, nombre: &str) -> (f64, f64) {
+    let rel = rels.split("<Relationship ").find(|r| r.contains(&format!("Target=\"media/{nombre}\""))).expect("sin relación");
+    let id = rel.split("Id=\"").nth(1).unwrap().split('"').next().unwrap();
+    let ini = xml.find(&format!("r:embed=\"{id}\"")).expect("sin dibujo");
+    let dibujo = &xml[xml[..ini].rfind("<wp:inline").unwrap()..ini];
+    let ext = &dibujo[dibujo.find("<wp:extent").unwrap()..];
+    let num = |a: &str| ext.split(&format!("{a}=\"")).nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap();
+    (num("cx"), num("cy"))
+}
+
+/// Un escaneo: 20 hojas, cada una con una imagen de 2480 × 3508 px (A4 a 300 ppp) puesta a 400 × 566 pt, y un logo
+/// chico (2 × 2 px a 50 × 50 pt). Las grandes se reducen a 200 ppp y van en JPG; el logo queda en PNG.
+#[test]
+fn word_escaneo_no_explota() {
+    let (w, h) = (2480u32, 3508u32);
+    let mut rgb = Vec::with_capacity((w * h * 3) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            // Papel claro con «renglones» oscuros y un degradé: algo que se parezca a un escaneo.
+            let tinta = (y / 12) % 4 == 0 && (x / 7) % 5 != 0;
+            let v = if tinta { 40 } else { 235 - (x * 20 / w) as u8 };
+            rgb.extend_from_slice(&[v, v, v.saturating_add(10)]);
+        }
+    }
+    let mut jpg = Vec::new();
+    jpeg_encoder::Encoder::new(&mut jpg, 80).encode(&rgb, w as u16, h as u16, jpeg_encoder::ColorType::Rgb).unwrap();
+    drop(rgb);
+    let hex: String = jpg.iter().map(|b| format!("{b:02x}")).collect::<String>() + ">";
+    let escaneo = format!(
+        "<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter [/ASCIIHexDecode /DCTDecode] /Length {} >>\nstream\n{hex}\nendstream",
+        hex.len()
+    );
+    let paginas = 20;
+    let contenidos: Vec<String> = (0..paginas)
+        .map(|i| format!("q 400 0 0 566 97 138 cm /Im1 Do Q q 50 0 0 50 72 760 cm /Im2 Do Q BT /F1 12 Tf 72 100 Td (Hoja {}) Tj ET", i + 1))
+        .collect();
+    let refs: Vec<&str> = contenidos.iter().map(String::as_str).collect();
+    let primero = 4 + 2 * paginas;
+    let pdf = pdf_paginas_recursos(
+        &refs,
+        &format!("/Font << /F1 3 0 R >> /XObject << /Im1 {primero} 0 R /Im2 {} 0 R >>", primero + 1),
+        595.0,
+        842.0,
+        &[&escaneo, IMAGEN_NEGRA],
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("escaneo.docx");
+    let t = std::time::Instant::now();
+    a_word(&fuente(pdf), &destino, &mut sin_avance()).unwrap();
+    let tam = std::fs::metadata(&destino).unwrap().len();
+    eprintln!("escaneo de {paginas} hojas → Word de {tam} bytes en {:?}", t.elapsed());
+    assert!(tam < 20 * 1024 * 1024, "el .docx pesa {tam} bytes");
+    let lista = std::process::Command::new("zipinfo").args(["-1", destino.to_str().unwrap()]).output().unwrap();
+    let lista = String::from_utf8_lossy(&lista.stdout).into_owned();
+    let media: Vec<&str> = lista.lines().filter(|l| l.starts_with("word/media/")).collect();
+    assert_eq!(media.len(), 2 * paginas, "{lista}");
+    let xml = parte(&destino, "word/document.xml");
+    let rels = parte(&destino, "word/_rels/document.xml.rels");
+    assert!(parte(&destino, "[Content_Types].xml").contains("Extension=\"jpg\" ContentType=\"image/jpeg\""));
+    let (mut jpgs, mut pngs) = (0, 0);
+    for m in &media {
+        let nombre = m.trim_start_matches("word/media/");
+        let datos = parte_bytes(&destino, m);
+        let (cx, cy) = extension_de(&xml, &rels, nombre);
+        if nombre.ends_with(".jpg") {
+            jpgs += 1;
+            assert_eq!(&datos[..3], &[0xFF, 0xD8, 0xFF]);
+            let (pw, ph) = tam_jpg(&datos);
+            // 200 ppp a 400 × 566 pt: 1112 × 1573 px.
+            assert!((pw as i32 - 1112).abs() <= 1 && (ph as i32 - 1573).abs() <= 1, "{pw}×{ph}");
+            assert!((cx / (400.0 * 12700.0) - 1.0).abs() <= 0.01 && (cy / (566.0 * 12700.0) - 1.0).abs() <= 0.01, "{cx}×{cy}");
+        } else {
+            pngs += 1;
+            assert!(nombre.ends_with(".png"));
+            assert_eq!(&datos[..8], b"\x89PNG\r\n\x1a\n");
+            assert!((cx / (50.0 * 12700.0) - 1.0).abs() <= 0.01 && (cy / (50.0 * 12700.0) - 1.0).abs() <= 0.01, "{cx}×{cy}");
+        }
+    }
+    assert_eq!((jpgs, pngs), (paginas, paginas));
+}

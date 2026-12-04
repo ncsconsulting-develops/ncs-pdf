@@ -23,3 +23,6 @@ serde_json = "1"
 opt-level = 3
 [profile.dev.package.rsa]
 opt-level = 3
+# El codificador de JPG sin optimizar tarda segundos por imagen (pruebas del Word de un escaneo).
+[profile.dev.package.jpeg-encoder]
+opt-level = 3

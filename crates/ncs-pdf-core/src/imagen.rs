@@ -40,7 +40,7 @@ pub(crate) fn preparar(bytes: &[u8], quitar_fondo: bool) -> Result<ImagenFirma, 
 }
 
 /// Cualquier pixmap (gris, RGB o CMYK, con o sin alfa premultiplicado) a RGBA sin premultiplicar.
-pub(crate) fn a_rgba(pix: &Pixmap) -> Result<Rgba, EngineError> {
+fn a_rgba(pix: &Pixmap) -> Result<Rgba, EngineError> {
     let (w, h) = (pix.width(), pix.height());
     let n = pix.n() as usize;
     let alfa = pix.alpha();

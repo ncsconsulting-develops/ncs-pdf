@@ -5,16 +5,22 @@
 //! edición). Reemplaza al escritor DOCX de MuPDF, que perdía las imágenes y el texto que les sigue en la página.
 //!
 //! Por página, en el orden de los bloques de MuPDF: cada bloque de texto es un párrafo (sus líneas unidas con un
-//! espacio, corridas por tramos de igual letra, tamaño, color, negrita y cursiva) y cada imagen va en línea como PNG,
-//! con su tamaño en la página (achicada a lo que cabe entre los márgenes). Entre páginas, un salto de página. La
+//! espacio, corridas por tramos de igual letra, tamaño, color, negrita y cursiva) y cada imagen va en línea con su
+//! tamaño en la página (achicada a lo que cabe entre los márgenes). Entre páginas, un salto de página. La
 //! maquetación es aproximada: no hay columnas, tablas ni posiciones absolutas.
+//!
+//! Memoria (un escaneo de 200 páginas es un caso normal): cada imagen se decodifica de a una, se reduce a 200 ppp a
+//! su tamaño en la hoja (nunca se agranda) y se guarda comprimida: JPG (calidad 85) si pasa de un megapíxel, PNG si
+//! es chica (logos, dibujos de línea, que el JPG ensucia). El ZIP se escribe directo al archivo, sin copiar las
+//! imágenes otra vez.
 
-use crate::imagen::{a_rgba, MAX_PIXELES_ENTRADA};
+use crate::imagen::MAX_PIXELES_ENTRADA;
 use crate::EngineError;
 use flate2::write::DeflateEncoder;
 use flate2::{Compression, Crc};
 use mupdf::text_page::TextBlockType;
-use mupdf::{Colorspace, Image, ImageFormat, Page, Pixmap, TextBlock, TextChar, TextPageFlags};
+use mupdf::{ColorParams, Colorspace, Device, Image, ImageFormat, Matrix, Page, Pixmap, TextBlock, TextChar, TextPageFlags};
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::io::Write;
 
@@ -31,14 +37,20 @@ const HOJAS: [(i64, i64); 3] = [(11906, 16838), (12240, 15840), (12240, 20160)];
 const MEDIOS_PTS_POR_OMISION: u32 = 22;
 const MEDIOS_PTS_MAX: f32 = 3276.0;
 
+/// Resolución máxima de una imagen a su tamaño en la hoja.
+const PPP_IMAGEN: f64 = 200.0;
+/// Desde cuántos píxeles (ya reducida) una imagen va como JPG.
+const PIXELES_JPG: u64 = 1_000_000;
+const CALIDAD_JPG: u8 = 85;
+
 const SALTO_DE_PAGINA: &str = "<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>";
 
 /// Documento de Word armado página por página.
 pub(crate) struct Documento {
     titulo: String,
     cuerpo: String,
-    /// PNG de `word/media/imagenN.png` (N desde 1).
-    imagenes: Vec<Vec<u8>>,
+    /// `word/media/imagenN.<ext>` (N desde 1): (bytes, extensión `png` o `jpg`).
+    imagenes: Vec<(Vec<u8>, &'static str)>,
     paginas: u32,
     /// Tamaño de la hoja (la de la primera página), en vigésimos de punto.
     hoja: (i64, i64),
@@ -114,32 +126,32 @@ impl Documento {
         if !(w.is_finite() && h.is_finite()) || w < 0.5 || h < 0.5 {
             return; // no se ve
         }
-        let Some(png) = bloque.image().and_then(|img| png_de(&img)) else { return };
         // Lo que cabe entre los márgenes de la hoja.
         let (util_w, util_h) = ((self.hoja.0 - 2 * MARGEN) as f64 / 20.0, (self.hoja.1 - 2 * MARGEN) as f64 / 20.0);
         let f = (util_w / w).min(util_h / h).min(1.0);
+        let Some((datos, ext)) = bloque.image().and_then(|img| media_de(&img, w * f, h * f)) else { return };
         let emu = |v: f64| ((v * f * EMU_POR_PT).round() as i64).max(1);
         let (cx, cy) = (emu(w), emu(h));
-        self.imagenes.push(png);
+        self.imagenes.push((datos, ext));
         let n = self.imagenes.len();
         let _ = write!(
             self.cuerpo,
             "<w:p><w:r><w:drawing><wp:inline distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\"><wp:extent cx=\"{cx}\" cy=\"{cy}\"/>\
              <wp:docPr id=\"{n}\" name=\"Imagen {n}\"/><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">\
-             <pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"imagen{n}.png\"/><pic:cNvPicPr/></pic:nvPicPr>\
+             <pic:pic><pic:nvPicPr><pic:cNvPr id=\"{n}\" name=\"imagen{n}.{ext}\"/><pic:cNvPicPr/></pic:nvPicPr>\
              <pic:blipFill><a:blip r:embed=\"rIdImagen{n}\"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>\
              <pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"{cx}\" cy=\"{cy}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>\
              </pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
         );
     }
 
-    /// El .docx (ZIP).
-    pub(crate) fn escribir(&self) -> Result<Vec<u8>, EngineError> {
+    /// Escribe el .docx (ZIP) en `salida`.
+    pub(crate) fn escribir(&self, salida: &mut dyn Write) -> Result<(), EngineError> {
         const XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
         let tipos = format!(
             "{XML}<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">\
              <Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>\
-             <Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/>\
+             <Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpg\" ContentType=\"image/jpeg\"/>\
              <Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>\
              <Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>"
         );
@@ -150,10 +162,11 @@ impl Documento {
              </Relationships>"
         );
         let mut rels_doc = format!("{XML}<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">");
-        for n in 1..=self.imagenes.len() {
+        for (k, (_, ext)) in self.imagenes.iter().enumerate() {
+            let n = k + 1;
             let _ = write!(
                 rels_doc,
-                "<Relationship Id=\"rIdImagen{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/imagen{n}.png\"/>"
+                "<Relationship Id=\"rIdImagen{n}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/imagen{n}.{ext}\"/>"
             );
         }
         rels_doc.push_str("</Relationships>");
@@ -182,10 +195,10 @@ impl Documento {
             ("word/_rels/document.xml.rels".into(), rels_doc.as_bytes()),
             ("docProps/core.xml".into(), core.as_bytes()),
         ];
-        for (k, png) in self.imagenes.iter().enumerate() {
-            entradas.push((format!("word/media/imagen{}.png", k + 1), png));
+        for (k, (datos, ext)) in self.imagenes.iter().enumerate() {
+            entradas.push((format!("word/media/imagen{}.{ext}", k + 1), datos));
         }
-        zip(&entradas)
+        zip(&entradas, salida)
     }
 }
 
@@ -272,57 +285,73 @@ fn escapar(t: &str) -> String {
     s
 }
 
-/// PNG de una imagen del PDF; `None` si no se puede (se deja afuera, el resto del documento sigue).
-fn png_de(img: &Image) -> Option<Vec<u8>> {
+/// La imagen del PDF lista para el .docx, para mostrarse a `w`×`h` pt: (bytes, extensión). `None` si no se puede
+/// (se deja afuera; el resto del documento sigue).
+///
+/// MuPDF la dibuja directo al tamaño final (a lo sumo 200 ppp en la hoja, nunca más píxeles que los que tiene) sobre
+/// fondo blanco, en gris o RGB: así se resuelven de una vez la reducción, el CMYK y la transparencia, y un JPG grande
+/// se decodifica ya reducido.
+fn media_de(img: &Image, w: f64, h: f64) -> Option<(Vec<u8>, &'static str)> {
+    let cs_img = img.color_space()?; // sin espacio de color es una máscara (ImageMask): no se dibuja sola
     if img.width() as u64 * img.height() as u64 > MAX_PIXELES_ENTRADA {
         return None;
     }
-    let pix = img.to_pixmap().ok()?;
-    let directo = !pix.alpha() && pix.color_space().is_some_and(|c| c.is_rgb() || c.is_gray());
-    let pix = if directo { pix } else { a_rgb_sobre_blanco(&pix)? };
+    let tope = |pt: f64, px: u32| ((pt / 72.0 * PPP_IMAGEN).ceil().max(1.0) as u32).min(px.max(1));
+    let (pw, ph) = (tope(w, img.width()), tope(h, img.height()));
+    let gris = cs_img.is_gray() && img.mask().is_none();
+    let cs = if gris { Colorspace::device_gray() } else { Colorspace::device_rgb() };
+    let mut pix = Pixmap::new_with_w_h(&cs, pw as i32, ph as i32, false).ok()?;
+    pix.clear_with(255).ok()?;
+    {
+        let dev = Device::from_pixmap(&pix).ok()?;
+        dev.fill_image(img, &Matrix::new_scale(pw as f32, ph as f32), 1.0, ColorParams::default()).ok()?;
+    } // soltar el dispositivo lo cierra
+    if pw as u64 * ph as u64 > PIXELES_JPG
+        && let (Ok(w16), Ok(h16)) = (u16::try_from(pw), u16::try_from(ph))
+    {
+        let n = pix.n() as usize;
+        let (paso, fila) = (pix.stride() as usize, pw as usize * n);
+        let s = pix.samples();
+        let mut px = Vec::with_capacity(fila * ph as usize);
+        for y in 0..ph as usize {
+            px.extend_from_slice(s.get(y * paso..y * paso + fila)?);
+        }
+        let color = if n == 1 { jpeg_encoder::ColorType::Luma } else { jpeg_encoder::ColorType::Rgb };
+        let mut jpg = Vec::new();
+        jpeg_encoder::Encoder::new(&mut jpg, CALIDAD_JPG).encode(&px, w16, h16, color).ok()?;
+        return Some((jpg, "jpg"));
+    }
     let mut png = Vec::new();
     pix.write_to(&mut png, ImageFormat::PNG).ok()?;
-    Some(png)
+    Some((png, "png"))
 }
 
-/// Cualquier pixmap (CMYK, con alfa…) a RGB sin alfa, sobre fondo blanco.
-fn a_rgb_sobre_blanco(pix: &Pixmap) -> Option<Pixmap> {
-    let rgba = a_rgba(pix).ok()?;
-    let mut sal = Pixmap::new_with_w_h(&Colorspace::device_rgb(), rgba.ancho as i32, rgba.alto as i32, false).ok()?;
-    let paso = sal.stride() as usize;
-    let s = sal.samples_mut();
-    for y in 0..rgba.alto as usize {
-        for x in 0..rgba.ancho as usize {
-            let o = &rgba.px[(y * rgba.ancho as usize + x) * 4..][..4];
-            let a = o[3] as u32;
-            let sobre = |v: u8| ((v as u32 * a + 255 * (255 - a) + 127) / 255) as u8;
-            s[y * paso + x * 3..][..3].copy_from_slice(&[sobre(o[0]), sobre(o[1]), sobre(o[2])]);
-        }
-    }
-    Some(sal)
-}
-
-/// ZIP sin descriptores de datos (cabeceras locales y directorio central con los mismos datos). Los PNG van sin
-/// comprimir (ya lo están); el resto, con deflate.
-fn zip(entradas: &[(String, &[u8])]) -> Result<Vec<u8>, EngineError> {
+/// Escribe en `w` un ZIP sin descriptores de datos (cabeceras locales y directorio central con los mismos datos).
+/// Las imágenes van sin comprimir (ya lo están) y sin copiarlas; el resto, con deflate.
+fn zip(entradas: &[(String, &[u8])], w: &mut dyn Write) -> Result<(), EngineError> {
     let grande = || EngineError::Escritura("el documento de Word pasa de 4 GB (no se admite)".into());
+    let es = |e: std::io::Error| EngineError::Escritura(e.to_string());
     if entradas.len() > u16::MAX as usize {
-        return Err(grande());
+        return Err(EngineError::Escritura(format!(
+            "el documento de Word tendría más de {} imágenes (no se admite)",
+            u16::MAX as usize - 5
+        )));
     }
-    let mut sal = Vec::new();
+    let mut pos: u64 = 0;
     let mut central = Vec::new();
     for (nombre, datos) in entradas {
         let mut crc = Crc::new();
         crc.update(datos);
-        let guardar = nombre.ends_with(".png");
-        let comp = if guardar {
-            datos.to_vec()
+        let guardar = nombre.ends_with(".png") || nombre.ends_with(".jpg");
+        let comp: Cow<[u8]> = if guardar {
+            Cow::Borrowed(datos)
         } else {
             let mut z = DeflateEncoder::new(Vec::new(), Compression::default());
-            z.write_all(datos).and_then(|()| z.finish()).map_err(|e| EngineError::Escritura(e.to_string()))?
+            Cow::Owned(z.write_all(datos).and_then(|()| z.finish()).map_err(es)?)
         };
-        let pos = u32::try_from(sal.len()).map_err(|_| grande())?;
-        let (largo, comprimido) = (u32::try_from(datos.len()).map_err(|_| grande())?, comp.len() as u32);
+        let inicio = u32::try_from(pos).map_err(|_| grande())?;
+        let largo = u32::try_from(datos.len()).map_err(|_| grande())?;
+        let comprimido = u32::try_from(comp.len()).map_err(|_| grande())?;
         let metodo: u8 = if guardar { 0 } else { 8 };
         let cabecera = |sal: &mut Vec<u8>, central: bool| {
             if central {
@@ -337,25 +366,29 @@ fn zip(entradas: &[(String, &[u8])]) -> Result<Vec<u8>, EngineError> {
             sal.extend_from_slice(&(nombre.len() as u16).to_le_bytes());
             sal.extend_from_slice(&[0, 0]);
         };
-        cabecera(&mut sal, false);
-        sal.extend_from_slice(nombre.as_bytes());
-        sal.extend_from_slice(&comp);
+        let mut local = Vec::with_capacity(30 + nombre.len());
+        cabecera(&mut local, false);
+        local.extend_from_slice(nombre.as_bytes());
+        w.write_all(&local).map_err(es)?;
+        w.write_all(&comp).map_err(es)?;
+        pos += (local.len() + comp.len()) as u64;
         cabecera(&mut central, true);
         central.extend_from_slice(&[0; 6]); // sin comentario, disco 0, atributos internos
         central.extend_from_slice(&(0o100644u32 << 16).to_le_bytes());
-        central.extend_from_slice(&pos.to_le_bytes());
+        central.extend_from_slice(&inicio.to_le_bytes());
         central.extend_from_slice(nombre.as_bytes());
     }
-    let ini = u32::try_from(sal.len()).map_err(|_| grande())?;
+    let ini = u32::try_from(pos).map_err(|_| grande())?;
     let largo_central = u32::try_from(central.len()).map_err(|_| grande())?;
-    sal.extend_from_slice(&central);
-    sal.extend_from_slice(b"PK\x05\x06\0\0\0\0");
-    sal.extend_from_slice(&(entradas.len() as u16).to_le_bytes());
-    sal.extend_from_slice(&(entradas.len() as u16).to_le_bytes());
-    sal.extend_from_slice(&largo_central.to_le_bytes());
-    sal.extend_from_slice(&ini.to_le_bytes());
-    sal.extend_from_slice(&[0, 0]);
-    Ok(sal)
+    u32::try_from(pos + central.len() as u64).map_err(|_| grande())?;
+    let mut fin = Vec::with_capacity(22);
+    fin.extend_from_slice(b"PK\x05\x06\0\0\0\0");
+    fin.extend_from_slice(&(entradas.len() as u16).to_le_bytes());
+    fin.extend_from_slice(&(entradas.len() as u16).to_le_bytes());
+    fin.extend_from_slice(&largo_central.to_le_bytes());
+    fin.extend_from_slice(&ini.to_le_bytes());
+    fin.extend_from_slice(&[0, 0]);
+    w.write_all(&central).and_then(|()| w.write_all(&fin)).map_err(es)
 }
 
 #[cfg(test)]
@@ -388,7 +421,8 @@ mod pruebas {
 
     #[test]
     fn documento_vacio_es_valido() {
-        let z = Documento::new("").escribir().unwrap();
+        let mut z = Vec::new();
+        Documento::new("").escribir(&mut z).unwrap();
         assert_eq!(&z[..4], b"PK\x03\x04");
         assert_eq!(&z[z.len() - 22..z.len() - 18], b"PK\x05\x06");
     }
@@ -398,7 +432,38 @@ mod pruebas {
         let mut pix = Pixmap::new_with_w_h(&Colorspace::device_cmyk(), 3, 2, true).unwrap();
         pix.samples_mut().fill(255);
         let img = Image::from_pixmap(&pix).unwrap();
-        let png = png_de(&img).unwrap();
-        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let (png, ext) = media_de(&img, 3.0, 2.0).unwrap();
+        assert_eq!((&png[..8], ext), (&b"\x89PNG\r\n\x1a\n"[..], "png"));
+    }
+
+    #[test]
+    fn imagen_sale_derecha_y_reducida() {
+        // 40 × 20 px: fila de arriba negra, el resto blanco; a 7,2 × 3,6 pt (200 ppp → 20 × 10 px).
+        let mut pix = Pixmap::new_with_w_h(&Colorspace::device_gray(), 40, 20, false).unwrap();
+        let paso = pix.stride() as usize;
+        pix.samples_mut().iter_mut().enumerate().for_each(|(i, v)| *v = if i < paso * 2 { 0 } else { 255 });
+        let img = Image::from_pixmap(&pix).unwrap();
+        let (png, ext) = media_de(&img, 7.2, 3.6).unwrap();
+        assert_eq!(ext, "png");
+        let otra = Image::from_bytes(&png).unwrap();
+        assert_eq!((otra.width(), otra.height()), (20, 10));
+        let p = otra.to_pixmap().unwrap();
+        let s = p.samples();
+        assert!(s[0] < 64, "arriba debe quedar oscuro: {}", s[0]);
+        assert!(s[p.stride() as usize * 9] > 200, "abajo, claro");
+    }
+
+    #[test]
+    fn imagen_grande_va_en_jpg_reducida() {
+        // 3000 × 2000 px a 600 × 400 pt: a 200 ppp son 1667 × 1112 px (más de un megapíxel) → JPG.
+        let mut pix = Pixmap::new_with_w_h(&Colorspace::device_rgb(), 3000, 2000, false).unwrap();
+        pix.samples_mut().iter_mut().enumerate().for_each(|(i, v)| *v = (i % 251) as u8);
+        let img = Image::from_pixmap(&pix).unwrap();
+        let (jpg, ext) = media_de(&img, 600.0, 400.0).unwrap();
+        assert_eq!((&jpg[..3], ext), (&[0xFF, 0xD8, 0xFF][..], "jpg"));
+        // A 100 × 66 pt es chica: PNG de 278 × 184 px.
+        let (png, ext) = media_de(&img, 100.0, 66.0).unwrap();
+        assert_eq!(ext, "png");
+        assert_eq!((u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap())), (278, 184));
     }
 }

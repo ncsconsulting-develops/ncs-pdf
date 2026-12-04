@@ -5,7 +5,7 @@
 //! así que cada función abre su propia copia desde los bytes de la [`Fuente`], en el hilo que la llama. El documento
 //! abierto nunca se toca y cada archivo se escribe de forma atómica: cancelar o fallar no deja nada a medias.
 
-use crate::componer::escribir_atomico;
+use crate::componer::{escribir_atomico, escribir_atomico_con};
 use crate::doc::permite_copiar;
 use crate::docx::Documento;
 use crate::{EngineError, FormatoImagen, Fuente, OpcionesImagenes, MAX_PIXELES};
@@ -64,7 +64,7 @@ pub fn a_word(f: &Fuente, destino: &Path, avance: Avance) -> Result<(), EngineEr
             return Err(EngineError::Cancelado);
         }
     }
-    escribir_atomico(destino, &doc.escribir()?)
+    escribir_atomico_con(destino, |w| doc.escribir(w))
 }
 
 /// Convierte a texto UTF-8, una página tras otra separadas por un salto de página (`\u{000C}`, como `pdftotext`).

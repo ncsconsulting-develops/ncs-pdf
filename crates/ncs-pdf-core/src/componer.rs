@@ -674,27 +674,38 @@ fn escribir(pdf: &PdfDocument, conservar_cifrado: bool) -> Result<Vec<u8>, Engin
 /// y el destino queda como estaba. Si `destino` es un enlace simbólico, escribe en el archivo real; si ya
 /// existe, el nuevo conserva sus permisos.
 pub fn escribir_atomico(destino: &Path, bytes: &[u8]) -> Result<(), EngineError> {
+    escribir_atomico_con(destino, |w| w.write_all(bytes).map_err(|e| EngineError::Escritura(e.to_string())))
+}
+
+/// Como [`escribir_atomico`], pero el contenido lo va escribiendo `escribir` (sin armarlo entero en memoria).
+pub(crate) fn escribir_atomico_con(
+    destino: &Path,
+    escribir: impl FnOnce(&mut dyn Write) -> Result<(), EngineError>,
+) -> Result<(), EngineError> {
+    let error = |e: std::io::Error| EngineError::Escritura(e.to_string());
     let destino: PathBuf = match std::fs::symlink_metadata(destino) {
-        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(destino).map_err(|e| EngineError::Escritura(e.to_string()))?,
+        Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(destino).map_err(error)?,
         _ => destino.to_path_buf(),
     };
     let permisos = std::fs::metadata(&destino).ok().filter(|m| m.is_file()).map(|m| m.permissions());
     let carpeta = destino.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let nombre = destino.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "salida".into());
     let tmp: PathBuf = carpeta.join(format!(".{nombre}.ncs-pdf-{}.tmp", std::process::id()));
-    let resultado = (|| -> std::io::Result<()> {
-        let mut f = std::fs::File::create(&tmp)?;
+    let resultado = (|| -> Result<(), EngineError> {
+        let f = std::fs::File::create(&tmp).map_err(error)?;
         // Los permisos del original, antes de escribir: el contenido nunca queda más expuesto que antes.
         if let Some(p) = permisos {
-            f.set_permissions(p)?;
+            f.set_permissions(p).map_err(error)?;
         }
-        f.write_all(bytes)?;
-        f.sync_all()?;
+        let mut w = std::io::BufWriter::new(f);
+        escribir(&mut w)?;
+        let f = w.into_inner().map_err(|e| error(e.into_error()))?;
+        f.sync_all().map_err(error)?;
         drop(f);
-        std::fs::rename(&tmp, &destino)
+        std::fs::rename(&tmp, &destino).map_err(error)
     })();
-    resultado.map_err(|e| {
+    if resultado.is_err() {
         let _ = std::fs::remove_file(&tmp);
-        EngineError::Escritura(e.to_string())
-    })
+    }
+    resultado
 }
