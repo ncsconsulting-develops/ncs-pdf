@@ -336,6 +336,18 @@
         "nombre": "Importar imagen",
         "ayuda": "Usar una imagen PNG o JPG: firma escaneada o timbre"
       },
+      "iniciales": {
+        "nombre": "Iniciales",
+        "ayuda": "Iniciales en cada hoja: la misma firma en todas las páginas (o en un rango), en una esquina"
+      },
+      "deshacerFirmas": {
+        "nombre": "Deshacer",
+        "ayuda": "Deshacer (⌘Z)"
+      },
+      "rehacerFirmas": {
+        "nombre": "Rehacer",
+        "ayuda": "Rehacer (⇧⌘Z)"
+      },
       "lugares": {
         "nombre": "Lugares de firma",
         "ayuda": "Mostrar u ocultar los lugares de firma detectados"
@@ -369,6 +381,7 @@
     "borrarTexto": "Se borra de la biblioteca de esta computadora. Los documentos ya firmados no cambian.",
     "lugaresTitulo": "Lugares detectados",
     "lugaresNinguno": "No se detectaron lugares de firma. Puede colocar la firma a mano con «Colocar firma».",
+    "lugaresBuscando": "Buscando en el resto del documento… ({n} de {total} páginas)",
     "lugarN": "Página {pagina}: {etiqueta}",
     "lugarCampo": "campo de firma",
     "firmarAqui": "Firmar aquí",
@@ -384,7 +397,7 @@
     "quitar": "Quitar",
     "quitarFirma": "Quitar esta firma",
     "escalar": "Cambiar el tamaño",
-    "colocada": "Firma «{nombre}» en la página {pagina}. Flechas para moverla, ⌫ para quitarla.",
+    "colocada": "Firma «{nombre}» en la página {pagina}. Flechas para moverla, R para girarla, ⌫ para quitarla.",
     "sufijo": "firmado",
     "ninguna": "Coloque al menos una firma antes de guardar.",
     "avisoDigitalTitulo": "Este PDF tiene firmas digitales",
@@ -417,7 +430,30 @@
       "debajo": "Debajo"
     },
     "perderFirmas": "Las firmas colocadas en este documento todavía no se guardaron y se perderán al reemplazar el archivo.",
-    "perderOrganizar": "Los cambios de páginas de este documento todavía no se guardaron y se perderán al reemplazar el archivo."
+    "perderOrganizar": "Los cambios de páginas de este documento todavía no se guardaron y se perderán al reemplazar el archivo.",
+    "giro": "Giro",
+    "giroGrados": "Giro en grados (horario)",
+    "girarIzq": "Girar 90° a la izquierda (⇧R)",
+    "girarDer": "Girar 90° a la derecha (R)",
+    "girarManija": "Arrastre para girar (⇧: de a 15°)",
+    "iniciales": {
+      "titulo": "Iniciales en cada hoja",
+      "ayuda": "La misma firma o sus iniciales en cada página, a la misma distancia de una esquina. Antes de guardar puede mover o quitar cualquiera.",
+      "firma": "Firma o iniciales",
+      "paginas": "Páginas",
+      "todas": "Todas ({total})",
+      "rango": "Solo estas páginas",
+      "esquina": "Esquina",
+      "esquinas": {
+        "abajoDerecha": "Abajo a la derecha",
+        "abajoIzquierda": "Abajo a la izquierda",
+        "arribaDerecha": "Arriba a la derecha",
+        "arribaIzquierda": "Arriba a la izquierda"
+      },
+      "anchoInvalido": "Escriba un ancho entre 5 y 200 mm.",
+      "resumen": "Se van a colocar {n} firmas.",
+      "colocar": "Colocar"
+    }
   },
   "digital": {
     "titulo": "Firmar con certificado",

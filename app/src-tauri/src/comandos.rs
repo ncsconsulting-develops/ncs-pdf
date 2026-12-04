@@ -160,10 +160,11 @@ pub(crate) fn nombre_libre(carpeta: &Path, base: &str, n: usize, total: usize) -
     ruta
 }
 
-/// Lugares donde parece que va una firma, en coordenadas de vista.
+/// Lugares donde parece que va una firma en las páginas `[desde, hasta)`, en coordenadas de vista. La interfaz
+/// los pide de a pocas páginas (primero las visibles) para no frenar el dibujo de las páginas.
 #[tauri::command]
-pub async fn lugares_firma(motor: State<'_, Engine>, id: DocId) -> Result<Vec<LugarFirma>, EngineError> {
-    en_hilo(&motor, move |m| m.lugares_firma(id)).await
+pub async fn lugares_firma(motor: State<'_, Engine>, id: DocId, desde: u32, hasta: u32) -> Result<Vec<LugarFirma>, EngineError> {
+    en_hilo(&motor, move |m| m.lugares_firma_paginas(id, desde, hasta)).await
 }
 
 #[tauri::command]
@@ -213,6 +214,9 @@ pub struct EstampaUi {
     pub pagina: u32,
     pub rect: RectPt,
     pub firma: String,
+    /// Giro en grados, horario como se ve, alrededor del centro de `rect` (0 si no viene).
+    #[serde(default)]
+    pub rotacion: f32,
 }
 
 /// Arma las imágenes (cada firma distinta una sola vez) y las estampas con su índice.
@@ -232,7 +236,7 @@ pub(crate) fn preparar_estampas(
                 ids.len() - 1
             }
         };
-        salida.push(Estampa { pagina: e.pagina, rect: e.rect, imagen: i });
+        salida.push(Estampa { pagina: e.pagina, rect: e.rect, imagen: i, rotacion: e.rotacion });
     }
     Ok((imagenes, salida))
 }
@@ -349,7 +353,7 @@ mod tests {
         let a = b.guardar("A", "dibujada", b"a", 1, 1).unwrap();
         let t = b.guardar("T", "imagen", b"t", 1, 1).unwrap();
         let r = RectPt { x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0 };
-        let ui = |p, f: &str| EstampaUi { pagina: p, rect: r, firma: f.to_string() };
+        let ui = |p, f: &str| EstampaUi { pagina: p, rect: r, firma: f.to_string(), rotacion: 0.0 };
         let (imgs, es) = preparar_estampas(&b, &[ui(0, &a.id), ui(1, &t.id), ui(2, &a.id)]).unwrap();
         assert_eq!(imgs, vec![b"a".to_vec(), b"t".to_vec()]);
         assert_eq!(es.iter().map(|e| e.imagen).collect::<Vec<_>>(), vec![0, 1, 0]);

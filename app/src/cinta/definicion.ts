@@ -13,7 +13,7 @@ export type IdHerramientaCinta =
   // Organizar
   | "rotarIzq" | "rotarDer" | "borrar" | "insertar" | "extraer" | "separar" | "juntar" | "deshacer" | "rehacer" | "guardar"
   // Firmar
-  | "colocar" | "dibujar" | "importar" | "lugares" | "quitarTodas" | "guardarFirmado"
+  | "colocar" | "dibujar" | "importar" | "iniciales" | "lugares" | "deshacerFirmas" | "rehacerFirmas" | "quitarTodas" | "guardarFirmado"
   // Firmar, etapa 4 (firma digital con certificado)
   | "verificarFirmas" | "firmaDigital";
 
@@ -49,9 +49,9 @@ export const PESTANAS_CINTA: PestanaCinta[] = [
   {
     id: "firmar",
     herramientas: [
-      ...g(0, "colocar", "dibujar", "importar"),
+      ...g(0, "colocar", "dibujar", "importar", "iniciales"),
       ...g(1, "lugares"),
-      ...g(2, "quitarTodas"),
+      ...g(2, "deshacerFirmas", "rehacerFirmas", "quitarTodas"),
       ...g(3, "verificarFirmas"),
       { id: "guardarFirmado", grupo: 4, principal: true },
       { id: "firmaDigital", grupo: 4, principal: true },

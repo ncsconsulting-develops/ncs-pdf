@@ -382,7 +382,7 @@ fn apariencia(pdf: &mut PdfDocument, a: &AparienciaFirma) -> Result<(String, Pdf
         let y0 = caja.y0 + ((caja.y1 - caja.y0) - h) / 2.0;
         let destino = RectPt { x0, y0, x1: x0 + w, y1: y0 + h };
         let obj = pdf.add_image(&img)?;
-        ops.push_str(&format!("q {} cm /Im Do Q\n", matriz_imagen(&destino, &inv).pdf()));
+        ops.push_str(&format!("q {} cm /Im Do Q\n", matriz_imagen(&destino, 0.0, &inv).pdf()));
         recursos.push(format!("/XObject << /Im {} 0 R >>", obj.as_indirect()?));
     }
     if n > 0.0 {

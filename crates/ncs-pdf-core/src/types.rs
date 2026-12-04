@@ -105,13 +105,17 @@ pub struct LugarFirma {
     pub campo: Option<String>,
 }
 
-/// Una imagen de firma colocada. `rect` en coordenadas de vista; la imagen se estira a ese rectángulo.
+/// Una imagen de firma colocada. `rect` en coordenadas de vista; la imagen se estira a ese rectángulo y después
+/// gira `rotacion` grados alrededor de su centro.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Estampa {
     pub pagina: u32,
     pub rect: RectPt,
     /// Índice en la lista de imágenes (cada imagen se incrusta una sola vez).
     pub imagen: usize,
+    /// Giro en grados, en sentido horario tal como se ve la página (0: derecha).
+    #[serde(default)]
+    pub rotacion: f32,
 }
 
 /// Una línea de texto (la fecha junto a una firma). `x, y`: inicio de la línea base, en coordenadas de vista.

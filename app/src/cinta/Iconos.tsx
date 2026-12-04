@@ -168,6 +168,26 @@ const DIBUJOS: Record<IdHerramientaCinta, ReactNode> = {
       <path d="m16 18.2-.8 3.3 2.3-1.2 2.3 1.2-.8-3.3" />
     </>
   ),
+  // Deshacer y rehacer en Firmar: los mismos dibujos que en Organizar (cada pestaña tiene sus herramientas).
+  deshacerFirmas: (
+    <>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+    </>
+  ),
+  rehacerFirmas: (
+    <>
+      <path d="m15 14 5-5-5-5" />
+      <path d="M20 9H10a6 6 0 0 0 0 12h3" />
+    </>
+  ),
+  iniciales: (
+    <>
+      <Hoja x={3} y={2} w={11} h={15} />
+      <Hoja x={9} y={6} w={11} h={15} />
+      <path d="M12 18.5c.8-1.6 1.6-2.6 2-2s-.6 2.3.2 2.3 1.2-2 2-2 .4 1.3 1.3 1.3" />
+    </>
+  ),
   guardarFirmado: (
     <>
       <path d="M5 3h11l3 3v15H5z" />

@@ -18,7 +18,9 @@ pub(crate) struct Doc {
     /// Contraseña con la que se abrió (solo en memoria): hace falta para rehacer copias del original cifrado.
     pub(crate) contrasena: Option<String>,
     info: Option<DocInfo>,
-    lugares: Option<Vec<crate::LugarFirma>>,
+    /// Lugares de firma por página (`None`: todavía no se detectaron). Un documento abierto no cambia: la caché
+    /// vale mientras viva (al guardar firmado, la pestaña vuelve a abrir el archivo con otro `DocId`).
+    lugares: Vec<Option<Vec<crate::LugarFirma>>>,
 }
 
 /// ¿Parece un PDF? La cabecera `%PDF-` puede venir tras basura en los primeros 1024 bytes.
@@ -38,7 +40,7 @@ impl Doc {
         }
         let pdf = PdfDocument::from_bytes(&bytes).map_err(|e| EngineError::Corrupt(e.to_string()))?;
         let locked = pdf.needs_password().map_err(|e| EngineError::Corrupt(e.to_string()))?;
-        let mut doc = Doc { pdf, bytes: Arc::new(bytes), path: path.to_path_buf(), locked, contrasena: None, info: None, lugares: None };
+        let mut doc = Doc { pdf, bytes: Arc::new(bytes), path: path.to_path_buf(), locked, contrasena: None, info: None, lugares: Vec::new() };
         if !locked {
             // Un PDF sin páginas legibles también cuenta como dañado.
             let info = doc.info()?;
@@ -147,15 +149,29 @@ impl Doc {
         Ok(hits)
     }
 
-    /// Lugares de firma detectados (se calculan una vez).
-    pub(crate) fn lugares(&mut self) -> Result<Vec<crate::LugarFirma>, EngineError> {
+    /// Lugares de firma de las páginas `[desde, hasta)` (lo que pase del final se ignora). Cada página se analiza
+    /// una sola vez.
+    pub(crate) fn lugares(&mut self, desde: u32, hasta: u32) -> Result<Vec<crate::LugarFirma>, EngineError> {
         if self.locked {
             return Err(EngineError::Locked);
         }
-        if self.lugares.is_none() {
-            self.lugares = Some(crate::lugares::detectar(&self.pdf)?);
+        let n = self.info()?.page_count;
+        if self.lugares.len() != n as usize {
+            self.lugares = vec![None; n as usize];
         }
-        Ok(self.lugares.clone().unwrap_or_default())
+        let mut out = Vec::new();
+        for i in desde.min(n)..hasta.min(n) {
+            let ls = match &self.lugares[i as usize] {
+                Some(ls) => ls.clone(),
+                None => {
+                    let ls = crate::lugares::detectar_pagina(&self.pdf, i);
+                    self.lugares[i as usize] = Some(ls.clone());
+                    ls
+                }
+            };
+            out.extend(ls);
+        }
+        Ok(out)
     }
 
     pub(crate) fn indice(&mut self) -> Result<Vec<OutlineItem>, EngineError> {

@@ -34,11 +34,14 @@ import { CLAVE_CINTA, leerCinta, pestanaDeModo, type IdHerramientaCinta, type Id
 import { idioma } from "./i18n";
 import { BarraPropiedades } from "./firmar/BarraPropiedades";
 import { CapaFirmas } from "./firmar/CapaFirmas";
-import { ANCHO_INICIAL, encajar, enPunto, escalar, mover, type Caja } from "./firmar/colocar";
+import { ANCHO_INICIAL, encajar, enPunto, escalar, girarCaja, mover, type Caja } from "./firmar/colocar";
 import { DialogoDibujar } from "./firmar/DialogoDibujar";
+import { DialogoIniciales } from "./firmar/DialogoIniciales";
+import { cajasIniciales } from "./firmar/iniciales";
 import { DialogoImportar } from "./firmar/DialogoImportar";
 import * as firmas from "./firmar/estado";
 import { formatearFecha, TAMANO_FECHA, type FormatoFecha, type LadoFecha } from "./firmar/fecha";
+import * as detectados from "./firmar/lugares";
 import { PanelFirmas } from "./firmar/PanelFirmas";
 import { DialogoFirmaDigital, type ColocadaDigital } from "./firmar/DialogoFirmaDigital";
 import { AvisoFirmado, PanelFirmasDigitales } from "./firmar/PanelFirmasDigitales";
@@ -114,7 +117,9 @@ export function App() {
   // Firma visual: biblioteca (de esta computadora), firma elegida, lugares detectados y preferencias.
   const [biblioteca, setBiblioteca] = useState<api.FirmaGuardada[]>([]);
   const [firmaActiva, setFirmaActiva] = useState<string | null>(() => localStorage.getItem(CLAVE_FIRMA_ACTIVA));
-  const [lugares, setLugares] = useState<Record<api.DocId, api.LugarFirma[]>>({});
+  const [lugares, setLugares] = useState<Record<api.DocId, detectados.Lugares>>({});
+  const lugaresRef = useRef(lugares);
+  lugaresRef.current = lugares;
   const [mostrarLugares, setMostrarLugares] = useState(true);
   const [colocando, setColocando] = useState(false);
   const [prefFirma, setPrefFirma] = useState<PrefFirma>(leerPrefFirma);
@@ -125,6 +130,8 @@ export function App() {
   const [panelDigital, setPanelDigital] = useState(false);
   /** Estado de las firmas digitales de cada documento abierto (se comprueban una vez, sin red). */
   const [verificaciones, setVerificaciones] = useState<Record<api.DocId, api.EstadoFirma[] | "error">>({});
+  /** Diálogo «Iniciales en cada hoja» abierto (para la pestaña activa). */
+  const [poniendoIniciales, setPoniendoIniciales] = useState(false);
   /** Lugar elegido cuando todavía no había firmas: se firma ahí apenas se guarde la primera. */
   const lugarPendiente = useRef<{ clave: string; lugar: api.LugarFirma } | null>(null);
   useEffect(() => {
@@ -519,18 +526,34 @@ export function App() {
     if (nueva !== p.firmar) despachar({ tipo: "firmas", clave, firmar: nueva });
   };
 
-  // Los lugares de firma se detectan la primera vez que un documento entra a Firmar.
-  const pidiendoLugares = useRef(new Set<api.DocId>());
+  // Los lugares de firma se detectan de a pocas páginas mientras el documento está en Firmar: primero las que
+  // se ven y después el resto, así las páginas se siguen dibujando entre un pedido y otro.
+  const detectando = useRef(new Set<api.DocId>());
   useEffect(() => {
-    if (activa?.modo !== "firmar" || activa.id == null) return;
+    if (activa?.modo !== "firmar" || activa.id == null || !activa.info) return;
     const id = activa.id;
-    if (lugares[id] || pidiendoLugares.current.has(id)) return;
-    pidiendoLugares.current.add(id);
-    api
-      .lugaresFirma(id)
-      .then((ls) => setLugares((m) => ({ ...m, [id]: ls })))
-      .catch(() => setLugares((m) => ({ ...m, [id]: [] })));
-  }, [activa?.modo, activa?.id, lugares]);
+    const n = activa.info.page_count;
+    if (detectando.current.has(id)) return;
+    detectando.current.add(id);
+    (async () => {
+      let d = lugaresRef.current[id] ?? detectados.nuevos(n);
+      for (;;) {
+        // Se pausa si el documento sale de Firmar (o se cierra); sigue al volver.
+        const p = estadoRef.current.pestanas.find((x) => x.id === id && x.modo === "firmar");
+        const tanda = p && detectados.siguienteTanda(d, p.pagina);
+        if (!tanda) break;
+        try {
+          d = detectados.registrar(d, tanda[0], tanda[1], await api.lugaresFirma(id, tanda[0], tanda[1]));
+        } catch {
+          // El documento se cerró: se deja. Si no, esa tanda queda sin lugares y se sigue.
+          if (!estadoRef.current.pestanas.some((x) => x.id === id)) break;
+          d = detectados.fallo(d, tanda[0], tanda[1]);
+        }
+        setLugares((m) => ({ ...m, [id]: d }));
+      }
+      detectando.current.delete(id);
+    })();
+  }, [activa?.modo, activa?.id, activa?.info, activa?.pagina]);
 
   /** Coloca la firma `f` en la página: encajada en un lugar detectado o centrada en un punto. */
   const colocarFirma = useCallback(
@@ -540,7 +563,7 @@ export function App() {
       if (!p?.firmar || !tam) return;
       const proporcion = f.ancho / Math.max(1, f.alto);
       const caja = "lugar" in donde ? encajar(proporcion, donde.lugar.rect) : enPunto(proporcion, prefFirma.ancho, donde.x, donde.y, tam);
-      firmasDe(clave, (x) => firmas.agregar(x, { clave: nuevaColocada(), firma: f.id, pagina, caja, fecha: prefFirma.fecha }));
+      firmasDe(clave, (x) => firmas.agregar(x, { clave: nuevaColocada(), firma: f.id, pagina, caja, fecha: prefFirma.fecha, rotacion: 0 }));
     },
     [prefFirma],
   );
@@ -589,6 +612,9 @@ export function App() {
     for (const p of estadoRef.current.pestanas) if (p.firmar) firmasDe(p.clave, (x) => firmas.quitarFirma(x, f.id));
   };
 
+  /** Formato y posición de la fecha de un documento: los elegidos en él o, si no, las preferencias. */
+  const fechaDe = (p: Pestana): firmas.FechaDoc => p.firmar?.fecha ?? { formato: prefFirma.formato, lado: prefFirma.lado };
+
   /** Guarda una copia firmada (por defecto `<nombre>-firmado.pdf`; sobrescribir solo si se elige y confirma). */
   const guardarFirmado = useCallback(
     async (clave: string) => {
@@ -616,7 +642,7 @@ export function App() {
       if (!(await confirmarSobrescribir(destino, destino === p.ruta ? clave : undefined))) return;
       const { estampas, textos } = firmas.paraGuardar(
         f,
-        { formato: prefFirma.formato, lado: prefFirma.lado, idioma, hoy: new Date(), tamano: TAMANO_FECHA },
+        { ...(f.fecha ?? { formato: prefFirma.formato, lado: prefFirma.lado }), idioma, hoy: new Date(), tamano: TAMANO_FECHA },
         p.info.pages,
       );
       let modo: api.ModoFirma;
@@ -850,12 +876,15 @@ export function App() {
   /** En un campo de texto, deshace el texto; en el organizador, los cambios de páginas. */
   const deshacerORehacer = (que: "undo" | "redo") => {
     const el = document.activeElement;
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    // Solo los campos de texto deshacen su texto; una casilla o un botón con el foco no se quedan con ⌘Z.
+    const deTexto = el instanceof HTMLInputElement && !["checkbox", "radio", "range", "button", "submit", "color", "file"].includes(el.type);
+    if (deTexto || el instanceof HTMLTextAreaElement) {
       document.execCommand(que);
       return;
     }
     const p = pestanaActiva();
     if (p?.modo === "organizar") recetaDe(p.clave, que === "undo" ? deshacer : rehacer);
+    else if (p?.modo === "firmar") firmasDe(p.clave, que === "undo" ? firmas.deshacer : firmas.rehacer);
   };
   const acciones = useRef<Record<IdMenu, () => void>>(null!);
   acciones.current = {
@@ -972,6 +1001,8 @@ export function App() {
       colocar: { activa: colocando },
       lugares: { activa: mostrarLugares },
       quitarTodas: { deshabilitada: sinFirmas },
+      deshacerFirmas: { deshabilitada: !p.firmar?.pasado.length },
+      rehacerFirmas: { deshabilitada: !p.firmar?.futuro.length },
       guardarFirmado: { deshabilitada: sinFirmas },
       verificarFirmas: { activa: panelDigital },
       firmaDigital: { deshabilitada: p.id == null },
@@ -1008,7 +1039,12 @@ export function App() {
       case "dibujar": return setDibujando(true);
       case "importar": return importarFirma();
       case "lugares": return setMostrarLugares((m) => !m);
-      case "quitarTodas": return firmasDe(c, () => firmas.vacio());
+      case "quitarTodas": return firmasDe(c, firmas.quitarTodas);
+      case "deshacerFirmas": return firmasDe(c, firmas.deshacer);
+      case "rehacerFirmas": return firmasDe(c, firmas.rehacer);
+      case "iniciales":
+        if (!firmaElegida) return setDibujando(true);
+        return setPoniendoIniciales(true);
       case "guardarFirmado": return guardarFirmado(c);
       case "verificarFirmas": return setPanelDigital((x) => !x);
       case "firmaDigital": return setFirmandoDigital(c);
@@ -1053,20 +1089,29 @@ export function App() {
     const f = p.firmar!;
     const sel = f.colocadas.find((c) => c.clave === f.seleccion);
     const tam = sel ? p.info!.pages[sel.pagina] : null;
+    const fecha = fechaDe(p);
+    // El formato y la posición de la fecha son del documento (se deshacen) y quedan como preferencia.
+    const conFecha = (cambio: Partial<firmas.FechaDoc>) => {
+      firmasDe(p.clave, (x) => firmas.conFormatoFecha(x, { ...fecha, ...cambio }, { formato: prefFirma.formato, lado: prefFirma.lado }));
+      setPrefFirma((v) => ({ ...v, ...cambio }));
+    };
     return {
       seleccionada: !!sel,
       ancho: sel ? sel.caja.ancho : prefFirma.ancho,
       fecha: sel ? sel.fecha : prefFirma.fecha,
-      formato: prefFirma.formato,
+      formato: fecha.formato,
       onAncho: (pt: number) =>
         sel && tam
-          ? firmasDe(p.clave, (x) => firmas.actualizar(x, sel.clave, escalar(sel.caja, pt, tam)))
+          ? firmasDe(p.clave, (x) => firmas.actualizar(x, sel.clave, escalar(sel.caja, pt, tam, sel.rotacion)))
           : setPrefFirma((v) => ({ ...v, ancho: pt })),
       onFecha: (si: boolean) => (sel ? firmasDe(p.clave, (x) => firmas.conFecha(x, sel.clave, si)) : setPrefFirma((v) => ({ ...v, fecha: si }))),
-      lado: prefFirma.lado,
-      onFormato: (formato: FormatoFecha) => setPrefFirma((v) => ({ ...v, formato })),
-      onLado: (lado: LadoFecha) => setPrefFirma((v) => ({ ...v, lado })),
+      lado: fecha.lado,
+      onFormato: (formato: FormatoFecha) => conFecha({ formato }),
+      onLado: (lado: LadoFecha) => conFecha({ lado }),
       onQuitar: sel ? () => firmasDe(p.clave, (x) => firmas.quitar(x, sel.clave)) : undefined,
+      rotacion: sel?.rotacion,
+      onGirar:
+        sel && tam ? (g: number) => firmasDe(p.clave, (x) => firmas.girar(x, sel.clave, g, girarCaja(sel.caja, g, tam))) : undefined,
     };
   };
 
@@ -1090,12 +1135,21 @@ export function App() {
         firmasDe(p.clave, (x) => firmas.quitar(x, sel.clave));
         return;
       }
+      const tam = p.info.pages[sel.pagina];
+      // R gira 90° a la derecha y ⇧R a la izquierda (como en Organizar).
+      if ((e.key === "r" || e.key === "R") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        const g = sel.rotacion + (e.shiftKey ? -90 : 90);
+        firmasDe(p.clave, (x) => firmas.girar(x, sel.clave, g, girarCaja(sel.caja, g, tam)));
+        return;
+      }
       const paso = e.shiftKey ? 10 : 1;
       const d: Record<string, [number, number]> = { ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, -paso], ArrowDown: [0, paso] };
       if (d[e.key]) {
         e.preventDefault();
-        const caja: Caja = mover(sel.caja, d[e.key][0], d[e.key][1], p.info.pages[sel.pagina]);
-        firmasDe(p.clave, (x) => firmas.actualizar(x, sel.clave, caja));
+        const caja: Caja = mover(sel.caja, d[e.key][0], d[e.key][1], tam, sel.rotacion);
+        // Las flechas seguidas sobre la misma firma se deshacen juntas.
+        firmasDe(p.clave, (x) => firmas.actualizar(x, sel.clave, caja, `teclas-${sel.clave}`));
       }
     };
     window.addEventListener("keydown", alTeclear);
@@ -1228,7 +1282,8 @@ export function App() {
               <PanelFirmas
                 biblioteca={biblioteca}
                 activa={firmaElegida?.id ?? null}
-                lugares={mostrarLugares ? (lugares[activa.id] ?? null) : null}
+                lugares={mostrarLugares ? detectados.todos(lugares[activa.id] ?? detectados.nuevos(0)) : null}
+                buscando={lugares[activa.id] && !detectados.completo(lugares[activa.id]) ? { hechas: detectados.analizadas(lugares[activa.id]), total: activa.info.page_count } : null}
                 onElegir={setFirmaActiva}
                 onRenombrar={async (id, nombre) => {
                   try {
@@ -1252,13 +1307,13 @@ export function App() {
                     pagina={n}
                     tam={activa.info!.pages[n]}
                     zoom={activa.zoom}
-                    lugares={mostrarLugares ? (lugares[activa.id!] ?? []).filter((l) => l.pagina === n) : []}
+                    lugares={mostrarLugares && lugares[activa.id!] ? detectados.de(lugares[activa.id!], n) : []}
                     colocadas={activa.firmar!.colocadas.filter((c) => c.pagina === n)}
                     seleccion={activa.firmar!.seleccion}
                     biblioteca={biblioteca}
-                    fecha={formatearFecha(new Date(), prefFirma.formato, idioma)}
+                    fecha={formatearFecha(new Date(), fechaDe(activa).formato, idioma)}
                     tamanoFecha={TAMANO_FECHA}
-                    ladoFecha={prefFirma.lado}
+                    ladoFecha={fechaDe(activa).lado}
                     colocando={colocando}
                     onLugar={(l) => firmarEnLugar(activa.clave, l)}
                     onPunto={(pagina, x, y) => {
@@ -1266,7 +1321,8 @@ export function App() {
                       if (firmaElegida) colocarFirma(activa.clave, firmaElegida, pagina, { x, y });
                     }}
                     onSeleccionar={(c) => firmasDe(activa.clave, (f) => firmas.seleccionar(f, c))}
-                    onCaja={(c, caja) => firmasDe(activa.clave, (f) => firmas.actualizar(f, c, caja))}
+                    onCaja={(c, caja, grupo) => firmasDe(activa.clave, (f) => firmas.actualizar(f, c, caja, grupo))}
+                    onGirar={(c, g, caja, grupo) => firmasDe(activa.clave, (f) => firmas.girar(f, c, g, caja, grupo))}
                     onQuitar={(c) => firmasDe(activa.clave, (f) => firmas.quitar(f, c))}
                   />
                 )}
@@ -1364,7 +1420,7 @@ export function App() {
             key={firmandoDigital}
             colocada={colocada}
             variasColocadas={cols.length > 1}
-            campo={c ? campoDeColocada(c, lugares[p.id] ?? []) : null}
+            campo={c ? campoDeColocada(c, detectados.todos(lugares[p.id] ?? detectados.nuevos(0))) : null}
             onCancelar={() => setFirmandoDigital(null)}
             onFirmar={(origen, ap, campo) => firmarDigitalmente(p.clave, origen, ap, campo, c?.clave ?? null)}
           />
@@ -1403,6 +1459,25 @@ export function App() {
             } catch (e) {
               throw t("firmar.errorBiblioteca", { motivo: api.mensajeError(api.comoError(e), t) });
             }
+          }}
+        />
+      )}
+      {poniendoIniciales && activa?.modo === "firmar" && activa.info && (
+        <DialogoIniciales
+          biblioteca={biblioteca}
+          elegida={firmaElegida?.id ?? null}
+          total={activa.info.page_count}
+          onCancelar={() => setPoniendoIniciales(false)}
+          onColocar={({ firma, paginas, esquina, ancho }) => {
+            const proporcion = firma.ancho / Math.max(1, firma.alto);
+            const cajas = cajasIniciales(activa.info!.pages, paginas, proporcion, ancho, esquina);
+            firmasDe(activa.clave, (x) =>
+              firmas.agregarVarias(
+                x,
+                cajas.map(({ pagina, caja }) => ({ clave: nuevaColocada(), firma: firma.id, pagina, caja, fecha: false, rotacion: 0 })),
+              ),
+            );
+            setPoniendoIniciales(false);
           }}
         />
       )}

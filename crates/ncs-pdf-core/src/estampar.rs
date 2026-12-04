@@ -126,9 +126,31 @@ pub(crate) fn permiso_docmdp(pdf: &PdfDocument) -> Option<i32> {
     Some(2)
 }
 
-/// Matriz que dibuja la imagen (cuadrado unidad) en `r` (vista), derecha, en el espacio PDF.
-pub(crate) fn matriz_imagen(r: &RectPt, inv: &Mat) -> Mat {
-    Mat::new(r.x1 - r.x0, 0.0, 0.0, -(r.y1 - r.y0), r.x0, r.y1).mul(inv)
+/// Matriz que dibuja la imagen (cuadrado unidad) en `r` (vista), girada `grados` (horario, como se ve) alrededor de
+/// su centro, en el espacio PDF.
+pub(crate) fn matriz_imagen(r: &RectPt, grados: f32, inv: &Mat) -> Mat {
+    Mat::new(r.x1 - r.x0, 0.0, 0.0, -(r.y1 - r.y0), r.x0, r.y1).mul(&giro((r.x0 + r.x1) / 2.0, (r.y0 + r.y1) / 2.0, grados)).mul(inv)
+}
+
+/// Giro de `grados` alrededor de (cx, cy) en la vista (y hacia abajo: un ángulo positivo gira a la derecha).
+fn giro(cx: f32, cy: f32, grados: f32) -> Mat {
+    let g = if grados.is_finite() { grados.rem_euclid(360.0) } else { 0.0 };
+    if g == 0.0 {
+        return Mat::new(1.0, 0.0, 0.0, 1.0, 0.0, 0.0);
+    }
+    // Los múltiplos de 90 salen exactos (sin 6e-17 en el contenido).
+    let (sen, cos) = match g {
+        90.0 => (1.0, 0.0),
+        180.0 => (0.0, -1.0),
+        270.0 => (-1.0, 0.0),
+        _ => g.to_radians().sin_cos(),
+    };
+    Mat::new(1.0, 0.0, 0.0, 1.0, -cx, -cy).mul(&Mat::new(cos, sen, -sen, cos, 0.0, 0.0)).mul(&Mat::new(1.0, 0.0, 0.0, 1.0, cx, cy))
+}
+
+/// Caja (en el espacio PDF) que contiene la imagen de la estampa, girada.
+fn caja_estampa(e: &Estampa, inv: &Mat) -> RectPt {
+    matriz_imagen(&e.rect, e.rotacion, inv).rect(&RectPt { x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0 })
 }
 
 /// Matriz de texto (con el tamaño incluido) para escribir desde (x, y) en la vista, horizontal.
@@ -140,7 +162,7 @@ pub(crate) fn matriz_texto(t: &TextoFecha, inv: &Mat) -> Mat {
 fn operadores(inv: &Mat, estampas: &[&Estampa], textos: &[&TextoFecha], nombres: &BTreeMap<usize, String>, fuente: &str) -> String {
     let mut ops = String::new();
     for e in estampas {
-        ops.push_str(&format!("q {} cm /{} Do Q\n", matriz_imagen(&e.rect, inv).pdf(), nombres[&e.imagen]));
+        ops.push_str(&format!("q {} cm /{} Do Q\n", matriz_imagen(&e.rect, e.rotacion, inv).pdf(), nombres[&e.imagen]));
     }
     for t in textos {
         ops.push_str(&format!("q 0 g BT /{fuente} 1 Tf {} Tm {} Tj ET Q\n", matriz_texto(t, inv).pdf(), cadena_winansi(&t.texto)));
@@ -253,7 +275,7 @@ fn como_sellos(
     let ref_pagina = pagina.as_indirect()?;
     let mut nuevas = Vec::new();
     for e in estampas {
-        let caja = inv.rect(&e.rect);
+        let caja = caja_estampa(e, inv);
         let nombres = BTreeMap::from([(e.imagen, "Im".to_string())]);
         let ops = operadores(inv, &[e], &[], &nombres, FUENTE);
         let recursos = format!("<< /XObject << /Im {} 0 R >> >>", xobjetos[&e.imagen].as_indirect()?);
@@ -303,6 +325,18 @@ fn sello(pdf: &mut PdfDocument, caja: &RectPt, recursos: &str, ops: &str, pagina
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn giros_exactos() {
+        let inv = Mat::new(1.0, 0.0, 0.0, -1.0, 0.0, 842.0);
+        let r = RectPt { x0: 100.0, y0: 300.0, x1: 300.0, y1: 380.0 };
+        // 90°: la imagen de 200 × 80 queda de 80 × 200 con el mismo centro, sin decimales sueltos.
+        let m = matriz_imagen(&r, 90.0, &inv);
+        assert_eq!(m.pdf(), "0 -200 80 0 160 602");
+        assert_eq!(matriz_imagen(&r, 360.0, &inv), matriz_imagen(&r, 0.0, &inv));
+        assert_eq!(matriz_imagen(&r, -270.0, &inv), m);
+        assert_eq!(matriz_imagen(&r, f32::NAN, &inv), matriz_imagen(&r, 0.0, &inv));
+    }
 
     #[test]
     fn winansi() {
