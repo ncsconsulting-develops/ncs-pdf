@@ -8,7 +8,8 @@
 use crate::geometria::Mat;
 use crate::{EngineError, LugarFirma, RectPt, TipoLugar};
 use mupdf::pdf::{PdfDocument, PdfObject};
-use mupdf::{ColorParams, Colorspace, Device, Image, Matrix, NativeDevice, TextBlockContent, TextPageFlags};
+use mupdf::path::PathWalker;
+use mupdf::{ColorParams, Colorspace, Device, Image, Matrix, NativeDevice, Path, StrokeState, TextBlockContent, TextPageFlags};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -30,12 +31,16 @@ const CERCA_DEBAJO: f32 = 60.0;
 /// ven y el resto de a poco, así el hilo del motor sigue dibujando páginas entre medio.
 pub(crate) fn detectar_pagina(pdf: &PdfDocument, i: u32) -> Vec<LugarFirma> {
     let mut lugares = campos_vacios(pdf, i).unwrap_or_default();
-    if let Ok(tramos) = tramos_de_pagina(pdf, i) {
+    let dibujo = dibujo_de_pagina(pdf, i).ok();
+    if let Ok(mut tramos) = tramos_de_pagina(pdf, i) {
+        if let (Some(d), Ok(b)) = (&dibujo, pdf.load_page(i as i32).and_then(|p| p.bounds())) {
+            sumar_trazos(&mut tramos, &d.lineas, &d.verticales, b.x1 - b.x0);
+        }
         lugares.extend(lugares_de_texto(&tramos, i));
     }
     let lugares = sin_cruces(lugares);
     // Un lugar que ya tiene una firma encima (por ejemplo, la copia firmada que guarda la app) no se marca de nuevo.
-    let ocupado = firmas_puestas(pdf, i).unwrap_or_default();
+    let ocupado = dibujo.map(|d| firmas_puestas(pdf, i, d.imagenes).unwrap_or_default()).unwrap_or_default();
     lugares.into_iter().filter(|l| !ocupado.iter().any(|f| tapa(f, &l.rect))).collect()
 }
 
@@ -44,6 +49,84 @@ pub(crate) fn detectar_pagina(pdf: &PdfDocument, i: u32) -> Vec<LugarFirma> {
 struct Dibujo {
     /// Caja de cada imagen dibujada.
     imagenes: Vec<RectPt>,
+    /// Líneas horizontales sueltas (trazos o rectángulos rellenos muy finos), candidatas a línea de firma.
+    lineas: Vec<Linea>,
+    /// Líneas verticales: delatan tablas y recuadros.
+    verticales: Vec<Linea>,
+}
+
+/// Una línea recta horizontal o vertical: `a..b` a lo largo y `c` en el otro eje (vista).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Linea {
+    pub a: f32,
+    pub b: f32,
+    pub c: f32,
+    pub grosor: f32,
+}
+
+/// Junta los tramos rectos de un trazado (en el espacio del trazado; se transforman después).
+#[derive(Default)]
+struct Tramos2d {
+    segmentos: Vec<((f32, f32), (f32, f32))>,
+    actual: (f32, f32),
+    inicio: (f32, f32),
+    curvas: bool,
+}
+
+impl PathWalker for Tramos2d {
+    fn move_to(&mut self, x: f32, y: f32) {
+        self.actual = (x, y);
+        self.inicio = (x, y);
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        self.segmentos.push((self.actual, (x, y)));
+        self.actual = (x, y);
+    }
+    fn curve_to(&mut self, _cx1: f32, _cy1: f32, _cx2: f32, _cy2: f32, ex: f32, ey: f32) {
+        self.curvas = true;
+        self.actual = (ex, ey);
+    }
+    fn close(&mut self) {
+        if self.actual != self.inicio {
+            self.segmentos.push((self.actual, self.inicio));
+        }
+        self.actual = self.inicio;
+    }
+}
+
+/// Segmentos rectos del trazado ya en la vista; `None` si tiene curvas (un logo, una firma dibujada).
+fn segmentos(path: &Path, m: &Matrix) -> Option<Vec<((f32, f32), (f32, f32))>> {
+    let mut t = Tramos2d::default();
+    path.walk(&mut t).ok()?;
+    if t.curvas {
+        return None;
+    }
+    let m = Mat::from(m.clone());
+    Some(t.segmentos.into_iter().map(|(p, q)| (m.punto(p.0, p.1), m.punto(q.0, q.1))).collect())
+}
+
+/// Tolerancia (pt) para considerar recta una línea casi horizontal o vertical.
+const TOL: f32 = 0.75;
+
+impl Dibujo {
+    /// Clasifica los segmentos de un trazado: horizontales y verticales. Si el trazado tiene de los dos (un
+    /// recuadro, una tabla), sus horizontales no son líneas de firma pero las verticales sí cuentan como bordes.
+    fn sumar(&mut self, segs: &[((f32, f32), (f32, f32))], grosor: f32) {
+        let mut hs = Vec::new();
+        let mut vs = Vec::new();
+        for &((x0, y0), (x1, y1)) in segs {
+            if (y1 - y0).abs() <= TOL && (x1 - x0).abs() > TOL {
+                hs.push(Linea { a: x0.min(x1), b: x0.max(x1), c: (y0 + y1) / 2.0, grosor });
+            } else if (x1 - x0).abs() <= TOL && (y1 - y0).abs() > TOL {
+                vs.push(Linea { a: y0.min(y1), b: y0.max(y1), c: (x0 + x1) / 2.0, grosor });
+            }
+        }
+        if vs.iter().any(|v| v.b - v.a > 3.0) {
+            self.verticales.extend(vs);
+        } else {
+            self.lineas.extend(hs);
+        }
+    }
 }
 
 /// Caja del cuadrado unidad transformado por `m` (así se ubica una imagen en la página).
@@ -59,6 +142,100 @@ impl NativeDevice for Dibujo {
     fn fill_image_mask(&mut self, _img: &Image, cmt: Matrix, _cs: &Colorspace, _color: &[f32], _alpha: f32, _cp: ColorParams) {
         self.imagenes.push(caja_unidad(&cmt));
     }
+
+    fn stroke_path(&mut self, path: &Path, st: &StrokeState, cmt: Matrix, _cs: &Colorspace, _color: &[f32], alpha: f32, _cp: ColorParams) {
+        if alpha <= 0.0 {
+            return;
+        }
+        let escala = Mat::from(cmt.clone());
+        let escala = ((escala.a * escala.d - escala.b * escala.c).abs()).sqrt();
+        if let Some(segs) = segmentos(path, &cmt) {
+            self.sumar(&segs, st.line_width().max(0.0) * escala);
+        }
+    }
+
+    fn fill_path(&mut self, path: &Path, _eo: bool, cmt: Matrix, _cs: &Colorspace, _color: &[f32], alpha: f32, _cp: ColorParams) {
+        // Un rectángulo relleno muy fino es una línea (así dibujan las líneas algunos procesadores de texto).
+        let Some(segs) = segmentos(path, &cmt).filter(|_| alpha > 0.0) else { return };
+        if segs.is_empty() || segs.len() > 5 {
+            return;
+        }
+        let xs = segs.iter().flat_map(|(p, q)| [p.0, q.0]);
+        let ys = segs.iter().flat_map(|(p, q)| [p.1, q.1]);
+        let (x0, x1) = (xs.clone().fold(f32::MAX, f32::min), xs.fold(f32::MIN, f32::max));
+        let (y0, y1) = (ys.clone().fold(f32::MAX, f32::min), ys.fold(f32::MIN, f32::max));
+        let (w, h) = (x1 - x0, y1 - y0);
+        if h <= 3.0 && w > 3.0 * h.max(1.0) {
+            self.lineas.push(Linea { a: x0, b: x1, c: (y0 + y1) / 2.0, grosor: h });
+        } else if w <= 3.0 && h > 3.0 * w.max(1.0) {
+            self.verticales.push(Linea { a: y0, b: y1, c: (x0 + x1) / 2.0, grosor: w });
+        }
+    }
+}
+
+/// Largo mínimo (pt) de una línea dibujada para firmar (~18 mm).
+const LINEA_MIN: f32 = 50.0;
+/// Fracción del ancho de la hoja desde la que una línea es una regla de lado a lado (encabezado, pie, separador).
+const LINEA_MAX: f32 = 0.6;
+/// Espacio libre (pt) que necesita una línea de firma encima: si hay texto ahí, es un subrayado o una tabla.
+const LIBRE_ENCIMA: f32 = 18.0;
+
+/// Líneas dibujadas que pueden ser de firma: ni muy cortas ni de lado a lado, finas, sin bordes verticales que las
+/// toquen (tablas, recuadros), sin otra igual muy cerca (renglones) y sin texto encima (subrayados).
+pub(crate) fn lineas_de_firma(lineas: &[Linea], verticales: &[Linea], tramos: &[Tramo], ancho_hoja: f32) -> Vec<Linea> {
+    let mut unicas: Vec<Linea> = Vec::new();
+    for l in lineas {
+        // La misma línea dibujada dos veces (o en dos trazos seguidos) cuenta una vez.
+        if let Some(u) = unicas.iter_mut().find(|u| (u.c - l.c).abs() <= 1.0 && l.a <= u.b + 1.0 && u.a <= l.b + 1.0) {
+            u.a = u.a.min(l.a);
+            u.b = u.b.max(l.b);
+        } else {
+            unicas.push(*l);
+        }
+    }
+    unicas
+        .iter()
+        .filter(|l| {
+            let largo = l.b - l.a;
+            largo >= LINEA_MIN && largo <= LINEA_MAX * ancho_hoja && l.grosor <= 3.0
+        })
+        .filter(|l| {
+            !verticales.iter().any(|v| v.c >= l.a - 3.0 && v.c <= l.b + 3.0 && v.a <= l.c + 3.0 && v.b >= l.c - 3.0)
+        })
+        .filter(|l| {
+            !unicas.iter().any(|o| {
+                !std::ptr::eq(*l, o) && (o.c - l.c).abs() > 1.0 && (o.c - l.c).abs() < 40.0 && (o.a - l.a).abs() <= 3.0 && (o.b - l.b).abs() <= 3.0
+            })
+        })
+        .filter(|l| {
+            !tramos.iter().any(|t| {
+                let cruce = t.rect.x1.min(l.b) - t.rect.x0.max(l.a);
+                cruce > 5.0 && t.rect.y1 > l.c - LIBRE_ENCIMA && t.rect.y1 <= l.c + 1.5
+            })
+        })
+        .copied()
+        .collect()
+}
+
+/// Suma a los tramos de texto las líneas dibujadas para firmar: si una etiqueta termina justo a la izquierda, en la
+/// misma línea («Firma: ____», «Nombre: ____»), se unen en un tramo; si no, la línea es un tramo de guiones suelto.
+/// Así valen las mismas reglas que para los guiones de texto.
+pub(crate) fn sumar_trazos(tramos: &mut Vec<Tramo>, lineas: &[Linea], verticales: &[Linea], ancho_hoja: f32) {
+    for l in lineas_de_firma(lineas, verticales, tramos, ancho_hoja) {
+        let g = RectPt { x0: l.a, y0: l.c - l.grosor / 2.0 - 0.5, x1: l.b, y1: l.c + l.grosor / 2.0 + 0.5 };
+        let izquierda = tramos.iter().position(|t| {
+            t.guiones.is_empty() && t.rect.x1 <= l.a + 2.0 && l.a - t.rect.x1 <= 30.0 && (t.rect.y1 - l.c).abs() <= 6.0
+        });
+        match izquierda {
+            Some(k) => {
+                let t = &mut tramos[k];
+                t.texto.push_str(" _____");
+                t.rect = RectPt { x0: t.rect.x0, y0: t.rect.y0.min(g.y0), x1: g.x1, y1: t.rect.y1.max(g.y1) };
+                t.guiones.push(g);
+            }
+            None => tramos.push(Tramo { texto: "_____".into(), rect: g, guiones: vec![g] }),
+        }
+    }
 }
 
 /// Dibuja la página `i` (con sus anotaciones) en un dispositivo que solo anota qué hay y dónde.
@@ -71,14 +248,15 @@ fn dibujo_de_pagina(pdf: &PdfDocument, i: u32) -> Result<Dibujo, EngineError> {
     Ok(std::mem::take(&mut *dibujo.borrow_mut()))
 }
 
-/// Firmas que ya están en la página `i`: imágenes (salvo las que cubren media hoja o más: un escaneo de fondo) y
-/// anotaciones de sello o de tinta. Los campos de firma ya firmados no se detectan como lugares (`campos_vacios`).
-fn firmas_puestas(pdf: &PdfDocument, i: u32) -> Result<Vec<RectPt>, EngineError> {
+/// Firmas que ya están en la página `i`: las `imagenes` dibujadas (salvo las que cubren media hoja o más: un
+/// escaneo de fondo) y las anotaciones de sello o de tinta. Los campos de firma ya firmados no se detectan como
+/// lugares (`campos_vacios`).
+fn firmas_puestas(pdf: &PdfDocument, i: u32, imagenes: Vec<RectPt>) -> Result<Vec<RectPt>, EngineError> {
     let pagina = pdf.load_pdf_page(i as i32)?;
     let ctm: Mat = pagina.ctm()?.into();
     let b = pdf.load_page(i as i32)?.bounds()?;
     let hoja = ((b.x1 - b.x0) * (b.y1 - b.y0)).max(1.0);
-    let mut out: Vec<RectPt> = dibujo_de_pagina(pdf, i)?.imagenes.into_iter().filter(|r| area(r) < hoja * 0.5).collect();
+    let mut out: Vec<RectPt> = imagenes.into_iter().filter(|r| area(r) < hoja * 0.5).collect();
     if let Some(annots) = pagina.object().get_dict("Annots")? {
         for k in 0..annots.len()? as i32 {
             let Some(a) = annots.get_array(k)? else { continue };
@@ -418,6 +596,35 @@ mod tests {
         assert!(tiene_rut("9876543-k"));
         assert!(!tiene_rut("tel. 2-2345"));
         assert!(!tiene_rut("2026-12-04"));
+    }
+
+    #[test]
+    fn reglas_de_las_lineas_dibujadas() {
+        let h = |a: f32, b: f32, c: f32| Linea { a, b, c, grosor: 0.5 };
+        let r = |x0: f32, y0: f32, x1: f32, y1: f32| RectPt { x0, y0, x1, y1 };
+        let texto = |t: &str, rect: RectPt| Tramo { texto: t.into(), rect, guiones: vec![] };
+        let pasa = |ls: &[Linea], vs: &[Linea], ts: &[Tramo]| lineas_de_firma(ls, vs, ts, 595.0).len();
+        // Una línea suelta de 180 pt pasa.
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0)], &[], &[]), 1);
+        // Muy corta o de lado a lado, no.
+        assert_eq!(pasa(&[h(72.0, 110.0, 500.0)], &[], &[]), 0);
+        assert_eq!(pasa(&[h(50.0, 545.0, 500.0)], &[], &[]), 0);
+        // Gruesa (una barra), no.
+        assert_eq!(pasa(&[Linea { grosor: 5.0, ..h(72.0, 252.0, 500.0) }], &[], &[]), 0);
+        // Un borde vertical que la toca: tabla o recuadro.
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0)], &[Linea { a: 440.0, b: 500.0, c: 252.0, grosor: 0.5 }], &[]), 0);
+        // Un vertical lejos no molesta.
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0)], &[Linea { a: 300.0, b: 400.0, c: 252.0, grosor: 0.5 }], &[]), 1);
+        // Otra igual a 20 pt: renglones de un formulario; a 80 pt, dos firmas apiladas.
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0), h(72.0, 252.0, 520.0)], &[], &[]), 0);
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0), h(72.0, 252.0, 580.0)], &[], &[]), 2);
+        // Dibujada dos veces en el mismo lugar: una.
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0), h(72.0, 252.0, 500.3)], &[], &[]), 1);
+        // Texto apoyado encima (subrayado) o a 10 pt encima: no. Una etiqueta a la izquierda o texto debajo: sí.
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0)], &[], &[texto("Titulo", r(72.0, 488.0, 200.0, 499.0))]), 0);
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0)], &[], &[texto("parrafo", r(72.0, 478.0, 400.0, 490.0))]), 0);
+        assert_eq!(pasa(&[h(110.0, 252.0, 500.0)], &[], &[texto("Firma:", r(72.0, 489.0, 105.0, 501.0))]), 1);
+        assert_eq!(pasa(&[h(72.0, 252.0, 500.0)], &[], &[texto("Juan Perez", r(72.0, 504.0, 160.0, 514.0))]), 1);
     }
 
     #[test]
