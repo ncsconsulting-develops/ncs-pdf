@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod comandos;
+mod firmas;
 mod imprimir;
 mod protocolo;
 #[cfg(test)]
@@ -19,12 +20,20 @@ fn main() {
         .manage(Engine::start())
         .manage(HayCambios::default())
         .manage(Pendientes(std::sync::Mutex::new(comandos::pdfs_de_argumentos(std::env::args()))))
+        .setup(|app| {
+            // La biblioteca de firmas vive en «~/Library/Application Support/NCS PDF/firmas/» (spec §6.4).
+            let dir = app.path().data_dir()?.join("NCS PDF").join("firmas");
+            app.manage(firmas::Biblioteca::new(dir));
+            Ok(())
+        })
         .register_asynchronous_uri_scheme_protocol("ncspdf", |ctx, pedido, responder| {
-            let motor = ctx.app_handle().state::<Engine>().inner().clone();
+            let app = ctx.app_handle().clone();
             let path = pedido.uri().path().to_owned();
             let query = pedido.uri().query().map(str::to_owned);
             tauri::async_runtime::spawn_blocking(move || {
-                responder.respond(protocolo::responder(&motor, &path, query.as_deref()));
+                let motor = app.state::<Engine>();
+                let firmas = app.state::<firmas::Biblioteca>();
+                responder.respond(protocolo::responder(&motor, &firmas, &path, query.as_deref()));
             });
         })
         .invoke_handler(tauri::generate_handler![
@@ -41,6 +50,13 @@ fn main() {
             comandos::separar,
             comandos::marcar_cambios,
             comandos::existe,
+            comandos::lugares_firma,
+            comandos::firmas_listar,
+            comandos::firmas_guardar_dibujo,
+            comandos::firmas_importar,
+            comandos::firmas_renombrar,
+            comandos::firmas_borrar,
+            comandos::firmar,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar NCS PDF");

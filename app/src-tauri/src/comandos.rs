@@ -3,7 +3,11 @@
 
 //! Comandos que la interfaz llama con `invoke`. El motor bloquea, así que cada llamada va a un hilo aparte.
 
-use ncs_pdf_core::{DocId, DocInfo, Engine, EngineError, OpenOutcome, OutlineItem, PaginaRef, SearchHit};
+use crate::firmas::{Biblioteca, FirmaGuardada};
+use ncs_pdf_core::{
+    DocId, DocInfo, Engine, EngineError, Estampa, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RectPt, SearchHit,
+    TextoFecha,
+};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -156,6 +160,97 @@ pub(crate) fn nombre_libre(carpeta: &Path, base: &str, n: usize, total: usize) -
     ruta
 }
 
+/// Lugares donde parece que va una firma, en coordenadas de vista.
+#[tauri::command]
+pub async fn lugares_firma(motor: State<'_, Engine>, id: DocId) -> Result<Vec<LugarFirma>, EngineError> {
+    en_hilo(&motor, move |m| m.lugares_firma(id)).await
+}
+
+#[tauri::command]
+pub fn firmas_listar(firmas: State<'_, Biblioteca>) -> Vec<FirmaGuardada> {
+    firmas.listar()
+}
+
+/// Guarda una firma dibujada en el lienzo (PNG con transparencia).
+#[tauri::command]
+pub async fn firmas_guardar_dibujo(
+    motor: State<'_, Engine>,
+    firmas: State<'_, Biblioteca>,
+    nombre: String,
+    png: Vec<u8>,
+) -> Result<FirmaGuardada, EngineError> {
+    let img = en_hilo(&motor, move |m| m.preparar_imagen(png, false)).await?;
+    firmas.guardar(&nombre, "dibujada", &img.png, img.ancho, img.alto)
+}
+
+/// Importa una imagen PNG o JPG (firma escaneada o timbre) a la biblioteca.
+#[tauri::command]
+pub async fn firmas_importar(
+    motor: State<'_, Engine>,
+    firmas: State<'_, Biblioteca>,
+    ruta: String,
+    nombre: String,
+    quitar_fondo: bool,
+) -> Result<FirmaGuardada, EngineError> {
+    let bytes = std::fs::read(&ruta).map_err(|_| EngineError::NotFound)?;
+    let img = en_hilo(&motor, move |m| m.preparar_imagen(bytes, quitar_fondo)).await?;
+    firmas.guardar(&nombre, "imagen", &img.png, img.ancho, img.alto)
+}
+
+#[tauri::command]
+pub fn firmas_renombrar(firmas: State<'_, Biblioteca>, id: String, nombre: String) -> Result<FirmaGuardada, EngineError> {
+    firmas.renombrar(&id, &nombre)
+}
+
+#[tauri::command]
+pub fn firmas_borrar(firmas: State<'_, Biblioteca>, id: String) -> Result<(), EngineError> {
+    firmas.borrar(&id)
+}
+
+/// Una firma colocada, tal como la manda la interfaz: qué firma de la biblioteca y dónde.
+#[derive(Debug, Clone, serde::Deserialize)]
+pub struct EstampaUi {
+    pub pagina: u32,
+    pub rect: RectPt,
+    pub firma: String,
+}
+
+/// Arma las imágenes (cada firma distinta una sola vez) y las estampas con su índice.
+pub(crate) fn preparar_estampas(
+    firmas: &Biblioteca,
+    estampas: &[EstampaUi],
+) -> Result<(Vec<Vec<u8>>, Vec<Estampa>), EngineError> {
+    let mut ids: Vec<&str> = Vec::new();
+    let mut imagenes = Vec::new();
+    let mut salida = Vec::with_capacity(estampas.len());
+    for e in estampas {
+        let i = match ids.iter().position(|x| *x == e.firma) {
+            Some(i) => i,
+            None => {
+                imagenes.push(firmas.png(&e.firma)?);
+                ids.push(&e.firma);
+                ids.len() - 1
+            }
+        };
+        salida.push(Estampa { pagina: e.pagina, rect: e.rect, imagen: i });
+    }
+    Ok((imagenes, salida))
+}
+
+/// Guarda en `destino` una copia firmada del documento `id`.
+#[tauri::command]
+pub async fn firmar(
+    motor: State<'_, Engine>,
+    firmas: State<'_, Biblioteca>,
+    id: DocId,
+    estampas: Vec<EstampaUi>,
+    textos: Vec<TextoFecha>,
+    destino: String,
+) -> Result<ModoFirma, EngineError> {
+    let (imagenes, estampas) = preparar_estampas(&firmas, &estampas)?;
+    en_hilo(&motor, move |m| m.estampar(id, imagenes, estampas, textos, PathBuf::from(destino))).await
+}
+
 /// Devuelve (y vacía) los archivos que el sistema pidió abrir antes de que la interfaz escuchara.
 #[tauri::command]
 pub fn archivos_pendientes(pendientes: State<'_, Pendientes>) -> Vec<String> {
@@ -245,6 +340,21 @@ mod tests {
         assert!(!impedir_salida(true, Some(0), false));
         // Un segundo pedido mientras la interfaz pregunta (o si no contesta): se sale. Nunca queda trabada.
         assert!(!impedir_salida(true, None, true));
+    }
+
+    #[test]
+    fn estampas_con_imagenes_una_vez() {
+        let dir = carpeta("estampas");
+        let b = Biblioteca::new(dir.join("firmas"));
+        let a = b.guardar("A", "dibujada", b"a", 1, 1).unwrap();
+        let t = b.guardar("T", "imagen", b"t", 1, 1).unwrap();
+        let r = RectPt { x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0 };
+        let ui = |p, f: &str| EstampaUi { pagina: p, rect: r, firma: f.to_string() };
+        let (imgs, es) = preparar_estampas(&b, &[ui(0, &a.id), ui(1, &t.id), ui(2, &a.id)]).unwrap();
+        assert_eq!(imgs, vec![b"a".to_vec(), b"t".to_vec()]);
+        assert_eq!(es.iter().map(|e| e.imagen).collect::<Vec<_>>(), vec![0, 1, 0]);
+        assert_eq!(preparar_estampas(&b, &[ui(0, "ffff")]).unwrap_err(), EngineError::NotFound);
+        std::fs::remove_dir_all(dir).ok();
     }
 
     #[test]

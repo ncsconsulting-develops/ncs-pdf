@@ -43,3 +43,12 @@ pub fn pdf_cifrado(user: &str) -> Vec<u8> {
     doc.write_to_with_options(&mut out, o).unwrap();
     out
 }
+
+/// PNG negro de `w`×`h` (RGB).
+pub fn png_negro(w: i32, h: i32) -> Vec<u8> {
+    let mut p = mupdf::Pixmap::new_with_w_h(&mupdf::Colorspace::device_rgb(), w, h, false).unwrap();
+    p.clear_with(0).unwrap();
+    let mut out = Vec::new();
+    p.write_to(&mut out, mupdf::ImageFormat::PNG).unwrap();
+    out
+}

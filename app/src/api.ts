@@ -8,7 +8,7 @@ export type DocId = number;
 export interface OpenOutcome { id: DocId; locked: boolean }
 /** `rotacion`: /Rotate original de la página (0, 90, 180 o 270); `width`/`height` ya rotados. */
 export interface PageSize { width: number; height: number; rotacion: number }
-export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean; anotaciones: boolean; cifrado: boolean }
+export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean; anotaciones: boolean; cifrado: boolean; firmas_digitales: boolean }
 /** Una página de una receta. `rotacion`: la agregada por el usuario (múltiplo de 90). */
 export interface PaginaRef { doc: DocId; page: number; rotacion: number }
 export interface RectPt { x0: number; y0: number; x1: number; y1: number }
@@ -36,6 +36,26 @@ export const marcarCambios = (hay: boolean) => invoke<void>("marcar_cambios", { 
 export const existe = (ruta: string) => invoke<boolean>("existe", { ruta });
 export const archivosPendientes = () => invoke<string[]>("archivos_pendientes");
 
+/** Lugar donde parece que va una firma. `rect` en puntos de la página tal como se ve (como la búsqueda). */
+export interface LugarFirma { pagina: number; rect: RectPt; tipo: "campo" | "texto" | "linea"; etiqueta: string }
+export interface FirmaGuardada { id: string; nombre: string; tipo: "dibujada" | "imagen"; ancho: number; alto: number }
+/** Una firma colocada: qué firma de la biblioteca, en qué página y dónde (puntos de vista). */
+export interface EstampaUi { pagina: number; rect: RectPt; firma: string }
+/** Una línea de texto (la fecha): `x, y` = comienzo de la línea base, en puntos de vista. */
+export interface TextoFecha { pagina: number; x: number; y: number; tamano: number; texto: string }
+export type ModoFirma = "contenido" | "incremental";
+
+export const lugaresFirma = (id: DocId) => invoke<LugarFirma[]>("lugares_firma", { id });
+export const firmasListar = () => invoke<FirmaGuardada[]>("firmas_listar");
+export const firmasGuardarDibujo = (nombre: string, png: Uint8Array) =>
+  invoke<FirmaGuardada>("firmas_guardar_dibujo", { nombre, png: Array.from(png) });
+export const firmasImportar = (ruta: string, nombre: string, quitarFondo: boolean) =>
+  invoke<FirmaGuardada>("firmas_importar", { ruta, nombre, quitarFondo });
+export const firmasRenombrar = (id: string, nombre: string) => invoke<FirmaGuardada>("firmas_renombrar", { id, nombre });
+export const firmasBorrar = (id: string) => invoke<void>("firmas_borrar", { id });
+export const firmar = (id: DocId, estampas: EstampaUi[], textos: TextoFecha[], destino: string) =>
+  invoke<ModoFirma>("firmar", { id, estampas, textos, destino });
+
 const enWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
 
 /** URL de la imagen de una página (base 0). `escala` = píxeles por punto PDF. */
@@ -43,6 +63,13 @@ export function urlPagina(id: DocId, pagina: number, escala: number): string {
   const base = enWindows ? "http://ncspdf.localhost" : "ncspdf://localhost";
   return `${base}/pagina/${id}/${pagina}?escala=${escala.toFixed(2)}`;
 }
+
+const baseProtocolo = () => (enWindows ? "http://ncspdf.localhost" : "ncspdf://localhost");
+/** URL del PNG de una firma de la biblioteca. */
+export const urlFirma = (id: string) => `${baseProtocolo()}/firma/${id}`;
+/** URL de la vista previa de una imagen a importar (con o sin fondo blanco). */
+export const urlVistaImagen = (ruta: string, quitarFondo: boolean) =>
+  `${baseProtocolo()}/vista?ruta=${encodeURIComponent(ruta)}&fondo=${quitarFondo ? 1 : 0}`;
 
 /** Texto para mostrar un error del motor. El de escritura suma el detalle del sistema (disco lleno, permisos…). */
 export function mensajeError(e: EngineError, t: (clave: string) => string): string {
