@@ -51,7 +51,10 @@
     "ImagenGrande": "The image is too large. Use one under 50 megapixels.",
     "CertificadoSoloCampos": "The PDF is certified and its author only allows signing in its existing signature fields. Place the signature on one of them.",
     "ReservaChica": "The signature did not fit in the space reserved in the file.",
-    "CampoFirma": "That empty signature field was not found in the document."
+    "CampoFirma": "That empty signature field was not found in the document.",
+    "Firmado": "The PDF has digital signatures: its content cannot be changed without invalidating them. Only markup can be added.",
+    "Restringido": "The author of the PDF does not allow this change.",
+    "BloqueCambio": "The text on the page changed since it was read. Close and reopen the document and try again."
   },
   "lateral": {
     "miniaturas": "Pages",
@@ -107,7 +110,21 @@
     "lugaresFirma": "Show signature spots",
     "guardarFirmado": "Save signed…",
     "firmaDigital": "Sign with certificate…",
-    "verificarFirmas": "Digital signatures"
+    "verificarFirmas": "Digital signatures",
+    "cintaEditar": "Edit",
+    "editarPdf": "Edit PDF",
+    "agregarTexto": "Add text",
+    "editarTexto": "Edit text",
+    "tapar": "Cover",
+    "resaltar": "Highlight",
+    "subrayar": "Underline",
+    "tachar": "Strike out",
+    "rectangulo": "Rectangle",
+    "linea": "Line",
+    "flecha": "Arrow",
+    "lapiz": "Pencil",
+    "nota": "Note",
+    "guardarEditado": "Save edited…"
   },
   "organizar": {
     "barra": "Page organizing tools",
@@ -179,7 +196,8 @@
       "leer": "Read and print",
       "organizar": "Organize pages",
       "firmar": "Sign",
-      "convertir": "Convert"
+      "convertir": "Convert",
+      "editar": "Write and edit"
     },
     "herramientas": {
       "abrir": {
@@ -229,6 +247,18 @@
       "aPdf": {
         "titulo": "Convert to PDF",
         "texto": "From Word, Excel, PowerPoint and images."
+      },
+      "editarTexto": {
+        "titulo": "Edit text",
+        "texto": "Change paragraphs of the document in place."
+      },
+      "agregarTexto": {
+        "titulo": "Add text",
+        "texto": "Type anywhere, in the font you choose."
+      },
+      "anotar": {
+        "titulo": "Highlight and mark up",
+        "texto": "Highlight, underline, draw or leave notes."
       }
     },
     "recientes": "Recent",
@@ -239,7 +269,10 @@
     "pista": {
       "extraer": "Select pages (⌘ or ⇧ and click), then choose “Extract…”.",
       "rotar": "Select pages and choose ↻ (or press R).",
-      "organizar": "Drag pages to reorder them. ⌫ deletes the selection."
+      "organizar": "Drag pages to reorder them. ⌫ deletes the selection.",
+      "editarTexto": "Click a paragraph to edit it.",
+      "agregarTexto": "Click the page where the text goes.",
+      "anotar": "Drag over text to highlight it."
     }
   },
   "cinta": {
@@ -367,6 +400,62 @@
       "firmaDigital": {
         "nombre": "Sign with certificate",
         "ayuda": "Sign digitally with a certificate (.p12/.pfx, Keychain or USB token)"
+      },
+      "agregarTexto": {
+        "nombre": "Text",
+        "ayuda": "Add a text box: click where it goes"
+      },
+      "editarTexto": {
+        "nombre": "Edit text",
+        "ayuda": "Edit a paragraph of the document: click it (or double-click with no tool)"
+      },
+      "tapar": {
+        "nombre": "Cover",
+        "ayuda": "Cover an area by dragging: what is underneath is removed from the file (unless “Cover only”)"
+      },
+      "resaltar": {
+        "nombre": "Highlight",
+        "ayuda": "Highlight text: drag over it"
+      },
+      "subrayar": {
+        "nombre": "Underline",
+        "ayuda": "Underline text: drag over it"
+      },
+      "tachar": {
+        "nombre": "Strike out",
+        "ayuda": "Strike out text: drag over it"
+      },
+      "rectangulo": {
+        "nombre": "Rectangle",
+        "ayuda": "Draw a rectangle by dragging"
+      },
+      "linea": {
+        "nombre": "Line",
+        "ayuda": "Draw a line by dragging"
+      },
+      "flecha": {
+        "nombre": "Arrow",
+        "ayuda": "Draw an arrow by dragging (the head goes where you release)"
+      },
+      "lapiz": {
+        "nombre": "Pencil",
+        "ayuda": "Draw freehand"
+      },
+      "nota": {
+        "nombre": "Note",
+        "ayuda": "Add a note: click where it goes and type"
+      },
+      "deshacerEdicion": {
+        "nombre": "Undo",
+        "ayuda": "Undo (⌘Z)"
+      },
+      "rehacerEdicion": {
+        "nombre": "Redo",
+        "ayuda": "Redo (⇧⌘Z)"
+      },
+      "guardarEditado": {
+        "nombre": "Save edited",
+        "ayuda": "Save a copy with what you wrote and edited"
       }
     }
   },
@@ -562,5 +651,78 @@
     "Motor": "Document error",
     "Interno": "Internal error",
     "Revocado": "The certificate is revoked ({nombres}): the document was not signed."
+  },
+  "editar": {
+    "propiedades": "Edit properties",
+    "pista": "Choose a tool in the ribbon. Double-click a paragraph to edit it.",
+    "pistaEditarTexto": "Click a paragraph to edit it. Esc finishes.",
+    "titulos": {
+      "texto": "Selected text",
+      "textoProximo": "Next text",
+      "tapa": "Selected cover",
+      "tapaProximo": "Next cover",
+      "marca": "Selected markup",
+      "marcaProximo": "Next markup"
+    },
+    "letra": "Font",
+    "familias": {
+      "original": "Original",
+      "helvetica": "Helvetica",
+      "times": "Times",
+      "courier": "Courier",
+      "notosans": "Noto Sans",
+      "notoserif": "Noto Serif"
+    },
+    "tamano": "Size",
+    "pt": "pt",
+    "color": "Color",
+    "estiloLetra": "Font style",
+    "negrita": "Bold",
+    "cursiva": "Italic",
+    "estiloOriginal": "With the Original font the paragraph keeps its bold and italic. Choose another font to change them.",
+    "alineacion": "Alignment",
+    "alineaciones": {
+      "izquierda": "Left",
+      "centro": "Center",
+      "derecha": "Right",
+      "justificada": "Justified"
+    },
+    "letraNoSirve": "The original font cannot be reused: the paragraph will be written in {familia}.",
+    "letraFaltan": "The original font does not have “{letras}”: the paragraph will be written in {familia}.",
+    "signos": "These characters are not in the font and will come out as “?”: {letras}.",
+    "colorFondo": "Background color",
+    "soloCubrir": "Cover only",
+    "soloCubrirAyuda": "Leaves the content under the rectangle: it can be copied, or the rectangle removed, with another program.",
+    "taparBorra": "What is underneath is removed from the file: text, images, lines fully covered, notes and form fields. Lines only partly covered are kept.",
+    "taparCubre": "Cover only: the content stays in the file under the rectangle (it can be copied, or the rectangle removed, with another program).",
+    "grosor": "Width",
+    "opacidad": "Opacity",
+    "conFlecha": "With arrow",
+    "quitar": "Remove",
+    "cambiarAncho": "Change the width",
+    "dobleClic": "Double-click to edit this paragraph",
+    "areaTexto": "Text box text",
+    "areaBloque": "Paragraph text",
+    "notaTexto": "Note text",
+    "notaPlaceholder": "Type the note…",
+    "notaVacia": "Note",
+    "avisoFirmado": "This PDF has digital signatures: its content cannot be changed (the signatures would become invalid). You can add markup; it will be saved in an update to the file that keeps the signatures.",
+    "avisoFirmadoSinMarcas": "This PDF has digital signatures and is certified with no changes allowed: it cannot be edited or marked up without invalidating the certification.",
+    "avisoRestringido": "The author of the PDF does not allow changing its content: you cannot write, edit or cover.",
+    "avisoCertificado": "The PDF is certified and its author does not allow adding markup.",
+    "avisoSinAnotar": "The author of the PDF does not allow adding markup (highlights, drawings or notes).",
+    "cifrado": "The document is password protected: the edited copy keeps the same protection.",
+    "ninguna": "Write, edit, cover or mark up something before saving.",
+    "incrementalTitulo": "This PDF has digital signatures",
+    "incrementalTexto": "To keep the signatures valid, the markup is added in an update to the file, without changing the page content. Some readers may show that there were changes after the digital signature.",
+    "sinLetraTitulo": "Some characters cannot be written",
+    "sinLetraTexto": "These characters are not in the chosen font and will come out as “?”: {letras}. To avoid it, change them or choose another font.",
+    "sufijo": "edited",
+    "guardado": "Edited copy saved to {ruta}.",
+    "guardadoIncremental": "Copy saved to {ruta}. The markup was added in an update to the file and the digital signatures are kept.",
+    "avisoSustituidas": "{n} paragraph(s) were written in a similar font because the original did not have all the characters.",
+    "avisoSinLetra": "Some characters were not in the font and came out as “?”.",
+    "error": "Could not save the edited copy: {motivo}",
+    "perderEdiciones": "What you wrote and edited in this document has not been saved yet and will be lost when the file is replaced."
   }
 }

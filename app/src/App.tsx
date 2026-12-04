@@ -11,7 +11,7 @@ import * as api from "./api";
 import { DialogoContrasena } from "./dialogos/DialogoContrasena";
 import { t } from "./i18n";
 import { BarraPestanas } from "./pestanas/BarraPestanas";
-import { cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Pestana } from "./pestanas/estado";
+import { cambiosEditar, cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Pestana } from "./pestanas/estado";
 import { avisosAntesDeCopiar } from "./organizador/avisos";
 import { Miniaturas } from "./visor/Miniaturas";
 import { Visor } from "./visor/Visor";
@@ -46,6 +46,10 @@ import { PanelFirmas } from "./firmar/PanelFirmas";
 import { DialogoFirmaDigital, type ColocadaDigital } from "./firmar/DialogoFirmaDigital";
 import { AvisoFirmado, PanelFirmasDigitales } from "./firmar/PanelFirmasDigitales";
 import { campoDeColocada } from "./firmar/digital";
+import * as ed from "./editar/estado";
+import { BarraEditar, type Objetivo } from "./editar/BarraEditar";
+import { CapaEditar } from "./editar/CapaEditar";
+import { avisoLetra, caracteresSinLetra, sinLetra } from "./editar/texto";
 
 let contador = 0;
 const nuevaClave = () => `p${++contador}`;
@@ -132,6 +136,23 @@ export function App() {
   const [verificaciones, setVerificaciones] = useState<Record<api.DocId, api.EstadoFirma[] | "error">>({});
   /** Diálogo «Iniciales en cada hoja» abierto (para la pestaña activa). */
   const [poniendoIniciales, setPoniendoIniciales] = useState(false);
+  // Editar: herramienta elegida, preferencias de lo próximo y párrafos leídos de cada página.
+  const [herramientaEditar, setHerramientaEditar] = useState<ed.Herramienta | null>(null);
+  const [prefEditar, setPrefEditar] = useState<ed.PrefEditar>(() => ed.leerPref(localStorage.getItem(ed.CLAVE_PREF_EDITAR)));
+  useEffect(() => {
+    localStorage.setItem(ed.CLAVE_PREF_EDITAR, JSON.stringify(prefEditar));
+  }, [prefEditar]);
+  const [bloques, setBloques] = useState<Record<string, api.BloqueTexto[]>>({});
+  const bloquesPedidos = useRef(new Set<string>());
+  const pedirBloques = useCallback((id: api.DocId, pagina: number) => {
+    const k = `${id}:${pagina}`;
+    if (bloquesPedidos.current.has(k)) return;
+    bloquesPedidos.current.add(k);
+    api
+      .bloquesTexto(id, pagina)
+      .then((bs) => setBloques((m) => ({ ...m, [k]: bs })))
+      .catch(() => setBloques((m) => ({ ...m, [k]: [] })));
+  }, []);
   /** Lugar elegido cuando todavía no había firmas: se firma ahí apenas se guarde la primera. */
   const lugarPendiente = useRef<{ clave: string; lugar: api.LugarFirma } | null>(null);
   useEffect(() => {
@@ -158,6 +179,7 @@ export function App() {
       despachar({ tipo: "lista", clave, id, info });
       if (cintaRef.current === "organizar") despachar({ tipo: "organizar", clave });
       else if (cintaRef.current === "firmar") despachar({ tipo: "firmar", clave });
+      else if (cintaRef.current === "editar") despachar({ tipo: "editar", clave });
       api.indice(id).then((items) => setIndices((m) => ({ ...m, [clave]: items }))).catch(() => {});
     } catch (e) {
       despachar({ tipo: "error", clave, error: api.comoError(e) });
@@ -374,7 +396,11 @@ export function App() {
       const destino = await pedirDestino(carpeta, nombre);
       if (!destino) return;
       // Guardar encima del propio archivo recarga la pestaña: las firmas colocadas sin guardar se perderían.
-      if (destino === p.ruta && !soloSeleccion && !copiaDirecta && cambiosFirmar(p) && !(await confirmarPerder("firmar.perderFirmas"))) return;
+      if (
+        destino === p.ruta && !soloSeleccion && !copiaDirecta && (cambiosFirmar(p) || cambiosEditar(p)) &&
+        !(await confirmarPerder(cambiosFirmar(p) ? "firmar.perderFirmas" : "editar.perderEdiciones"))
+      )
+        return;
       // Guardar la receta completa encima del propio archivo no pierde nada de esta pestaña; el resto sí.
       if (!(await confirmarSobrescribir(destino, !soloSeleccion && !copiaDirecta ? clave : undefined))) return;
       try {
@@ -515,8 +541,32 @@ export function App() {
     if (p.id == null && destino !== "organizar") return;
     setCinta(destino);
     setColocando(false);
-    despachar({ tipo: destino === "inicio" ? "leer" : destino === "organizar" ? "organizar" : "firmar", clave });
+    // Al salir de Editar, lo que se estaba escribiendo queda escrito (o desaparece si quedó vacío).
+    if (p.editar && destino !== "editar") {
+      const f = ed.terminarEdicion(p.editar);
+      if (f !== p.editar) despachar({ tipo: "ediciones", clave, editar: f });
+    }
+    despachar({ tipo: destino === "inicio" || destino === "convertir" ? "leer" : destino, clave });
   }, []);
+
+  /** Cambia lo editado de una pestaña. */
+  const editarDe = (clave: string, f: (x: ed.Editar) => ed.Editar) => {
+    const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
+    if (!p?.editar) return;
+    const nueva = f(p.editar);
+    if (nueva !== p.editar) despachar({ tipo: "ediciones", clave, editar: nueva });
+  };
+
+  /** Elige una herramienta de Editar (o la suelta si ya estaba elegida y `alternar`). */
+  const elegirHerramienta = (clave: string, h: ed.Herramienta, alternar: boolean) => {
+    const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
+    if (!p?.info || p.id == null) return;
+    const perm = ed.permisos(p.info);
+    if (ed.HERRAMIENTAS_CONTENIDO.includes(h) ? perm.contenido : perm.marcas) return;
+    if (p.modo !== "editar") irACinta(clave, "editar");
+    editarDe(clave, (x) => ed.seleccionar(x, null));
+    setHerramientaEditar((actual) => (alternar && actual === h ? null : h));
+  };
 
   /** Cambia las firmas colocadas de una pestaña. */
   const firmasDe = (clave: string, f: (x: firmas.Firmar) => firmas.Firmar) => {
@@ -638,7 +688,11 @@ export function App() {
         return;
       const destino = await pedirDestino(await dirname(p.ruta), `${sinExtension(p.titulo)}-${t("firmar.sufijo")}.pdf`);
       if (!destino) return;
-      if (destino === p.ruta && cambiosOrganizar(p) && !(await confirmarPerder("firmar.perderOrganizar"))) return;
+      if (
+        destino === p.ruta && (cambiosOrganizar(p) || cambiosEditar(p)) &&
+        !(await confirmarPerder(cambiosOrganizar(p) ? "firmar.perderOrganizar" : "editar.perderEdiciones"))
+      )
+        return;
       if (!(await confirmarSobrescribir(destino, destino === p.ruta ? clave : undefined))) return;
       const { estampas, textos } = firmas.paraGuardar(
         f,
@@ -660,6 +714,68 @@ export function App() {
       if (destino !== p.ruta) await abrirRuta(destino);
     },
     [confirmar, confirmarPerder, pedirDestino, confirmarSobrescribir, prefFirma.formato, prefFirma.lado, recargarRuta, abrirRuta],
+  );
+
+  /** Guarda una copia con lo escrito y editado (por defecto `<nombre>-editado.pdf`; sobrescribir solo si se elige y confirma). */
+  const guardarEditado = useCallback(
+    async (clave: string) => {
+      const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
+      if (!p || p.id == null || !p.info || !p.editar) return;
+      const f = ed.terminarEdicion(p.editar);
+      if (f !== p.editar) despachar({ tipo: "ediciones", clave, editar: f });
+      if (!f.elementos.length) {
+        setRevelar(null);
+        setAviso(t("editar.ninguna"));
+        return;
+      }
+      if (
+        ed.permisos(p.info).incremental &&
+        !(await confirmar({
+          titulo: t("editar.incrementalTitulo"),
+          texto: t("editar.incrementalTexto"),
+          confirmar: t("organizar.continuar"),
+          cancelar: t("organizar.cancelar"),
+        }))
+      )
+        return;
+      const sinLetras = caracteresSinLetra(f.elementos);
+      if (
+        sinLetras &&
+        !(await confirmar({
+          titulo: t("editar.sinLetraTitulo"),
+          texto: t("editar.sinLetraTexto", { letras: [...sinLetras].join(" ") }),
+          confirmar: t("organizar.continuar"),
+          cancelar: t("organizar.cancelar"),
+        }))
+      )
+        return;
+      const destino = await pedirDestino(await dirname(p.ruta), `${sinExtension(p.titulo)}-${t("editar.sufijo")}.pdf`);
+      if (!destino) return;
+      if (
+        destino === p.ruta && (cambiosOrganizar(p) || cambiosFirmar(p)) &&
+        !(await confirmarPerder(cambiosFirmar(p) ? "firmar.perderFirmas" : "firmar.perderOrganizar"))
+      )
+        return;
+      if (!(await confirmarSobrescribir(destino, destino === p.ruta ? clave : undefined))) return;
+      let r: api.ResultadoEdicion;
+      try {
+        r = await api.editar(p.id, ed.paraGuardar(f), destino);
+      } catch (e) {
+        setRevelar(null);
+        const err = api.comoError(e);
+        setAviso(t("editar.error", { motivo: err.tipo === "Certificado" ? t("editar.avisoCertificado") : api.mensajeError(err, t) }));
+        return;
+      }
+      despachar({ tipo: "editado", clave });
+      setRevelar(destino);
+      const partes = [t(r.modo === "incremental" ? "editar.guardadoIncremental" : "editar.guardado", { ruta: destino })];
+      if (r.sustituidas > 0) partes.push(t("editar.avisoSustituidas", { n: r.sustituidas }));
+      if (r.sin_letra) partes.push(t("editar.avisoSinLetra"));
+      setAviso(partes.join(" "));
+      await recargarRuta(destino);
+      if (destino !== p.ruta) await abrirRuta(destino);
+    },
+    [confirmar, confirmarPerder, pedirDestino, confirmarSobrescribir, recargarRuta, abrirRuta],
   );
 
   /** Firma con certificado y guarda una copia (`<nombre>-firmado.pdf`). Devuelve el error para el diálogo,
@@ -865,6 +981,15 @@ export function App() {
       else importarFirma();
       return;
     }
+    if (pendiente.accion === "editarTexto" || pendiente.accion === "agregarTexto" || pendiente.accion === "anotar") {
+      irACinta(p.clave, "editar");
+      const h: ed.Herramienta = pendiente.accion === "anotar" ? "resaltar" : pendiente.accion;
+      const perm = p.info ? ed.permisos(p.info) : null;
+      if (perm && !(ed.HERRAMIENTAS_CONTENIDO.includes(h) ? perm.contenido : perm.marcas)) setHerramientaEditar(h);
+      setRevelar(null);
+      setAviso(t(`inicio.pista.${pendiente.accion}`));
+      return;
+    }
     despachar({ tipo: "organizar", clave: p.clave });
     if (pendiente.accion === "separar") setSeparando(p.clave);
     else if (pendiente.accion === "extraer" || pendiente.accion === "rotar" || pendiente.accion === "organizar") {
@@ -885,6 +1010,7 @@ export function App() {
     const p = pestanaActiva();
     if (p?.modo === "organizar") recetaDe(p.clave, que === "undo" ? deshacer : rehacer);
     else if (p?.modo === "firmar") firmasDe(p.clave, que === "undo" ? firmas.deshacer : firmas.rehacer);
+    else if (p?.modo === "editar") editarDe(p.clave, que === "undo" ? ed.deshacer : ed.rehacer);
   };
   const acciones = useRef<Record<IdMenu, () => void>>(null!);
   acciones.current = {
@@ -895,6 +1021,7 @@ export function App() {
       const p = pestanaActiva();
       if (p?.estado !== "lista") return;
       if (p.modo === "firmar") guardarFirmado(p.clave);
+      else if (p.modo === "editar") guardarEditado(p.clave);
       else guardar(p.clave, false);
     },
     // Pestañas de la cinta. Organizar y Firmar alternan con Inicio (como el ⌥⌘O de la etapa 2).
@@ -909,6 +1036,23 @@ export function App() {
     cintaFirmar: () => {
       const p = pestanaActiva();
       if (p) irACinta(p.clave, p.modo === "firmar" ? "inicio" : "firmar");
+    },
+    cintaEditar: () => {
+      const p = pestanaActiva();
+      if (p) irACinta(p.clave, p.modo === "editar" ? "inicio" : "editar");
+    },
+    ...(Object.fromEntries(
+      (["agregarTexto", "editarTexto", "tapar", "resaltar", "subrayar", "tachar", "rectangulo", "linea", "flecha", "lapiz", "nota"] as const).map((h) => [
+        h,
+        () => {
+          const p = pestanaActiva();
+          if (p?.estado === "lista") elegirHerramienta(p.clave, h, false);
+        },
+      ]),
+    ) as Record<ed.Herramienta, () => void>),
+    guardarEditado: () => {
+      const p = pestanaActiva();
+      if (p) guardarEditado(p.clave);
     },
     dibujarFirma: () => {
       const p = pestanaActiva();
@@ -1006,7 +1150,22 @@ export function App() {
       guardarFirmado: { deshabilitada: sinFirmas },
       verificarFirmas: { activa: panelDigital },
       firmaDigital: { deshabilitada: p.id == null },
+      ...estadoEditar(p),
     };
+  };
+
+  /** Herramientas de Editar: la elegida, las que no se pueden usar con este documento y deshacer/guardar. */
+  const estadoEditar = (p: Pestana): EstadoHerramientas => {
+    const perm = p.info ? ed.permisos(p.info) : { contenido: "restringido", marcas: "restringido" };
+    const r: EstadoHerramientas = {};
+    for (const h of [...ed.HERRAMIENTAS_CONTENIDO, ...ed.HERRAMIENTAS_MARCA]) {
+      const no = ed.HERRAMIENTAS_CONTENIDO.includes(h) ? perm.contenido : perm.marcas;
+      r[h] = { deshabilitada: !!no, activa: !no && herramientaEditar === h };
+    }
+    r.deshacerEdicion = { deshabilitada: !p.editar?.pasado.length };
+    r.rehacerEdicion = { deshabilitada: !p.editar?.futuro.length };
+    r.guardarEditado = { deshabilitada: !p.editar || !ed.hayCambios(p.editar) };
+    return r;
   };
 
   const usarCinta = (p: Pestana, h: IdHerramientaCinta) => {
@@ -1048,6 +1207,21 @@ export function App() {
       case "guardarFirmado": return guardarFirmado(c);
       case "verificarFirmas": return setPanelDigital((x) => !x);
       case "firmaDigital": return setFirmandoDigital(c);
+      case "agregarTexto":
+      case "editarTexto":
+      case "tapar":
+      case "resaltar":
+      case "subrayar":
+      case "tachar":
+      case "rectangulo":
+      case "linea":
+      case "flecha":
+      case "lapiz":
+      case "nota":
+        return elegirHerramienta(c, h, true);
+      case "deshacerEdicion": return editarDe(c, ed.deshacer);
+      case "rehacerEdicion": return editarDe(c, ed.rehacer);
+      case "guardarEditado": return guardarEditado(c);
     }
   };
 
@@ -1114,6 +1288,140 @@ export function App() {
         sel && tam ? (g: number) => firmasDe(p.clave, (x) => firmas.girar(x, sel.clave, g, girarCaja(sel.caja, g, tam))) : undefined,
     };
   };
+
+  /** La herramienta elegida, si se puede usar con este documento (la elección es común a todas las pestañas). */
+  const herramientaPara = (info: api.DocInfo): ed.Herramienta | null => {
+    const h = herramientaEditar;
+    if (!h) return null;
+    const perm = ed.permisos(info);
+    return (ed.HERRAMIENTAS_CONTENIDO.includes(h) ? perm.contenido : perm.marcas) ? null : h;
+  };
+
+  /** Barra de propiedades de Editar: el elemento seleccionado o lo próximo de la herramienta elegida. */
+  const propiedadesEditar = (p: Pestana): { objetivo: Objetivo; seleccionado: boolean; onQuitar?: () => void } => {
+    const f = p.editar!;
+    const c = p.clave;
+    const sel = f.elementos.find((e) => e.clave === f.seleccion);
+    const h = herramientaPara(p.info!);
+    const nombreFamilia = (x: api.Familia) => t(`editar.familias.${x}`);
+    if (sel) {
+      const onQuitar = () => editarDe(c, (x) => ed.quitar(x, sel.clave));
+      if (sel.tipo === "texto" || sel.tipo === "bloque") {
+        const avisos: string[] = [];
+        const letra = avisoLetra(sel);
+        if (sel.tipo === "bloque" && letra) {
+          const familia = nombreFamilia(sel.bloque.familia);
+          avisos.push(letra.tipo === "noSirve" ? t("editar.letraNoSirve", { familia }) : t("editar.letraFaltan", { letras: letra.letras, familia }));
+        }
+        const perdidas = sinLetra(sel.texto, sel.estilo.familia, sel.tipo === "bloque" ? sel.bloque.disponibles : null);
+        if (perdidas) avisos.push(t("editar.signos", { letras: [...perdidas].join(" ") }));
+        return {
+          seleccionado: true,
+          onQuitar,
+          objetivo: {
+            tipo: "texto",
+            estilo: sel.estilo,
+            conOriginal: sel.tipo === "bloque",
+            aviso: avisos.join(" ") || null,
+            onEstilo: (cambio, grupo) => editarDe(c, (x) => ed.conEstilo(x, sel.clave, cambio, grupo ?? null)),
+          },
+        };
+      }
+      if (sel.tipo === "tapa") {
+        return {
+          seleccionado: true,
+          onQuitar,
+          objetivo: {
+            tipo: "tapa",
+            color: sel.color,
+            borrar: sel.borrar,
+            onTapa: ({ color, borrar }, grupo) =>
+              editarDe(c, (x) => ed.conTapa(x, sel.clave, { ...(color ? { color } : {}), ...(borrar !== undefined ? { borrar } : {}) }, grupo ?? null)),
+          },
+        };
+      }
+      const m = sel.marca;
+      return {
+        seleccionado: true,
+        onQuitar,
+        objetivo: {
+          tipo: "marca",
+          color: m.color,
+          grosor: "grosor" in m ? m.grosor : undefined,
+          opacidad: "opacidad" in m ? m.opacidad : undefined,
+          flecha: m.tipo === "linea" ? m.flecha : undefined,
+          onMarca: (cambio, grupo) => editarDe(c, (x) => ed.conMarca(x, sel.clave, cambio, grupo ?? null)),
+        },
+      };
+    }
+    if (h === "agregarTexto") {
+      return {
+        seleccionado: false,
+        objetivo: { tipo: "texto", estilo: prefEditar.estilo, conOriginal: false, aviso: null, onEstilo: (cambio) => setPrefEditar((v) => ({ ...v, estilo: { ...v.estilo, ...cambio } })) },
+      };
+    }
+    if (h === "tapar") {
+      return {
+        seleccionado: false,
+        objetivo: { tipo: "tapa", ...prefEditar.tapa, onTapa: (cambio) => setPrefEditar((v) => ({ ...v, tapa: { ...v.tapa, ...cambio } })) },
+      };
+    }
+    if (h && h !== "editarTexto") {
+      const pm = prefEditar.marcas[h];
+      const conGrosor = h === "rectangulo" || h === "linea" || h === "flecha" || h === "lapiz";
+      return {
+        seleccionado: false,
+        objetivo: {
+          tipo: "marca",
+          color: pm.color,
+          grosor: conGrosor ? pm.grosor : undefined,
+          opacidad: h === "nota" ? undefined : pm.opacidad,
+          onMarca: ({ flecha: _, ...cambio }) => setPrefEditar((v) => ({ ...v, marcas: { ...v.marcas, [h]: { ...v.marcas[h], ...cambio } } })),
+        },
+      };
+    }
+    return { seleccionado: false, objetivo: { tipo: "nada", pista: t(h === "editarTexto" ? "editar.pistaEditarTexto" : "editar.pista") } };
+  };
+
+  // Teclado en Editar: ⌫ quita lo seleccionado, ↩ lo escribe, flechas lo mueven (⇧: 10 pt), Esc deselecciona y
+  // después suelta la herramienta. Mientras se escribe, las teclas son del área de texto.
+  useEffect(() => {
+    const alTeclear = (e: KeyboardEvent) => {
+      const p = estadoRef.current.pestanas.find((x) => x.clave === estadoRef.current.activa);
+      if (p?.modo !== "editar" || !p.editar || !p.info) return;
+      const el = document.activeElement;
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return;
+      if (document.querySelector(".fondo-dialogo")) return;
+      const f = p.editar;
+      const sel = f.elementos.find((x) => x.clave === f.seleccion);
+      if (e.key === "Escape") {
+        if (f.seleccion || f.editando) editarDe(p.clave, (x) => ed.seleccionar(x, null));
+        else setHerramientaEditar(null);
+        return;
+      }
+      if (!sel || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "Backspace" || e.key === "Delete") {
+        e.preventDefault();
+        editarDe(p.clave, (x) => ed.quitar(x, sel.clave));
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        editarDe(p.clave, (x) => ed.editarElemento(x, sel.clave));
+        return;
+      }
+      const paso = e.shiftKey ? 10 : 1;
+      const d: Record<string, [number, number]> = { ArrowLeft: [-paso, 0], ArrowRight: [paso, 0], ArrowUp: [0, -paso], ArrowDown: [0, paso] };
+      if (d[e.key]) {
+        e.preventDefault();
+        const tam = p.info.pages[ed.paginaDe(sel)];
+        // Las flechas seguidas sobre el mismo elemento se deshacen juntas.
+        editarDe(p.clave, (x) => ed.mover(x, sel.clave, d[e.key][0], d[e.key][1], tam, `teclas-${sel.clave}`));
+      }
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, []);
 
   // Teclado en Firmar: ⌫ quita la firma seleccionada, flechas la mueven (⇧: 10 pt), Esc cancela o deselecciona.
   useEffect(() => {
@@ -1190,7 +1498,7 @@ export function App() {
       {activa?.estado === "lista" && (
         <Cinta
           pestana={pestanaDeModo(activa.modo)}
-          deshabilitadas={activa.id == null ? ["inicio", "firmar"] : []}
+          deshabilitadas={activa.id == null ? ["inicio", "firmar", "editar"] : []}
           onPestana={(destino) => irACinta(activa.clave, destino)}
           estado={estadoCinta(activa)}
           onHerramienta={(h) => usarCinta(activa, h)}
@@ -1217,6 +1525,27 @@ export function App() {
           )}
         </>
       )}
+
+      {activa?.estado === "lista" && activa.modo === "editar" && activa.editar && activa.info && (() => {
+        const perm = ed.permisos(activa.info);
+        const avisos = [
+          perm.contenido === "firmado" && t(perm.marcas ? "editar.avisoFirmadoSinMarcas" : "editar.avisoFirmado"),
+          perm.contenido === "restringido" && t("editar.avisoRestringido"),
+          perm.marcas === "certificado" && perm.contenido !== "firmado" && t("editar.avisoCertificado"),
+          perm.marcas === "restringido" && t("editar.avisoSinAnotar"),
+          activa.id != null && fuentes[activa.id]?.cifrado && t("editar.cifrado"),
+        ].filter((x): x is string => !!x);
+        return (
+          <>
+            <BarraEditar {...propiedadesEditar(activa)} />
+            {avisos.map((a) => (
+              <div key={a} className="aviso-firmar" role="note">
+                {a}
+              </div>
+            ))}
+          </>
+        );
+      })()}
 
       {activa?.estado === "lista" && activa.info?.firmas_digitales && activa.id != null && !panelDigital && (
         <AvisoFirmado estados={verificaciones[activa.id] ?? null} onVer={() => setPanelDigital(true)} />
@@ -1336,6 +1665,49 @@ export function App() {
             </div>
           </>
         )}
+        {activa?.estado === "lista" && activa.modo === "editar" && activa.info && activa.id != null && activa.editar && (() => {
+          const id = activa.id;
+          const f = activa.editar;
+          const perm = ed.permisos(activa.info);
+          return (
+            <>
+              {lateral && (
+                <aside className="lateral">
+                  <Miniaturas id={id} paginas={activa.info.pages} actual={activa.pagina} onIr={(n) => irA(activa.clave, n)} />
+                </aside>
+              )}
+              <div className="columna-visor">
+                <Visor
+                  key={activa.clave}
+                  capa={(n) => (
+                    <CapaEditar
+                      id={id}
+                      pagina={n}
+                      tam={activa.info!.pages[n]}
+                      zoom={activa.zoom}
+                      herramienta={herramientaPara(activa.info!)}
+                      elementos={f.elementos.filter((e) => ed.paginaDe(e) === n)}
+                      seleccion={f.seleccion}
+                      editando={f.editando}
+                      bloques={bloques[`${id}:${n}`]}
+                      contenido={!perm.contenido}
+                      pref={prefEditar}
+                      onPedirBloques={(pagina) => pedirBloques(id, pagina)}
+                      cambiar={(g) => editarDe(activa.clave, g)}
+                      onUsada={() => setHerramientaEditar(null)}
+                    />
+                  )}
+                  id={id}
+                  paginas={activa.info.pages}
+                  zoom={activa.zoom}
+                  salto={{ pagina: activa.pagina, seq: activa.salto }}
+                  onAncho={(a) => (anchoVisor.current = a)}
+                  onPaginaVisible={(n) => n !== activa.pagina && despachar({ tipo: "irAPagina", clave: activa.clave, pagina: n })}
+                />
+              </div>
+            </>
+          );
+        })()}
         {activa?.estado === "lista" && activa.modo === "leer" && activa.info && activa.id != null && (
           <>
             {lateral && (

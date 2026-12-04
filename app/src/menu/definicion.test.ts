@@ -62,3 +62,13 @@ test("cinta: pestañas con atajo y menú Firmar", () => {
   const firmar = d.find((s) => s.titulo === "menu.firmar")!;
   expect(firmar.items.filter((i): i is Item => "id" in i).map((i) => i.id)).toEqual(["dibujarFirma", "importarFirma", "lugaresFirma", "guardarFirmado", "firmaDigital", "verificarFirmas"]);
 });
+
+test("cinta Editar con atajo y menú Editar PDF con las mismas herramientas", () => {
+  const d = definicionMenu((k) => k);
+  const por = Object.fromEntries(items(d).map((i) => [i.id, i.atajo]));
+  expect(por).toMatchObject({ cintaEditar: "CmdOrCtrl+Alt+E", agregarTexto: "CmdOrCtrl+Alt+T" });
+  const editar = d.find((s) => s.titulo === "menu.editarPdf")!;
+  expect(editar.items.filter((i): i is Item => "id" in i).map((i) => i.id)).toEqual([
+    "agregarTexto", "editarTexto", "tapar", "resaltar", "subrayar", "tachar", "rectangulo", "linea", "flecha", "lapiz", "nota", "guardarEditado",
+  ]);
+});

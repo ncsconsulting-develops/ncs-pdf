@@ -194,6 +194,82 @@ const DIBUJOS: Record<IdHerramientaCinta, ReactNode> = {
       <path d="M8 16c1.5-3 3-5 3.5-3.5S10 17 12 16.5s2-3 4-2.5" />
     </>
   ),
+  // Editar (etapa 5).
+  agregarTexto: (
+    <>
+      <path d="M4 6V4h12v2M10 4v14M8 18h4" />
+      <path d="M18 12v8M14 16h8" />
+    </>
+  ),
+  editarTexto: (
+    <>
+      <path d="M3 5h11M3 9h8M3 13h6" />
+      <path d="m13 19 1-4 6-6 3 3-6 6z" />
+    </>
+  ),
+  tapar: (
+    <>
+      <path d="M3 6h7M3 18h12M14 6h7" />
+      <rect x="3" y="9.5" width="18" height="5" rx="1" fill="currentColor" />
+    </>
+  ),
+  resaltar: (
+    <>
+      <path d="m9 14 7-9 3 2.5-6.5 9.5z" />
+      <path d="m9 14-1 3h3.5" />
+      <path d="M3 21h18" strokeWidth="3" opacity="0.45" />
+    </>
+  ),
+  subrayar: (
+    <>
+      <path d="M7 4v6a5 5 0 0 0 10 0V4" />
+      <path d="M5 20h14" />
+    </>
+  ),
+  tachar: (
+    <>
+      <path d="M16.5 6.5C15.8 5 14.2 4 12 4 9.5 4 7.5 5.4 7.5 7.5c0 4.5 9 3 9 8 0 2.1-2 3.5-4.5 3.5-2.4 0-4.2-1.1-4.8-2.8" />
+      <path d="M3 12h18" />
+    </>
+  ),
+  rectangulo: <rect x="4" y="6" width="16" height="12" rx="1" />,
+  linea: <path d="M5 19 19 5" />,
+  flecha: (
+    <>
+      <path d="M5 19 19 5" />
+      <path d="M11 5h8v8" />
+    </>
+  ),
+  lapiz: (
+    <>
+      <path d="m15 4 5 5L9 20H4v-5z" />
+      <path d="m13 6 5 5" />
+    </>
+  ),
+  nota: (
+    <>
+      <path d="M4 4h16v12h-9l-4 4v-4H4z" />
+      <path d="M8 8h8M8 12h5" />
+    </>
+  ),
+  deshacerEdicion: (
+    <>
+      <path d="M9 14 4 9l5-5" />
+      <path d="M4 9h10a6 6 0 0 1 0 12h-3" />
+    </>
+  ),
+  rehacerEdicion: (
+    <>
+      <path d="m15 14 5-5-5-5" />
+      <path d="M20 9H10a6 6 0 0 0 0 12h3" />
+    </>
+  ),
+  guardarEditado: (
+    <>
+      <path d="M5 3h11l3 3v15H5z" />
+      <path d="m10 17 .6-2.4 4.6-4.6 1.8 1.8-4.6 4.6z" />
+    </>
+  ),
 };
 
 export function IconoCinta({ id }: { id: IdHerramientaCinta }) {

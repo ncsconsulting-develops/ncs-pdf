@@ -8,6 +8,7 @@ export type IdHerramienta =
   | "abrir" | "imprimir"
   | "juntar" | "organizar" | "separar" | "extraer" | "rotar"
   | "firmaDibujada" | "timbre" | "firmaDigital"
+  | "editarTexto" | "agregarTexto" | "anotar"
   | "aWord" | "aPdf";
 
 export interface Herramienta {
@@ -16,7 +17,7 @@ export interface Herramienta {
 }
 
 export interface Grupo {
-  id: "leer" | "organizar" | "firmar" | "convertir";
+  id: "leer" | "organizar" | "firmar" | "editar" | "convertir";
   herramientas: Herramienta[];
 }
 
@@ -27,6 +28,7 @@ export const GRUPOS: Grupo[] = [
   { id: "leer", herramientas: h("abrir", "imprimir") },
   { id: "organizar", herramientas: h("juntar", "organizar", "separar", "extraer", "rotar") },
   { id: "firmar", herramientas: h("firmaDibujada", "timbre", "firmaDigital") },
+  { id: "editar", herramientas: h("editarTexto", "agregarTexto", "anotar") },
   { id: "convertir", herramientas: prox("aWord", "aPdf") },
 ];
 

@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import type { DocInfo } from "../api";
 import { avisosAntesDeCopiar } from "./avisos";
 
-const info = (firmado: boolean): DocInfo => ({ page_count: 1, pages: [], title: null, path: "/x.pdf", firmado, anotaciones: true, cifrado: false, firmas_digitales: false });
+const info = (firmado: boolean): DocInfo => ({ page_count: 1, pages: [], title: null, path: "/x.pdf", firmado, anotaciones: true, cifrado: false, firmas_digitales: false, permite_editar: true, permite_anotar: true, docmdp: null });
 const f = (firmado: boolean, cifrado: boolean) => ({ info: info(firmado), titulo: "x", cifrado });
 
 test("las anotaciones se conservan: no hay aviso por ellas", () => {

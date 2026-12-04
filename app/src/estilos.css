@@ -376,3 +376,45 @@ button.biblioteca-firma { width: 100%; padding: 0; border: none; background: tra
 .dialogo-digital fieldset.opciones { gap: 2px; }
 .aviso-firmado.ilegible { background: color-mix(in srgb, #d99a1e 18%, var(--panel)); }
 .insignia.ilegible { background: #5d6475; }
+
+/* Editar */
+.propiedades-botones { display: inline-flex; gap: 2px; }
+button.boton-estilo { min-width: 30px; min-height: 28px; padding: 2px 6px; display: inline-grid; place-items: center; }
+button.boton-estilo[aria-pressed="true"] { background: color-mix(in srgb, var(--foco) 25%, var(--panel-2)); border-color: var(--foco); }
+.campo-color { width: 34px; height: 26px; padding: 0 2px; background: var(--panel-2); border: 1px solid var(--borde); border-radius: 6px; }
+.propiedades-aviso { color: var(--tenue); font-size: 12px; max-width: 520px; }
+.propiedades-valor { min-width: 40px; color: var(--tenue); font-variant-numeric: tabular-nums; }
+
+.capa-editar { position: absolute; inset: 0; overflow: hidden; }
+.capa-dibujando { cursor: crosshair; }
+.capa-texto { cursor: text; }
+/* Con una herramienta de dibujo, lo ya hecho no se interpone (se dibuja encima). */
+.capa-dibujando .ed-tapa, .capa-dibujando .ed-escrito, .capa-dibujando .ed-nota, .capa-dibujando .ed-marca { pointer-events: none; }
+.ed-bloque-pista { position: absolute; border-radius: 2px; outline: 1px dashed transparent; }
+.ed-bloque-pista:hover { outline-color: rgba(31, 95, 214, 0.55); background: rgba(31, 95, 214, 0.05); }
+.capa-editar-texto .ed-bloque-pista { outline-color: rgba(31, 95, 214, 0.3); cursor: text; }
+.capa-editar-texto .ed-bloque-pista:hover { outline-color: #1f5fd6; background: rgba(31, 95, 214, 0.08); }
+.ed-fondo-bloque { position: absolute; pointer-events: none; }
+.ed-escrito { position: absolute; touch-action: none; outline: 1px dashed rgba(31, 95, 214, 0.35); outline-offset: 2px; }
+.ed-movible { cursor: move; }
+.ed-texto { white-space: pre-wrap; overflow-wrap: break-word; user-select: none; }
+textarea.ed-area {
+  display: block; width: 100%; margin: 0; padding: 0; border: none; border-radius: 0; outline: none; resize: none; overflow: hidden;
+  white-space: pre-wrap; overflow-wrap: break-word; cursor: text;
+}
+.ed-seleccionado { outline: 1.5px solid #1f5fd6; outline-offset: 2px; }
+.ed-ancho { position: absolute; right: -9px; top: 50%; width: 8px; height: 18px; margin-top: -9px; background: #fff; border: 2px solid #1f5fd6; border-radius: 3px; cursor: ew-resize; touch-action: none; }
+.ed-tapa { position: absolute; cursor: move; touch-action: none; }
+/* «Solo cubrir»: un borde punteado tenue lo distingue en la vista previa (no se guarda). */
+.ed-tapa-cubre { box-shadow: inset 0 0 0 1px rgba(31, 95, 214, 0.35); }
+.ed-esquina { position: absolute; right: -7px; bottom: -7px; width: 12px; height: 12px; background: #fff; border: 2px solid #1f5fd6; border-radius: 3px; cursor: nwse-resize; touch-action: none; pointer-events: auto; }
+.ed-marcas { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.ed-marca { pointer-events: visiblePainted; cursor: move; }
+.ed-marca polygon[fill="transparent"], .ed-marca [stroke="transparent"] { pointer-events: all; }
+.ed-marca-inerte { pointer-events: none; }
+.ed-marco { position: absolute; outline: 1.5px dashed #1f5fd6; pointer-events: none; }
+.ed-nota { position: absolute; cursor: move; touch-action: none; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+textarea.ed-nota-texto {
+  position: absolute; z-index: 2; width: 200px; min-height: 64px; padding: 6px 8px; resize: both; font: 13px/1.4 -apple-system, system-ui, sans-serif;
+  color: #1b1e24; background: #fffbe6; border: 1px solid #d8c36a; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}

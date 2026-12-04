@@ -8,13 +8,20 @@ export type DocId = number;
 export interface OpenOutcome { id: DocId; locked: boolean }
 /** `rotacion`: /Rotate original de la página (0, 90, 180 o 270); `width`/`height` ya rotados. */
 export interface PageSize { width: number; height: number; rotacion: number }
-export interface DocInfo { page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean; anotaciones: boolean; cifrado: boolean; firmas_digitales: boolean }
+/**
+ * `permite_editar` / `permite_anotar`: restricciones del autor (permisos del PDF). `docmdp`: certificación
+ * (`P` = 1 sin cambios, 2 formularios y firmas, 3 también anotaciones), o null.
+ */
+export interface DocInfo {
+  page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean; anotaciones: boolean; cifrado: boolean;
+  firmas_digitales: boolean; permite_editar: boolean; permite_anotar: boolean; docmdp: number | null;
+}
 /** Una página de una receta. `rotacion`: la agregada por el usuario (múltiplo de 90). */
 export interface PaginaRef { doc: DocId; page: number; rotacion: number }
 export interface RectPt { x0: number; y0: number; x1: number; y1: number }
 export interface SearchHit { page: number; rects: RectPt[] }
 export interface OutlineItem { title: string; page: number | null; children: OutlineItem[] }
-export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Certificado" | "CertificadoSoloCampos" | "ReservaChica" | "CampoFirma" | "ImagenGrande" | "Internal";
+export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Certificado" | "CertificadoSoloCampos" | "ReservaChica" | "CampoFirma" | "ImagenGrande" | "Firmado" | "Restringido" | "BloqueCambio" | "Internal";
 export interface EngineError { tipo: TipoError; detalle?: unknown }
 
 export const abrirDocumento = (ruta: string) => invoke<OpenOutcome>("abrir_documento", { ruta });
@@ -56,6 +63,48 @@ export const firmasRenombrar = (id: string, nombre: string) => invoke<FirmaGuard
 export const firmasBorrar = (id: string) => invoke<void>("firmas_borrar", { id });
 export const firmar = (id: DocId, estampas: EstampaUi[], textos: TextoFecha[], destino: string) =>
   invoke<ModoFirma>("firmar", { id, estampas, textos, destino });
+
+// ── Escribir y editar (etapa 5) ─────────────────────────────────────────────────────────────────────────────
+
+export type Rgb = [number, number, number];
+/** Letra para escribir. `original`: la del bloque que se edita (si sirve; si no, la más parecida). */
+export type Familia = "original" | "helvetica" | "times" | "courier" | "notosans" | "notoserif";
+export type Alineacion = "izquierda" | "centro" | "derecha" | "justificada";
+/** `tamano` y `interlineado` (distancia entre líneas base; 1,2 × tamaño si falta) en puntos. */
+export interface EstiloTexto {
+  familia: Familia; negrita: boolean; cursiva: boolean; tamano: number; color: Rgb; alineacion: Alineacion; interlineado?: number | null;
+}
+export interface LineaTexto { rect: RectPt; base: number; texto: string }
+/** Un párrafo de una página (coordenadas de vista). `disponibles`: lo que la letra original puede escribir (null: no sirve). */
+export interface BloqueTexto {
+  pagina: number; indice: number; rect: RectPt; lineas: LineaTexto[]; texto: string; fuente: string; familia: Familia;
+  negrita: boolean; cursiva: boolean; tamano: number; color: Rgb; interlineado: number; alineacion: Alineacion;
+  disponibles: string | null; fondo: Rgb;
+}
+/** Cuadro nuevo: se usan el ancho y el borde de arriba de `rect` (primera línea base a 0,8 × tamaño). */
+export interface TextoNuevo { pagina: number; rect: RectPt; texto: string; estilo: EstiloTexto }
+/** Un bloque existente con su texto nuevo; `rect` es el del bloque al leerlo. */
+export interface BloqueEditado { pagina: number; indice: number; rect: RectPt; texto: string; estilo: EstiloTexto }
+/** Rectángulo que tapa; con `borrar`, lo de abajo se quita del archivo. */
+export interface Tapa { pagina: number; rect: RectPt; color: Rgb; borrar: boolean }
+/** `[x0,y0, x1,y1, x2,y2, x3,y3]`: arriba izq., arriba der., abajo izq., abajo der. (vista). */
+export type Quad = [number, number, number, number, number, number, number, number];
+export type Punto = [number, number];
+/** Marca: anotación estándar. Nota: ícono de 20 × 20 pt con su esquina de arriba a la izquierda en (`x`, `y`). */
+export type Marca =
+  | { tipo: "resaltado" | "subrayado" | "tachado"; pagina: number; quads: Quad[]; color: Rgb; opacidad: number }
+  | { tipo: "rectangulo"; pagina: number; rect: RectPt; color: Rgb; grosor: number; opacidad: number }
+  | { tipo: "linea"; pagina: number; a: Punto; b: Punto; flecha: boolean; color: Rgb; grosor: number; opacidad: number }
+  | { tipo: "trazo"; pagina: number; trazos: Punto[][]; color: Rgb; grosor: number; opacidad: number }
+  | { tipo: "nota"; pagina: number; x: number; y: number; texto: string; color: Rgb };
+export interface Ediciones { textos: TextoNuevo[]; bloques: BloqueEditado[]; tapas: Tapa[]; marcas: Marca[] }
+/** `sustituidas`: bloques escritos con una letra parecida; `sin_letra`: algún carácter salió «?». */
+export interface ResultadoEdicion { modo: ModoFirma; sustituidas: number; sin_letra: boolean }
+
+export const bloquesTexto = (id: DocId, pagina: number) => invoke<BloqueTexto[]>("bloques_texto", { id, pagina });
+export const colorFondo = (id: DocId, pagina: number, rect: RectPt) => invoke<Rgb>("color_fondo", { id, pagina, rect });
+export const seleccionTexto = (id: DocId, pagina: number, a: Punto, b: Punto) => invoke<Quad[]>("seleccion_texto", { id, pagina, a, b });
+export const editar = (id: DocId, ediciones: Ediciones, destino: string) => invoke<ResultadoEdicion>("editar", { id, ediciones, destino });
 
 // ── Firma digital (etapa 4) ─────────────────────────────────────────────────────────────────────────────
 
