@@ -82,3 +82,36 @@ Además agregué la prueba `recursos_heredados_indirectos_y_compartidos` (recurs
 
 - Firma digital con certificado (etapa 4: se suma a la pestaña Firmar).
 - Lugares de firma en escaneos sin texto (necesita OCR) o en líneas dibujadas como trazo (anotado en ideas).
+
+## Mejoras posteriores (rama `mejoras-firma`, 2026-12-04)
+
+Hechas a partir de los menores pendientes y de las ideas de `docs/ideas-1.1.md` (el OCR sigue pendiente).
+
+**Qué cambió**
+
+- **Lugares de firma sin frenar el dibujo**: el motor analiza cada página una vez (caché por documento abierto; al guardar firmado, la pestaña reabre el archivo con otro id y se vuelve a detectar). La interfaz pide primero las páginas que se ven y después el resto en tandas de 8, así los dibujos de página se intercalan. El panel muestra «Buscando en el resto del documento… (n de N páginas)». En un PDF de 300 páginas (versión optimizada): 4 páginas en ~2 ms y el documento entero en ~100 ms.
+- **No se vuelve a marcar un lugar ya firmado**: una imagen de al menos 10 pt de lado (en el contenido o en una anotación) o un sello `/Stamp` o trazo `/Ink` que tape el lugar lo da por firmado. No cuentan las imágenes que cubren media hoja o más (escaneos de fondo), las reglas hechas con imagen, las viñetas ni las máscaras. Probado con la copia `-firmado.pdf` de la propia app, en el contenido y como sellos.
+- **Líneas dibujadas** (trazos y rectángulos rellenos muy finos, sacados con un dispositivo de MuPDF): valen las mismas reglas que los guiones de texto. Se descartan las reglas de lado a lado (más del 60 % del ancho), las cortas (menos de 50 pt) o gruesas, las que tocan bordes verticales (tablas, recuadros), los renglones juntos (salvo la línea con «Firma:» a la izquierda) y los subrayados (texto encima a menos de 18 pt). «Nombre: ___» y «RUT: ___» siguen sin ser lugares.
+- **Deshacer y rehacer en Firmar** (⌘Z, ⇧⌘Z y botones en la cinta): colocar, mover, escalar, girar, quitar, quitar todas, iniciales, la fecha de cada firma y el formato y la posición de la fecha del documento. Un arrastre o una serie de flechas es un solo paso; seleccionar no cuenta. El formato y la posición de la fecha pasan a ser del documento (se deshacen) y siguen quedando como preferencia para el próximo.
+- **Girar una firma**: manija redonda arriba de la firma (⇧ de a 15°), botones ↺ ↻ de 90° y campo en grados en la barra de propiedades, y R / ⇧R. Se guarda girada en el contenido (matriz `cm`) y en los sellos (la caja de la anotación contiene la firma girada). La fecha va junto a la caja girada, sin girar.
+- **Iniciales en cada hoja** (cinta → Iniciales): elegir la firma, todas las páginas o un rango («1-3, 5, 8-»), la esquina (abajo a la derecha por defecto, a ~10 mm del borde) y el ancho. Cada una queda como una firma colocada (se mueve o se quita antes de guardar); la imagen se incrusta una sola vez.
+
+**Verificación automática**: Rust 132 pruebas OK (6 ignoradas a propósito), vitest 135 OK, `tsc --noEmit` OK. Las salidas de las pruebas de estampar pasan `qpdf --check`. Las muestras (`cargo test -p ncs-pdf-core --test estampar -- --ignored muestras_mejoras --nocapture`, en `~/ncs-build/ncs-pdf-mejoras-muestras/`) se abren con PDFKit y las firmas giradas (0, 90 y 30°) se ven iguales en el contenido y como sellos. Captura de la app de desarrollo: Firmar en un PDF de 300 páginas con lugares en líneas dibujadas, cinta nueva y una firma girada 15° con su manija (se usó un cambio temporal para colocar sin clics, ya revertido, y una firma de prueba en la biblioteca, ya borrada).
+
+**Revisión** (revisor independiente): sin críticos; 4 importantes corregidos con prueba (deshacer el primer cambio de formato de fecha, líneas alineadas en bloques «Firma / Nombre / RUT», imágenes chicas que tapaban lugares, ⌘Z con el foco en una casilla) y algunos menores.
+
+**Menores que quedan pendientes**
+
+- Detectar una página la carga varias veces y recorre su contenido dos veces (texto y dibujo): se puede cargar una vez.
+- Con una firma girada, R seguido de ⇧R junto al borde no vuelve exactamente al lugar (se corre para quedar dentro); escalar una firma girada mantiene fija la esquina sin girar, no la que se ve; el lugar detectado deja de marcarse según la caja sin girar.
+- Rectángulos finos blancos (invisibles) cuentan como líneas; una línea con marcas en los extremos de más de 3 pt se toma por recuadro.
+- La caché de lugares de la interfaz no borra los documentos cerrados (poca memoria).
+
+**Falta probar a mano**
+
+- [ ] Abrir un PDF de cientos de páginas y entrar a Firmar: las páginas se dibujan enseguida y el panel muestra el avance de la búsqueda.
+- [ ] Contratos reales con líneas dibujadas (Word, generadores de RR. HH.): anotar falsos positivos (tablas, subrayados) y lugares que falten.
+- [ ] Guardar firmado y volver a entrar a Firmar en la copia: el lugar firmado ya no se marca; los demás sí.
+- [ ] ⌘Z / ⇧⌘Z y los botones Deshacer/Rehacer de la cinta después de colocar, arrastrar, escalar, girar, quitar, «Quitar todas», iniciales, marcar la fecha y cambiar formato o posición.
+- [ ] Girar con la manija (con y sin ⇧), con ↺ ↻, con el campo en grados y con R / ⇧R; guardar y abrir en Vista Previa y en **Adobe Acrobat Reader**: la firma girada se ve igual. También en un PDF ya firmado digitalmente (sellos).
+- [ ] Iniciales en cada hoja: todas las páginas y un rango, las cuatro esquinas, en un documento con hojas de distinto tamaño o apaisadas; mover o quitar una antes de guardar; deshacer las quita todas de una vez.
