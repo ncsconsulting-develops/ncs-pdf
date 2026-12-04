@@ -26,12 +26,15 @@ actualizacion="$bundle/actualizacion"
 clave="$HOME/.config/ncs-pdf/actualizador.key"
 rm -rf "$actualizacion" "$bundle/macos/"*.app.tar.gz "$bundle/macos/"*.app.tar.gz.sig
 if [[ -f "$clave" ]]; then
-  # La clave privada y su contraseña (del Llavero) van solo al entorno de `tauri build`: ni eco ni `set -x`.
+  # A `tauri build` se le pasa la RUTA de la clave (para `build` y `bundle`, TAURI_SIGNING_PRIVATE_KEY acepta una ruta;
+  # TAURI_SIGNING_PRIVATE_KEY_PATH solo lo lee `tauri signer sign`): el contenido de la clave no pasa por este script.
+  # La contraseña (del Llavero) va solo al entorno de este subshell: ni eco ni `set -x`.
   (
     set +x
-    TAURI_SIGNING_PRIVATE_KEY="$(<"$clave")"
+    TAURI_SIGNING_PRIVATE_KEY="$clave"
+    TAURI_SIGNING_PRIVATE_KEY_PATH="$clave"
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(security find-generic-password -a ncs-pdf -s "NCS PDF actualizador" -w)"
-    export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+    export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
     cd app && npx tauri build
   )
 else
@@ -58,5 +61,11 @@ if [[ -f "$clave" ]]; then
   cp "$bundle/macos/NCS PDF.app.tar.gz.sig" "$actualizacion/$nombre.sig"
   node scripts/latest-json.mjs "$version" "$actualizacion/$nombre" "$actualizacion/$nombre.sig"
   ls -1 "$actualizacion"
+
+  echo "→ Verificación de lo recién empaquetado"
+  # Después de compilar (no antes): el artefacto de esta compilación verifica con la pubkey de tauri.conf.json, una firma
+  # ajena no, y la clave del proyecto (por ruta; contraseña del Llavero) firma algo que verifica.
+  NCS_PDF_PROBAR_CLAVE=1 NCS_PDF_ARTEFACTOS="$actualizacion" \
+    cargo test -p ncs-pdf-app --quiet actualizador -- --nocapture --test-threads=1
 fi
 echo "Listo."

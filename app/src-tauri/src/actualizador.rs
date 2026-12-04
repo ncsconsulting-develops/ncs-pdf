@@ -6,6 +6,10 @@
 //! La verificación es la misma que hace `tauri-plugin-updater` (base64 → `minisign-verify`).
 //! La clave privada del proyecto nunca se lee acá: se le pasa la ruta y la contraseña (del Llavero) al proceso de
 //! `tauri signer sign` por variables de entorno, y su salida no se muestra.
+//!
+//! La mitad que firma con la clave del proyecto corre solo con `NCS_PDF_PROBAR_CLAVE=1` (así un `cargo test` común
+//! no pide la contraseña al Llavero). `NCS_PDF_ARTEFACTOS=<carpeta>` verifica los `.app.tar.gz` recién empaquetados
+//! con la pubkey configurada. `scripts/empaquetar.sh` pone las dos después de compilar.
 
 use base64::Engine as _;
 use minisign_verify::{PublicKey, Signature};
@@ -55,6 +59,43 @@ fn signer(cli: &Path) -> Command {
     c
 }
 
+/// `NCS_PDF_PROBAR_CLAVE=1`: firmar con la clave del proyecto en las pruebas.
+fn probar_clave_del_proyecto(valor: Option<&std::ffi::OsStr>) -> bool {
+    valor.is_some_and(|v| v == "1")
+}
+
+/// Los artefactos del actualizador (`*.app.tar.gz`) de una carpeta, ordenados.
+fn artefactos(carpeta: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(carpeta)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.to_string_lossy().ends_with(".app.tar.gz"))
+        .collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn la_clave_del_proyecto_se_prueba_solo_si_se_pide() {
+    use std::ffi::OsStr;
+    assert!(probar_clave_del_proyecto(Some(OsStr::new("1"))));
+    assert!(!probar_clave_del_proyecto(None));
+    assert!(!probar_clave_del_proyecto(Some(OsStr::new(""))));
+    assert!(!probar_clave_del_proyecto(Some(OsStr::new("0"))));
+}
+
+#[test]
+fn artefactos_de_la_carpeta_pedida() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(artefactos(dir.path()).is_empty());
+    std::fs::write(dir.path().join("NCS-PDF_0.1.0_aarch64.app.tar.gz"), b"x").unwrap();
+    std::fs::write(dir.path().join("NCS-PDF_0.1.0_aarch64.app.tar.gz.sig"), b"x").unwrap();
+    std::fs::write(dir.path().join("latest.json"), b"{}").unwrap();
+    assert_eq!(artefactos(dir.path()), vec![dir.path().join("NCS-PDF_0.1.0_aarch64.app.tar.gz")]);
+}
+
 #[test]
 fn pubkey_es_la_del_proyecto() {
     let pk = pubkey_configurada();
@@ -99,23 +140,21 @@ fn firma_ajena_se_rechaza() {
     // Se borra para volver a firmar.
     std::fs::remove_file(&sig).unwrap();
 
-    // Con la clave del proyecto (solo si está en esta máquina) sí verifica.
-    let Some(home) = std::env::var_os("HOME") else { return };
-    let privada = Path::new(&home).join(".config/ncs-pdf/actualizador.key");
-    if !privada.exists() {
-        eprintln!("AVISO: la clave del actualizador no está en esta máquina; se salta la mitad con la clave del proyecto");
+    // Con la clave del proyecto sí verifica (solo con NCS_PDF_PROBAR_CLAVE=1 y la clave en esta máquina).
+    if !probar_clave_del_proyecto(std::env::var_os("NCS_PDF_PROBAR_CLAVE").as_deref()) {
+        eprintln!("AVISO: sin NCS_PDF_PROBAR_CLAVE=1 se salta la mitad con la clave del proyecto");
         return;
     }
+    let Some(home) = std::env::var_os("HOME") else { return };
+    let privada = Path::new(&home).join(".config/ncs-pdf/actualizador.key");
+    assert!(privada.exists(), "NCS_PDF_PROBAR_CLAVE=1 pero la clave del actualizador no está en esta máquina");
     let salida = Command::new("security")
         .args(["find-generic-password", "-a", "ncs-pdf", "-s", "NCS PDF actualizador", "-w"])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
         .output()
         .unwrap();
-    if !salida.status.success() {
-        eprintln!("AVISO: no se pudo leer la contraseña del Llavero; se salta la mitad con la clave del proyecto");
-        return;
-    }
+    assert!(salida.status.success(), "no se pudo leer la contraseña del Llavero");
     let contrasena = Zeroizing::new(String::from_utf8(salida.stdout).unwrap().trim_end_matches('\n').to_owned());
     let ok = signer(&cli)
         .arg("sign")
@@ -129,17 +168,20 @@ fn firma_ajena_se_rechaza() {
     let firma = std::fs::read_to_string(&sig).unwrap();
     assert!(verifica(&datos, &firma, &pubkey_configurada()), "la firma del proyecto debe verificar");
     assert!(!verifica(b"otro contenido", &firma, &pubkey_configurada()), "con otro contenido no verifica");
+}
 
-    // Si ya se empaquetó, el artefacto del actualizador también verifica.
-    if let Some(destino) = std::env::var_os("CARGO_TARGET_DIR") {
-        let carpeta = Path::new(&destino).join("release/bundle/actualizacion");
-        for e in std::fs::read_dir(&carpeta).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.to_string_lossy().ends_with(".app.tar.gz") {
-                let firma = std::fs::read_to_string(p.with_extension("gz.sig")).unwrap();
-                assert!(verifica(&std::fs::read(&p).unwrap(), &firma, &pubkey_configurada()), "{}", p.display());
-                eprintln!("verificado con la pubkey del proyecto: {}", p.display());
-            }
-        }
+/// Después de empaquetar: los artefactos del actualizador de `NCS_PDF_ARTEFACTOS` verifican con la pubkey.
+#[test]
+fn artefactos_empaquetados_verifican() {
+    let Some(carpeta) = std::env::var_os("NCS_PDF_ARTEFACTOS") else {
+        eprintln!("AVISO: sin NCS_PDF_ARTEFACTOS se salta la verificación de lo empaquetado");
+        return;
+    };
+    let lista = artefactos(Path::new(&carpeta));
+    assert!(!lista.is_empty(), "no hay artefactos del actualizador en {}", Path::new(&carpeta).display());
+    for p in lista {
+        let firma = std::fs::read_to_string(p.with_extension("gz.sig")).unwrap();
+        assert!(verifica(&std::fs::read(&p).unwrap(), &firma, &pubkey_configurada()), "{}", p.display());
+        eprintln!("verificado con la pubkey del proyecto: {}", p.display());
     }
 }
