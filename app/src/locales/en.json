@@ -762,6 +762,9 @@
     "perderEdiciones": "What you wrote and edited in this document has not been saved yet and will be lost when the file is replaced."
   },
   "convertir": {
+    "cambiosTitulo": "There are unsaved changes",
+    "cambiosTexto": "The saved file is converted: unsaved changes are not included. Do you want to continue?",
+    "cambiosSeguir": "Convert anyway",
     "titulo": {
       "word": "Convert to Word",
       "imagenes": "Convert to images",
@@ -772,6 +775,7 @@
     "progreso": {
       "preparando": "Preparing…",
       "paginas": "Page {hecho} of {total}",
+      "archivos": "File {hecho} of {total}",
       "convirtiendo": "Converting {nombre}…",
       "mb": "{hecho} of {total} MB",
       "instalando": "Installing LibreOffice…",

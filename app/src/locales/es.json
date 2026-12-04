@@ -762,6 +762,9 @@
     "perderEdiciones": "Lo escrito y editado en este documento todavía no se guardó y se perderá al reemplazar el archivo."
   },
   "convertir": {
+    "cambiosTitulo": "Hay cambios sin guardar",
+    "cambiosTexto": "Se convierte el archivo guardado: los cambios sin guardar no se incluyen. ¿Desea seguir?",
+    "cambiosSeguir": "Convertir igual",
     "titulo": {
       "word": "Convertir a Word",
       "imagenes": "Convertir a imágenes",
@@ -772,6 +775,7 @@
     "progreso": {
       "preparando": "Preparando…",
       "paginas": "Página {hecho} de {total}",
+      "archivos": "Archivo {hecho} de {total}",
       "convirtiendo": "Convirtiendo {nombre}…",
       "mb": "{hecho} de {total} MB",
       "instalando": "Instalando LibreOffice…",

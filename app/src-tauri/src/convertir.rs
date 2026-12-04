@@ -165,6 +165,8 @@ pub fn a_pdf_desde(rutas: &[PathBuf], destino: &Path, datos: &Path, aplicaciones
                         return Err(ErrorConversion::Cancelado);
                     }
                     if es_heic(r) {
+                        // `sips` tarda: el avance muestra qué archivo se prepara (después, al armar el PDF, vuelve a contar).
+                        enviar(Avance { hecho: i as u64, total: rutas.len() as u64 });
                         let jpg = temporal.join(format!("{i}.jpg"));
                         heic::a_jpg(r, &jpg)?;
                         listas.push(jpg);
@@ -447,9 +449,15 @@ mod pruebas {
         assert!(std::process::Command::new("sips").args(["-s", "format", "heic"]).arg(&png).arg("--out").arg(&heic).output().unwrap().status.success());
         let destino = d.path().join("s.pdf");
         let e = Conversion::default();
-        e.ejecutar(|c| a_pdf_desde(std::slice::from_ref(&heic), &destino, &d.path().join("datos"), std::path::Path::new("/no"), c, &mut |_| {})).unwrap();
+        let mut avances = Vec::new();
+        let rutas = [png.clone(), heic.clone()];
+        e.ejecutar(|c| a_pdf_desde(&rutas, &destino, &d.path().join("datos"), std::path::Path::new("/no"), c, &mut |a| avances.push((a.hecho, a.total))))
+            .unwrap();
         let m = Engine::start();
-        assert_eq!(m.info(m.open(&destino).unwrap().id).unwrap().page_count, 1);
+        assert_eq!(m.info(m.open(&destino).unwrap().id).unwrap().page_count, 2);
+        // Antes de pasar la HEIC (la segunda) a JPG ya hay avance, no «Preparando…» hasta el final.
+        assert_eq!(avances.first(), Some(&(1, 2)), "{avances:?}");
+        assert_eq!(avances.last(), Some(&(2, 2)), "{avances:?}");
     }
 
     /// A PDF desde muestras reales (HEIC, JPG con EXIF girado, .docx/.xlsx/.pptx con el LibreOffice de /Applications):

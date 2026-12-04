@@ -14,8 +14,11 @@ import { DialogoProgreso, type Progreso } from "./DialogoProgreso";
 // Flujos de «Convertir» (etapa 6): a Word, a texto, a imágenes y a PDF. App.tsx solo los engancha a la cinta,
 // la pantalla de inicio, el menú y los archivos soltados. Una conversión a la vez; mientras corre se puede leer.
 
-/** El PDF abierto que se convierte. */
-export interface DocConvertir { id: api.DocId; ruta: string; total: number }
+/**
+ * El PDF abierto que se convierte. `conCambios`: la pestaña tiene cambios sin guardar (organizar, firmar, editar);
+ * se convierte el archivo guardado, así que antes se pregunta.
+ */
+export interface DocConvertir { id: api.DocId; ruta: string; total: number; conCambios?: boolean }
 
 export interface Enganches {
   confirmar: (c: Confirmacion) => Promise<boolean>;
@@ -89,9 +92,23 @@ export function usarConvertir(enganches: Enganches) {
     api.cancelarConversion().catch(() => {});
   }, []);
 
+  /** Si la pestaña tiene cambios sin guardar, avisa que no se incluyen. Devuelve si el usuario sigue. */
+  const seguirSinCambios = useCallback(
+    async (doc: DocConvertir) =>
+      !doc.conCambios ||
+      e.current.confirmar({
+        titulo: t("convertir.cambiosTitulo"),
+        texto: t("convertir.cambiosTexto"),
+        confirmar: t("convertir.cambiosSeguir"),
+        cancelar: t("organizar.cancelar"),
+      }),
+    [],
+  );
+
   const aArchivo = useCallback(
     (doc: DocConvertir, tipo: "word" | "texto") =>
       flujo(async () => {
+        if (!(await seguirSinCambios(doc))) return;
         const ext = tipo === "word" ? "docx" : "txt";
         const filtro = tipo === "word" ? "Word" : t("convertir.filtroTexto");
         const destino = await e.current.pedirDestino(await carpetaDe(doc.ruta), nombreDestino(doc.ruta, ext), ext, filtro);
@@ -105,7 +122,7 @@ export function usarConvertir(enganches: Enganches) {
         const caracteres = await conAvance({ titulo, unidad: "paginas" }, (av) => api.convertirATexto(doc.id, destino, av));
         e.current.avisar(caracteres === 0 ? t("convertir.sinTexto") : t("convertir.guardado", { nombre: nombreArchivo(destino) }), destino);
       }),
-    [flujo, conAvance],
+    [flujo, conAvance, seguirSinCambios],
   );
   const aWord = useCallback((doc: DocConvertir) => aArchivo(doc, "word"), [aArchivo]);
   const aTexto = useCallback((doc: DocConvertir) => aArchivo(doc, "texto"), [aArchivo]);
@@ -113,6 +130,7 @@ export function usarConvertir(enganches: Enganches) {
   const aImagenes = useCallback(
     (doc: DocConvertir) =>
       flujo(async () => {
+        if (!(await seguirSinCambios(doc))) return;
         const eleccion = await new Promise<EleccionImagenes | null>((resolver) => setPideImagenes({ total: doc.total, resolver }));
         if (!eleccion) return;
         const carpeta = await open({ directory: true, defaultPath: await carpetaDe(doc.ruta) });
@@ -133,7 +151,7 @@ export function usarConvertir(enganches: Enganches) {
         );
         e.current.avisar(t("convertir.imagenesGuardadas", { n: rutas.length, carpeta }), rutas[0] ?? null);
       }),
-    [flujo, conAvance],
+    [flujo, conAvance, seguirSinCambios],
   );
 
   /** Si falta LibreOffice, ofrece bajarlo (y lo baja). Devuelve si ya se puede convertir. */
@@ -166,7 +184,7 @@ export function usarConvertir(enganches: Enganches) {
         await conAvance(
           plan.tipo === "oficina"
             ? { titulo, unidad: "indeterminada", texto: t("convertir.progreso.convirtiendo", { nombre: nombreArchivo(primera) }) }
-            : { titulo, unidad: "paginas" },
+            : { titulo, unidad: "archivos" },
           (av) => api.convertirAPdf(plan.tipo === "oficina" ? [plan.ruta] : plan.rutas, destino, av),
         );
         e.current.avisar(t("convertir.guardado", { nombre: nombreArchivo(destino) }), destino);

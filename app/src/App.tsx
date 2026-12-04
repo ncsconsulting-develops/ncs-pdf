@@ -387,7 +387,7 @@ export function App() {
   });
   /** El documento de la pestaña, si se puede convertir (una composición nueva todavía no es un archivo). */
   const docConvertir = (p: Pestana | undefined): DocConvertir | null =>
-    p?.estado === "lista" && p.id != null && p.info ? { id: p.id, ruta: p.ruta, total: p.info.page_count } : null;
+    p?.estado === "lista" && p.id != null && p.info ? { id: p.id, ruta: p.ruta, total: p.info.page_count, conCambios: conCambios(p) } : null;
 
   /**
    * «Guardar como». En modo leer guarda el archivo tal cual (byte a byte: conserva anotaciones, formularios,

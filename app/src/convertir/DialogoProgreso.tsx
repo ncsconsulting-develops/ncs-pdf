@@ -6,8 +6,8 @@ import { porcentaje, type Avance } from "./archivos";
 
 export interface Progreso {
   titulo: string;
-  /** Páginas o archivos; bytes al bajar LibreOffice; o una tarea sin avance medible (LibreOffice convirtiendo). */
-  unidad: "paginas" | "bytes" | "indeterminada";
+  /** Páginas; archivos (imágenes a PDF); bytes al bajar LibreOffice; o una tarea sin avance medible (LibreOffice convirtiendo). */
+  unidad: "paginas" | "archivos" | "bytes" | "indeterminada";
   /** null hasta el primer aviso del proceso. */
   avance: Avance | null;
   /** Texto de la barra sin avance medible. */
@@ -34,7 +34,7 @@ export function DialogoProgreso({ titulo, unidad, avance, texto, cancelando, onC
   if (instalando) estado = t("convertir.progreso.instalando");
   else if (unidad === "indeterminada") estado = texto ?? estado;
   else if (medible && unidad === "bytes") estado = t("convertir.progreso.mb", { hecho: mb(avance.hecho), total: mb(avance.total) });
-  else if (medible) estado = t("convertir.progreso.paginas", { hecho: Math.min(avance.hecho + 1, avance.total), total: avance.total });
+  else if (medible) estado = t(`convertir.progreso.${unidad}`, { hecho: Math.min(avance.hecho + 1, avance.total), total: avance.total });
   const por = medible ? porcentaje(avance) : null;
 
   return (
