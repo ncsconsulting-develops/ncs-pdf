@@ -7,7 +7,7 @@
 use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
 use crate::{
-    DocId, DocInfo, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RenderedPage,
+    DocId, DocInfo, EngineError, Estampa, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RenderedPage,
     SearchHit, TextoFecha,
 };
 use std::path::PathBuf;
@@ -146,5 +146,18 @@ impl Engine {
     /// Lugares donde parece que va una firma (campos vacíos, etiquetas y líneas), en coordenadas de vista.
     pub fn lugares_firma(&self, id: DocId) -> Result<Vec<LugarFirma>, EngineError> {
         self.ejecutar(move |e| e.doc(id)?.lugares())
+    }
+
+    /// Escribe en `destino` una copia del documento con las firmas y las fechas colocadas (ver `estampar.rs`).
+    /// Cada imagen de `imagenes` (PNG o JPG) se incrusta una sola vez.
+    pub fn estampar(
+        &self,
+        id: DocId,
+        imagenes: Vec<Vec<u8>>,
+        estampas: Vec<Estampa>,
+        textos: Vec<TextoFecha>,
+        destino: PathBuf,
+    ) -> Result<ModoFirma, EngineError> {
+        self.ejecutar(move |e| crate::estampar::estampar(e, id, &imagenes, &estampas, &textos, &destino))
     }
 }

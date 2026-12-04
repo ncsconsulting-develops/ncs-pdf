@@ -286,11 +286,12 @@ pub fn pdf_solo_propietario() -> Vec<u8> {
 /// diccionario de la página, `catalogo_extra` en el catálogo y objetos extra desde el número 6
 /// (1 catálogo, 2 páginas, 3 fuente, 4 página, 5 contenido).
 pub fn pdf_una_pagina(contenido: &str, pagina_extra: &str, catalogo_extra: &str, extra: &[&str]) -> Vec<u8> {
+    let caja = if pagina_extra.contains("/MediaBox") { "" } else { "/MediaBox [0 0 595 842] " };
     let mut objs = vec![
         format!("<< /Type /Catalog /Pages 2 0 R {catalogo_extra}>>").into_bytes(),
         b"<< /Type /Pages /Count 1 /Kids [4 0 R] >>".to_vec(),
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
-        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R {pagina_extra}>>").into_bytes(),
+        format!("<< /Type /Page /Parent 2 0 R {caja}/Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R {pagina_extra}>>").into_bytes(),
         flujo(contenido),
     ];
     objs.extend(extra.iter().map(|o| o.as_bytes().to_vec()));
@@ -338,4 +339,64 @@ pub fn pdf_con_campos_de_firma(pagina_extra: &str) -> Vec<u8> {
 /// Contrato de 3 páginas (texto «hoja 1», «hoja 2», «hoja 3») sin firmas digitales.
 pub fn pdf_tres_hojas() -> Vec<u8> {
     pdf_con_texto(&["hoja 1", "hoja 2", "hoja 3"])
+}
+
+/// PNG RGBA de `w`×`h`: negro opaco, salvo un borde de `borde` píxeles transparente.
+pub fn png_prueba(w: u32, h: u32, borde: u32) -> Vec<u8> {
+    let mut datos = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let dentro = x >= borde && y >= borde && x + borde < w && y + borde < h;
+            datos.extend_from_slice(if dentro { &[0, 0, 0, 255] } else { &[255, 255, 255, 0] });
+        }
+    }
+    let mut salida = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut salida, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&datos).unwrap();
+    }
+    salida
+}
+
+/// Página dibujada (escala 1) como (ancho, alto, píxeles RGB).
+pub fn pixeles(m: &ncs_pdf_core::Engine, id: ncs_pdf_core::DocId, pagina: u32) -> (u32, u32, Vec<u8>) {
+    let p = m.render(id, pagina, 1.0).unwrap();
+    let dec = png::Decoder::new(std::io::Cursor::new(p.png));
+    let mut lector = dec.read_info().unwrap();
+    let mut buf = vec![0; lector.output_buffer_size().unwrap()];
+    let info = lector.next_frame(&mut buf).unwrap();
+    buf.truncate(info.buffer_size());
+    (info.width, info.height, buf)
+}
+
+/// Fracción de píxeles oscuros (< 80 en los tres canales) dentro de [x0, x1) × [y0, y1) (en píxeles).
+pub fn oscuro(img: &(u32, u32, Vec<u8>), x0: u32, y0: u32, x1: u32, y1: u32) -> f32 {
+    let (w, _h, px) = img;
+    let mut n = 0;
+    let mut total = 0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let i = ((y * w + x) * 3) as usize;
+            total += 1;
+            if px[i] < 80 && px[i + 1] < 80 && px[i + 2] < 80 {
+                n += 1;
+            }
+        }
+    }
+    n as f32 / total.max(1) as f32
+}
+
+/// `qpdf --check` del archivo, si qpdf está instalado (Homebrew). Devuelve `None` si no está.
+pub fn qpdf_check(ruta: &std::path::Path) -> Option<(bool, String)> {
+    let qpdf = ["/opt/homebrew/bin/qpdf", "/usr/local/bin/qpdf", "/usr/bin/qpdf"].into_iter().find(|p| std::path::Path::new(p).exists())?;
+    let out = std::process::Command::new(qpdf).arg("--check").arg(ruta).output().ok()?;
+    let texto = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    Some((out.status.code() == Some(0), texto))
+}
+
+/// Cuántas veces aparece `aguja` en `bytes`.
+pub fn contar(bytes: &[u8], aguja: &[u8]) -> usize {
+    bytes.windows(aguja.len()).filter(|w| *w == aguja).count()
 }
