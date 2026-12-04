@@ -20,3 +20,12 @@ license-files = []
 crate = "ncs-pdf-firma"
 expression = "AGPL-3.0-or-later"
 license-files = []
+
+[advisories]
+ignore = [
+  # rsa (Marvin): ataque de tiempos contra el descifrado/firma RSA observado por un tercero en la red. NCS PDF firma
+  # solo en esta computadora con la clave de un .p12 y no ofrece un servicio que se pueda medir. Sin versión corregida.
+  { id = "RUSTSEC-2023-0071", reason = "firma local con .p12; no hay oráculo de tiempos expuesto" },
+  # elliptic-curve 0.13: variaciones de tiempo; mismo razonamiento (firma ECDSA local, sin servicio expuesto).
+  { id = "RUSTSEC-2026-0387", reason = "firma ECDSA local con .p12; no hay oráculo de tiempos expuesto" },
+]
