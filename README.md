@@ -4,7 +4,7 @@ Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y
 Hecho por **NCS Developer**, sin depender de software comercial.
 
 > Estado: en construcción. Listas: etapa 1 (lector e impresión), etapa 2 (organizar páginas), etapa 3 (cinta de
-> herramientas y firma visual) y etapa 4 (firma digital con certificado y verificación).
+> herramientas y firma visual), etapa 4 (firma digital con certificado y verificación) y etapa 5 (escribir y editar).
 
 ## Etapas
 
@@ -55,6 +55,24 @@ la lista de confianza de Adobe (AATL).
 Pruebas de la firma: crean una PKI desechable con `openssl` y validan con `pdfsig`, `qpdf` y pyHanko (venv en
 `~/ncs-build/ncs-pdf/venv-pruebas`: `python3 -m venv … && pip install pyhanko pyhanko-cli`). El token se prueba con
 SoftHSM2 (`brew install softhsm`). Las que no encuentran su herramienta se saltean.
+
+## Escribir y editar
+
+La pestaña **Editar** escribe cuadros de texto nuevos, cambia párrafos del documento en su lugar, tapa zonas y agrega
+marcas (resaltar, subrayar, tachar, rectángulo, línea, flecha, lápiz y notas). Todo se guarda en una copia
+(`<nombre>-editado.pdf`); el original no se toca.
+
+- **Texto**: con la letra original del párrafo si tiene todos los caracteres; si no, con una parecida (Helvetica,
+  Times o Courier) y un aviso. Para lo nuevo: Helvetica, Times, Courier, Noto Sans o Noto Serif (estas dos se
+  incrustan). Un párrafo editado queda con un solo estilo (el que más usa).
+- **Tapar borra de verdad**: el texto, las imágenes (sus píxeles), los trazos cubiertos, las notas y los campos de
+  formulario que quedan debajo se quitan del archivo; copiar o buscar en la copia ya no los encuentra. En un PDF
+  etiquetado (accesible) también se quita el texto alternativo de esa página. Con
+  **«Solo cubrir»** el rectángulo solo tapa: el contenido sigue en el archivo y otro programa puede copiarlo o quitar
+  el rectángulo (la app lo advierte antes de guardar).
+- **Marcas** como anotaciones estándar, que Acrobat y Vista Previa muestran y permiten editar.
+- En un PDF con **firmas digitales** el contenido no se cambia (las firmas dejarían de valer): solo se agregan marcas,
+  en un guardado incremental. Se respetan las **restricciones del autor** (permiso de modificar y de anotar).
 
 ## Privacidad
 

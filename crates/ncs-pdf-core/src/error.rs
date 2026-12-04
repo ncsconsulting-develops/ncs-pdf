@@ -33,6 +33,12 @@ pub enum EngineError {
     CertificadoSoloCampos,
     #[error("la imagen es demasiado grande")]
     ImagenGrande,
+    #[error("el PDF tiene firmas digitales: su contenido no se puede cambiar")]
+    Firmado,
+    #[error("el autor del PDF no permite este cambio")]
+    Restringido,
+    #[error("el texto de la página cambió desde que se leyó")]
+    BloqueCambio,
     #[error("error interno: {0}")]
     Internal(String),
 }

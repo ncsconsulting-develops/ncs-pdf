@@ -15,7 +15,10 @@ export type IdHerramientaCinta =
   // Firmar
   | "colocar" | "dibujar" | "importar" | "iniciales" | "lugares" | "deshacerFirmas" | "rehacerFirmas" | "quitarTodas" | "guardarFirmado"
   // Firmar, etapa 4 (firma digital con certificado)
-  | "verificarFirmas" | "firmaDigital";
+  | "verificarFirmas" | "firmaDigital"
+  // Editar (etapa 5)
+  | "agregarTexto" | "editarTexto" | "tapar" | "resaltar" | "subrayar" | "tachar" | "rectangulo" | "linea" | "flecha" | "lapiz" | "nota"
+  | "deshacerEdicion" | "rehacerEdicion" | "guardarEditado";
 
 export interface HerramientaCinta {
   id: IdHerramientaCinta;
@@ -57,6 +60,16 @@ export const PESTANAS_CINTA: PestanaCinta[] = [
       { id: "firmaDigital", grupo: 4, principal: true },
     ],
   },
+  {
+    id: "editar",
+    herramientas: [
+      ...g(0, "agregarTexto", "editarTexto", "tapar"),
+      ...g(1, "resaltar", "subrayar", "tachar"),
+      ...g(2, "rectangulo", "linea", "flecha", "lapiz", "nota"),
+      ...g(3, "deshacerEdicion", "rehacerEdicion"),
+      { id: "guardarEditado", grupo: 4, principal: true },
+    ],
+  },
 ];
 
 /** Las pestañas que se muestran: las que tienen herramientas. */
@@ -72,7 +85,7 @@ export function leerCinta(texto: string | null): IdPestanaCinta {
 }
 
 /** Modo de una pestaña de documento: cada pestaña de la cinta muestra el documento de una forma. */
-export type ModoDocumento = "leer" | "organizar" | "firmar";
+export type ModoDocumento = "leer" | "organizar" | "firmar" | "editar";
 
 export const pestanaDeModo = (m: ModoDocumento): IdPestanaCinta => (m === "leer" ? "inicio" : m);
-export const modoDePestana = (p: IdPestanaCinta): ModoDocumento => (p === "organizar" || p === "firmar" ? p : "leer");
+export const modoDePestana = (p: IdPestanaCinta): ModoDocumento => (p === "organizar" || p === "firmar" || p === "editar" ? p : "leer");

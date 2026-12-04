@@ -7,7 +7,7 @@
 use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
 use crate::{
-    CampoDigital, DocId, DocInfo, FirmaCruda, FirmaPreparada, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RenderedPage,
+    BloqueTexto, CampoDigital, Ediciones, ResultadoEdicion, DocId, DocInfo, FirmaCruda, FirmaPreparada, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RectPt, RenderedPage,
     SearchHit, TextoFecha,
 };
 use std::path::PathBuf;
@@ -219,6 +219,43 @@ impl Engine {
         crls: Vec<Vec<u8>>,
     ) -> Result<Vec<u8>, EngineError> {
         self.ejecutar(move |_| crate::firma_digital::agregar_dss(&bytes, contrasena.as_deref(), &certs, &ocsps, &crls))
+    }
+
+    /// Bloques de texto (párrafos) de la página `pagina` (base 0) para editarlos, en coordenadas de vista. Solo las
+    /// líneas que se ven horizontales.
+    pub fn bloques_texto(&self, id: DocId, pagina: u32) -> Result<Vec<BloqueTexto>, EngineError> {
+        self.ejecutar(move |e| {
+            let doc = e.doc(id)?;
+            doc.comprobar_pagina(pagina)?;
+            crate::editar::bloques(&doc.pdf, pagina)
+        })
+    }
+
+    /// Color de fondo alrededor de `rect` (vista): el más común en su borde de afuera, dentro de la página. Si nada
+    /// cae dentro de la página o `rect` no es finito, blanco.
+    pub fn color_fondo(&self, id: DocId, pagina: u32, rect: RectPt) -> Result<[u8; 3], EngineError> {
+        self.ejecutar(move |e| {
+            let doc = e.doc(id)?;
+            doc.comprobar_pagina(pagina)?;
+            crate::editar::color_fondo(&doc.pdf, pagina, &rect)
+        })
+    }
+
+    /// Texto seleccionado entre los puntos `a` y `b` (vista): un cuadrilátero por tramo de línea,
+    /// `[x0,y0, x1,y1, x2,y2, x3,y3]` (arriba izq., arriba der., abajo izq., abajo der.).
+    pub fn seleccion_texto(&self, id: DocId, pagina: u32, a: (f32, f32), b: (f32, f32)) -> Result<Vec<[f32; 8]>, EngineError> {
+        self.ejecutar(move |e| {
+            let doc = e.doc(id)?;
+            doc.comprobar_pagina(pagina)?;
+            crate::editar::seleccion(&doc.pdf, pagina, a, b)
+        })
+    }
+
+    /// Escribe en `destino` una copia con las ediciones aplicadas (ver `editar/aplicar.rs`): textos nuevos, bloques
+    /// reescritos y tapas en el contenido de las páginas; marcas como anotaciones. Un PDF con firmas digitales solo
+    /// admite marcas, en un guardado incremental.
+    pub fn editar(&self, id: DocId, ediciones: Ediciones, destino: PathBuf) -> Result<ResultadoEdicion, EngineError> {
+        self.ejecutar(move |e| crate::editar::aplicar::editar(e, id, &ediciones, &destino))
     }
 
     /// (certificados, OCSP, CRL) del `/DSS` del documento abierto.

@@ -5,7 +5,9 @@ export type IdMenu =
   | "acerca" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
   | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar" | "salir"
   | "cintaInicio" | "cintaFirmar" | "dibujarFirma" | "importarFirma" | "lugaresFirma" | "guardarFirmado"
-  | "firmaDigital" | "verificarFirmas";
+  | "firmaDigital" | "verificarFirmas"
+  | "cintaEditar" | "agregarTexto" | "editarTexto" | "tapar" | "resaltar" | "subrayar" | "tachar" | "rectangulo" | "linea" | "flecha"
+  | "lapiz" | "nota" | "guardarEditado";
 export interface Item {
   id: IdMenu;
   texto: string;
@@ -81,6 +83,7 @@ export function definicionMenu(t: T): Submenu[] {
         { id: "cintaInicio", texto: t("menu.cintaInicio"), atajo: "CmdOrCtrl+Alt+1" },
         { id: "organizar", texto: t("menu.organizar"), atajo: "CmdOrCtrl+Alt+O" },
         { id: "cintaFirmar", texto: t("menu.cintaFirmar"), atajo: "CmdOrCtrl+Alt+S" },
+        { id: "cintaEditar", texto: t("menu.cintaEditar"), atajo: "CmdOrCtrl+Alt+E" },
         { predef: "Separator" },
         { predef: "Fullscreen" },
       ],
@@ -96,6 +99,27 @@ export function definicionMenu(t: T): Submenu[] {
         { predef: "Separator" },
         { id: "firmaDigital", texto: t("menu.firmaDigital") },
         { id: "verificarFirmas", texto: t("menu.verificarFirmas") },
+      ],
+    },
+    {
+      // Las mismas herramientas que la pestaña Editar de la cinta.
+      titulo: t("menu.editarPdf"),
+      items: [
+        { id: "agregarTexto", texto: t("menu.agregarTexto"), atajo: "CmdOrCtrl+Alt+T" },
+        { id: "editarTexto", texto: t("menu.editarTexto") },
+        { id: "tapar", texto: t("menu.tapar") },
+        { predef: "Separator" },
+        { id: "resaltar", texto: t("menu.resaltar") },
+        { id: "subrayar", texto: t("menu.subrayar") },
+        { id: "tachar", texto: t("menu.tachar") },
+        { predef: "Separator" },
+        { id: "rectangulo", texto: t("menu.rectangulo") },
+        { id: "linea", texto: t("menu.linea") },
+        { id: "flecha", texto: t("menu.flecha") },
+        { id: "lapiz", texto: t("menu.lapiz") },
+        { id: "nota", texto: t("menu.nota") },
+        { predef: "Separator" },
+        { id: "guardarEditado", texto: t("menu.guardarEditado") },
       ],
     },
     { titulo: t("menu.ventana"), items: [{ predef: "Minimize" }, { predef: "CloseWindow" }] },

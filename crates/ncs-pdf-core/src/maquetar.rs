@@ -17,13 +17,25 @@ pub(crate) struct Linea {
     pub fin_parrafo: bool,
 }
 
+#[cfg(test)]
 impl Linea {
     pub(crate) fn texto(&self) -> String {
         self.palabras.join(" ")
     }
 }
 
+/// Quita los espacios del final de una línea (quedan «colgando», como en `white-space: pre-wrap`: no se ven ni
+/// cuentan para alinear) y descuenta su ancho.
+fn sin_espacios_al_final(palabras: &mut Vec<String>, ancho: &mut f32, espacio: f32) {
+    while palabras.last().is_some_and(|p| p.is_empty()) {
+        palabras.pop();
+        *ancho = if palabras.is_empty() { 0.0 } else { *ancho - espacio };
+    }
+}
+
 /// Corta `texto` en líneas de `ancho_max` puntos como máximo. `medir` da el ancho de un texto en puntos.
+/// Los espacios se respetan como en la vista previa (`white-space: pre-wrap`): los seguidos y los del comienzo de un
+/// párrafo ocupan su ancho (cada espacio de más es una «palabra» vacía); los del final de una línea cuelgan.
 pub(crate) fn lineas(texto: &str, ancho_max: f32, medir: &dyn Fn(&str) -> f32) -> Vec<Linea> {
     let ancho_max = ancho_max.max(1.0);
     let espacio = medir(" ");
@@ -32,7 +44,17 @@ pub(crate) fn lineas(texto: &str, ancho_max: f32, medir: &dyn Fn(&str) -> f32) -
         let parrafo = parrafo.trim_end_matches('\r');
         let mut actual: Vec<String> = Vec::new();
         let mut ancho = 0.0f32;
-        for palabra in parrafo.split(' ').filter(|p| !p.is_empty()) {
+        // La línea en curso empezó por un corte (y no al comienzo del párrafo).
+        let mut cortada = false;
+        for palabra in parrafo.split(' ') {
+            if palabra.is_empty() {
+                // Un espacio de más. Nunca corta la línea (cuelga); al comienzo de una línea cortada no se ve.
+                if !(actual.is_empty() && cortada) {
+                    ancho = if actual.is_empty() { 0.0 } else { ancho + espacio };
+                    actual.push(String::new());
+                }
+                continue;
+            }
             let w = medir(palabra);
             let con = if actual.is_empty() { w } else { ancho + espacio + w };
             if con <= ancho_max + 0.01 {
@@ -40,16 +62,26 @@ pub(crate) fn lineas(texto: &str, ancho_max: f32, medir: &dyn Fn(&str) -> f32) -
                 ancho = con;
                 continue;
             }
-            if !actual.is_empty() {
+            if actual.iter().any(|p| !p.is_empty()) {
+                sin_espacios_al_final(&mut actual, &mut ancho, espacio);
                 out.push(Linea { palabras: std::mem::take(&mut actual), ancho, fin_parrafo: false });
                 ancho = 0.0;
+                cortada = true;
             }
-            if w <= ancho_max + 0.01 {
+            let con = if actual.is_empty() { w } else { ancho + espacio + w };
+            if con <= ancho_max + 0.01 {
                 actual.push(palabra.to_string());
-                ancho = w;
+                ancho = con;
                 continue;
             }
             // Más ancha que la caja: se corta por letras.
+            if !actual.is_empty() {
+                sin_espacios_al_final(&mut actual, &mut ancho, espacio);
+                if !actual.is_empty() {
+                    out.push(Linea { palabras: std::mem::take(&mut actual), ancho, fin_parrafo: false });
+                }
+                cortada = true;
+            }
             let mut trozo = String::new();
             for c in palabra.chars() {
                 let mut prueba = trozo.clone();
@@ -65,6 +97,7 @@ pub(crate) fn lineas(texto: &str, ancho_max: f32, medir: &dyn Fn(&str) -> f32) -
             ancho = medir(&trozo);
             actual.push(trozo);
         }
+        sin_espacios_al_final(&mut actual, &mut ancho, espacio);
         out.push(Linea { palabras: actual, ancho, fin_parrafo: true });
     }
     out
@@ -135,6 +168,24 @@ mod tests {
         assert_eq!(textos(&ls), ["aa bb cc", "dd"]);
         assert_eq!(posicion(&ls[0], 0.0, 9.0, Alineacion::Justificada), (0.0, 0.5));
         assert_eq!(posicion(&ls[1], 0.0, 9.0, Alineacion::Justificada), (0.0, 0.0));
+    }
+
+    #[test]
+    fn conserva_espacios_seguidos_y_al_empezar() {
+        // Como la vista previa (`white-space: pre-wrap`): los espacios seguidos y los del comienzo ocupan su ancho.
+        let ls = lineas("a  b", 10.0, &medir);
+        assert_eq!(textos(&ls), ["a  b"]);
+        assert_eq!(ls[0].ancho, 4.0);
+        let ls = lineas("  a\nb   c", 10.0, &medir);
+        assert_eq!(textos(&ls), ["  a", "b   c"]);
+        assert_eq!((ls[0].ancho, ls[1].ancho), (3.0, 5.0));
+        // Al cortar, los espacios quedan colgando al final de la línea: no se ven, no empujan ni empiezan la siguiente.
+        let ls = lineas("aa  bb", 3.0, &medir);
+        assert_eq!(textos(&ls), ["aa", "bb"]);
+        assert_eq!(ls[0].ancho, 2.0);
+        let ls = lineas("aa   ", 10.0, &medir);
+        assert_eq!(textos(&ls), ["aa"]);
+        assert_eq!(ls[0].ancho, 2.0);
     }
 
     #[test]

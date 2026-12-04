@@ -19,3 +19,18 @@ Se revisan al cerrar cada etapa; Nico decide si alguna sube.
 | 2026-12-04 | Análisis fino de los cambios posteriores a una firma (qué objetos cambiaron, como pyHanko) en vez de contar revisiones. | Pendiente |
 | 2026-12-04 | Verificar la revocación al validar (con permiso del usuario para usar la red). | Pendiente |
 | 2026-12-04 | Firma digital visible con una firma colocada girada: hoy la apariencia de la firma digital se dibuja derecha (se ignora el giro). | Pendiente |
+| 2026-12-04 | Tapar y editar en PDF etiquetados: quitar también el `/ActualText`/`/Alt`/`/E` del contenido, de `/Properties` y de la estructura (MuPDF solo corregía la estructura, con un error). | Hecho (etapa 5): se quita de toda la página tocada (se pierde su texto alternativo) |
+| 2026-12-04 | Quitar el texto alternativo solo de lo que cae bajo la tapa (hoy, de toda la página tocada) y también dentro de los XObject de formulario. | Pendiente |
+| 2026-12-04 | Editar un PDF con firmas digitales haciendo una «copia sin firmas» (hoy solo se le agregan marcas). | Pendiente |
+| 2026-12-04 | Letras compatibles en métricas (Carlito por Calibri, Liberation por Arial/Times New Roman) cuando la letra original de un párrafo no sirve, en vez de Helvetica/Times/Courier. | Pendiente |
+| 2026-12-04 | Letras con todo Unicode (Identity-H) para escribir lo que WinAnsi no tiene (hoy sale «?», con aviso previo). | Pendiente |
+| 2026-12-04 | Editar un párrafo conservando estilos mezclados (una palabra en negrita, un superíndice); hoy queda con el estilo dominante. | Pendiente |
+| 2026-12-04 | Separar en bloques las celdas de una tabla y lo que sigue debajo: hoy una fila (y a veces el párrafo siguiente) se lee como un solo párrafo, y editarla junta las celdas. | Pendiente |
+| 2026-12-04 | Cuando un párrafo editado crece, mover lo que sigue (o al menos avisar que lo pisa); hoy se ve solo en la vista previa. | Pendiente |
+| 2026-12-04 | Tapar: recortar los trazos cubiertos en parte (hoy se conservan enteros; los cubiertos por completo sí se borran). | Pendiente |
+| 2026-12-04 | Resaltar/subrayar arrastrando desde un margen lejano (más de 36 pt del texto): hoy no selecciona nada. | Pendiente |
+| 2026-12-04 | ⌘Z mientras se escribe en un cuadro o párrafo: hoy depende de `execCommand` de WebKit y puede no deshacer letra por letra. | Pendiente |
+| 2026-12-04 | Tapar una anotación con respuestas en otras páginas: las respuestas conservan su propio texto (la principal sí se vacía). | Pendiente |
+| 2026-12-04 | Lugar de firma en «Firma del cliente: ____ Fecha: ____» (guiones bajos de texto con dos etiquetas en la misma línea, como lo escribe LibreOffice): hoy no se detecta. | Pendiente |
+| 2026-12-04 | Quitar el texto alternativo también de diccionarios anidados dentro de un diccionario de propiedades del contenido (`<< /MCID 1 /X << /ActualText (…) >> >> BDC`); hoy se copian tal cual. | Pendiente |
+| 2026-12-04 | No quitar el texto alternativo de otras páginas: hoy se quita de `/Properties` compartidos y de los elementos de estructura ancestros (sección, tabla) de la página tocada, que pueden abarcar otras páginas (pérdida de accesibilidad allí). | Pendiente |

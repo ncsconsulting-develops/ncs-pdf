@@ -12,7 +12,7 @@
 //! Las posiciones llegan en coordenadas de vista y se llevan al espacio PDF con la inversa de `ctm` de la página.
 
 use crate::componer::escribir_atomico;
-use crate::doc::campos_de_firma;
+use crate::doc::{campos_de_firma, docmdp};
 use crate::engine::Estado;
 use crate::geometria::{num, Mat};
 use crate::{DocId, EngineError, Estampa, ModoFirma, RectPt, TextoFecha};
@@ -57,7 +57,7 @@ pub(crate) fn estampar(
     }
     let (_, firmas_digitales) = campos_de_firma(&pdf);
     // Un PDF certificado que no admite anotaciones (DocMDP P=1 o P=2) quedaría con la certificación rota.
-    if matches!(permiso_docmdp(&pdf), Some(1 | 2)) {
+    if matches!(docmdp(&pdf), Some(1 | 2)) {
         return Err(EngineError::Certificado);
     }
 
@@ -109,21 +109,6 @@ pub(crate) fn estampar(
     pdf.write_to_with_options(&mut bytes, opciones)?;
     escribir_atomico(destino, &bytes)?;
     Ok(modo)
-}
-
-/// `/P` de la firma de certificación (DocMDP) del documento, si tiene una. Sin `/P` vale 2 (PDF 32000-1 §12.8.2.2).
-pub(crate) fn permiso_docmdp(pdf: &PdfDocument) -> Option<i32> {
-    let sig = pdf.catalog().ok()?.get_dict("Perms").ok()??.get_dict("DocMDP").ok()??;
-    let refs = sig.get_dict("Reference").ok()??;
-    for i in 0..refs.len().ok()? as i32 {
-        let r = refs.get_array(i).ok()??;
-        let metodo = r.get_dict("TransformMethod").ok()?.and_then(|m| m.as_name().ok());
-        if metodo.as_deref() == Some(b"DocMDP".as_slice()) {
-            let p = r.get_dict("TransformParams").ok()?.and_then(|t| t.get_dict("P").ok().flatten()).and_then(|p| p.as_int().ok());
-            return Some(p.unwrap_or(2));
-        }
-    }
-    Some(2)
 }
 
 /// Matriz que dibuja la imagen (cuadrado unidad) en `r` (vista), girada `grados` (horario, como se ve) alrededor de
@@ -211,38 +196,49 @@ fn en_contenido(
     xobjetos: &BTreeMap<usize, PdfObject>,
     fuente: Option<&PdfObject>,
 ) -> Result<(), EngineError> {
-    // Recursos propios de la página (pueden venir heredados o compartidos con otras: se copian).
-    let mut recursos = match pagina.get_dict_inheritable("Resources")? {
-        Some(r) => r.copy_dict()?,
-        None => pdf.new_dict()?,
-    };
-    let mut xobj = match recursos.get_dict("XObject")? {
-        Some(x) => x.copy_dict()?,
-        None => pdf.new_dict()?,
-    };
+    let mut recursos = recursos_propios(pdf, pagina)?;
     let mut nombres = BTreeMap::new();
     for e in estampas {
         if nombres.contains_key(&e.imagen) {
             continue;
         }
-        let nombre = nombre_libre(Some(&xobj), &format!("{PREFIJO}{}", e.imagen))?;
-        xobj.dict_put(nombre.as_str(), xobjetos[&e.imagen].try_clone()?)?;
+        let nombre = agregar_recurso(pdf, &mut recursos, "XObject", &format!("{PREFIJO}{}", e.imagen), &xobjetos[&e.imagen])?;
         nombres.insert(e.imagen, nombre);
     }
-    recursos.dict_put("XObject", xobj)?;
     let mut nombre_fuente = FUENTE.to_string();
     if let Some(f) = fuente.filter(|_| !textos.is_empty()) {
-        let mut fuentes = match recursos.get_dict("Font")? {
-            Some(x) => x.copy_dict()?,
-            None => pdf.new_dict()?,
-        };
-        nombre_fuente = nombre_libre(Some(&fuentes), FUENTE)?;
-        fuentes.dict_put(nombre_fuente.as_str(), f.try_clone()?)?;
-        recursos.dict_put("Font", fuentes)?;
+        nombre_fuente = agregar_recurso(pdf, &mut recursos, "Font", FUENTE, f)?;
     }
     pagina.dict_put("Resources", recursos)?;
+    agregar_contenido(pdf, pagina, &operadores(inv, estampas, textos, &nombres, &nombre_fuente))
+}
 
-    let ops = format!("Q\n{}", operadores(inv, estampas, textos, &nombres, &nombre_fuente));
+/// Recursos propios de la página, para agregarle cosas: pueden venir heredados o compartidos con otras páginas, así
+/// que se copian. Se guardan con `pagina.dict_put("Resources", …)`.
+pub(crate) fn recursos_propios(pdf: &PdfDocument, pagina: &PdfObject) -> Result<PdfObject, EngineError> {
+    Ok(match pagina.get_dict_inheritable("Resources")? {
+        Some(r) => r.copy_dict()?,
+        None => pdf.new_dict()?,
+    })
+}
+
+/// Agrega `objeto` a `recursos[tipo]` (`Font`, `XObject`…) con un nombre libre que empieza con `base`, y lo devuelve.
+/// El subdiccionario se copia (puede estar compartido).
+pub(crate) fn agregar_recurso(pdf: &PdfDocument, recursos: &mut PdfObject, tipo: &str, base: &str, objeto: &PdfObject) -> Result<String, EngineError> {
+    let mut dic = match recursos.get_dict(tipo)? {
+        Some(x) => x.copy_dict()?,
+        None => pdf.new_dict()?,
+    };
+    let nombre = nombre_libre(Some(&dic), base)?;
+    dic.dict_put(nombre.as_str(), objeto.try_clone()?)?;
+    recursos.dict_put(tipo, dic)?;
+    Ok(nombre)
+}
+
+/// Deja el contenido original de la página entre `q` y `Q` (así un estado gráfico sin cerrar no deforma lo nuevo) y
+/// agrega `ops` en un flujo nuevo al final.
+pub(crate) fn agregar_contenido(pdf: &mut PdfDocument, pagina: &mut PdfObject, ops: &str) -> Result<(), EngineError> {
+    let ops = format!("Q\n{ops}");
     let antes = pdf.add_stream(&Buffer::from_bytes(b"q\n")?, None, false)?;
     let despues = pdf.add_stream(&Buffer::from_bytes(ops.as_bytes())?, None, false)?;
     let mut contenidos = pdf.new_array()?;

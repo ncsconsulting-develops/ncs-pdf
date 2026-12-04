@@ -24,7 +24,7 @@ impl Drop for Turno {
 }
 
 #[cfg(target_os = "macos")]
-mod macos;
+pub(crate) mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::imprimir_pdf;
 

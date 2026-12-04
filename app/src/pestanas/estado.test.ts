@@ -2,11 +2,12 @@
 // Copyright (C) 2026 NCS Developer
 import { describe, expect, test } from "vitest";
 import { borrar, desdeDocumento, seleccionar } from "../organizador/receta";
-import { cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Estado } from "./estado";
+import { cambiosEditar, cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
 import { vacio as firmarVacio } from "../firmar/estado";
+import { agregar as agregarEdicion, vacio as editarVacio } from "../editar/estado";
 
-const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false, cifrado: false, firmas_digitales: false };
+const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false, cifrado: false, firmas_digitales: false, permite_editar: true, permite_anotar: true, docmdp: null };
 
 function con(...acciones: Parameters<typeof reducir>[1][]): Estado {
   return acciones.reduce(reducir, inicial);
@@ -238,4 +239,37 @@ test("cambios de cada tipo por separado (para no perder unos al guardar los otro
   expect([cambiosOrganizar(e.pestanas[0]), cambiosFirmar(e.pestanas[0])]).toEqual([true, false]);
   e = reducir(e, { tipo: "firmas", clave: "a", firmar: { ...firmarVacio(), colocadas: [{ clave: "c", firma: "f", pagina: 0, caja: { x: 0, y: 0, ancho: 1, alto: 1 }, fecha: false, rotacion: 0 }] } });
   expect([cambiosOrganizar(e.pestanas[0]), cambiosFirmar(e.pestanas[0])]).toEqual([true, true]);
+});
+
+describe("editar", () => {
+  const lista = () => con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "lista", clave: "a", id: 1, info });
+  const tapa = { clave: "t1", tipo: "tapa" as const, pagina: 0, rect: { x0: 0, y0: 0, x1: 10, y1: 10 }, color: [255, 255, 255] as [number, number, number], borrar: true };
+
+  test("entrar a editar: modo editar con las ediciones vacías", () => {
+    const e = reducir(lista(), { tipo: "editar", clave: "a" });
+    expect(e.pestanas[0].modo).toBe("editar");
+    expect(e.pestanas[0].editar).toEqual(editarVacio());
+    expect(reducir(con({ tipo: "abrir", clave: "b", ruta: "/b.pdf" }), { tipo: "editar", clave: "b" }).pestanas[0].modo).toBe("leer");
+  });
+
+  test("lo editado cuenta como cambios, se conserva al cambiar de pestaña y se vacía al guardar o recargar", () => {
+    let e = reducir(lista(), { tipo: "editar", clave: "a" });
+    expect(conCambios(e.pestanas[0])).toBe(false);
+    e = reducir(e, { tipo: "ediciones", clave: "a", editar: agregarEdicion(editarVacio(), tapa) });
+    expect(cambiosEditar(e.pestanas[0])).toBe(true);
+    expect(conCambios(e.pestanas[0])).toBe(true);
+    expect([cambiosOrganizar(e.pestanas[0]), cambiosFirmar(e.pestanas[0])]).toEqual([false, false]);
+    e = reducir(e, { tipo: "leer", clave: "a" });
+    e = reducir(e, { tipo: "editar", clave: "a" });
+    expect(e.pestanas[0].editar?.elementos).toHaveLength(1);
+    expect(reducir(e, { tipo: "editado", clave: "a" }).pestanas[0].editar?.elementos).toEqual([]);
+    const r = reducir(e, { tipo: "recargar", clave: "a" }).pestanas[0];
+    expect(r.editar).toBeNull();
+    expect(conCambios(r)).toBe(false);
+  });
+
+  test("una composición nueva no se edita", () => {
+    const e = con({ tipo: "composicion", clave: "c", titulo: "x", organizar: { ...desdeDocumento(0, 0) }, extras: [] }, { tipo: "editar", clave: "c" });
+    expect(e.pestanas[0].modo).toBe("organizar");
+  });
 });

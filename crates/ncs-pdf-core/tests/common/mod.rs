@@ -298,6 +298,21 @@ pub fn pdf_una_pagina(contenido: &str, pagina_extra: &str, catalogo_extra: &str,
     armar_pdf(&objs, 1, "")
 }
 
+/// Como `pdf_una_pagina`, con `fuentes` como contenido del diccionario `/Font` de la página (p. ej.
+/// `/F1 3 0 R /F2 6 0 R`; el objeto 3 es Helvetica WinAnsi) y objetos extra desde el número 6.
+pub fn pdf_una_pagina_fuentes(contenido: &str, fuentes: &str, pagina_extra: &str, extra: &[&str]) -> Vec<u8> {
+    let mut objs = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [4 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << {fuentes} >> >> /Contents 5 0 R {pagina_extra}>>")
+            .into_bytes(),
+        flujo(contenido),
+    ];
+    objs.extend(extra.iter().map(|o| o.as_bytes().to_vec()));
+    armar_pdf(&objs, 1, "")
+}
+
 /// Contenido de un contrato con lugares de firma de todo tipo (coordenadas PDF, A4):
 /// - línea de guiones en (72, 642) con «Firma del trabajador» y un RUT debajo;
 /// - «Firma: ____________» en (330, 642);
@@ -396,6 +411,23 @@ pub fn qpdf_check(ruta: &std::path::Path) -> Option<(bool, String)> {
     Some((out.status.code() == Some(0), texto))
 }
 
+/// Los bytes del PDF con todos los flujos descomprimidos y sin flujos de objetos (`qpdf --qdf
+/// --object-streams=disable`), para buscar texto que un flujo comprimido escondería. `None` si qpdf no está.
+pub fn descomprimido(ruta: &std::path::Path) -> Option<Vec<u8>> {
+    let qpdf = ["/opt/homebrew/bin/qpdf", "/usr/local/bin/qpdf", "/usr/bin/qpdf"].into_iter().find(|p| std::path::Path::new(p).exists())?;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let salida = dir.path().join("qdf.pdf");
+    let out = std::process::Command::new(qpdf)
+        .args(["--qdf", "--object-streams=disable", "--decode-level=all"])
+        .arg(ruta)
+        .arg(&salida)
+        .output()
+        .ok()?;
+    // 0: bien; 3: con advertencias (el archivo se escribió igual).
+    assert!(matches!(out.status.code(), Some(0 | 3)), "qpdf --qdf falló: {}", String::from_utf8_lossy(&out.stderr));
+    Some(std::fs::read(&salida).expect("salida de qpdf"))
+}
+
 /// Cuántas veces aparece `aguja` en `bytes`.
 pub fn contar(bytes: &[u8], aguja: &[u8]) -> usize {
     bytes.windows(aguja.len()).filter(|w| *w == aguja).count()
@@ -471,4 +503,118 @@ pub fn png_mitad(w: u32, h: u32) -> Vec<u8> {
         enc.write_header().unwrap().write_image_data(&datos).unwrap();
     }
     salida
+}
+
+/// Como `pdf_una_pagina`, con `recursos` como contenido del diccionario `/Resources` de la página (p. ej.
+/// `/Font << /F1 3 0 R >> /XObject << /Im1 6 0 R >>`; el objeto 3 es Helvetica WinAnsi) y objetos extra desde el 6.
+pub fn pdf_una_pagina_recursos(contenido: &str, recursos: &str, pagina_extra: &str, extra: &[&str]) -> Vec<u8> {
+    let mut objs = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [4 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << {recursos} >> /Contents 5 0 R {pagina_extra}>>")
+            .into_bytes(),
+        flujo(contenido),
+    ];
+    objs.extend(extra.iter().map(|o| o.as_bytes().to_vec()));
+    armar_pdf(&objs, 1, "")
+}
+
+/// Imagen de 2 × 2 píxeles negros (gris, sin comprimir), para dibujarla estirada con `cm`.
+pub const IMAGEN_NEGRA: &str =
+    "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 9 >>\nstream\n00000000>\nendstream";
+
+/// PDF de una página con `texto` escrito con una letra compuesta recortada, como la que dejan Word o LibreOffice:
+/// Type0 `Identity-H` (Noto Sans incrustada, llamada `ABCDEF+NotoSans`) con un `/ToUnicode` que solo tiene los
+/// caracteres de `texto`, sin el espacio (las palabras se separan moviendo la posición, como hacen algunos
+/// generadores). El texto va en (72, 700) a 14 pt con el recurso `/F2`; `/F1` es Helvetica.
+pub fn pdf_fuente_recortada(texto: &str) -> Vec<u8> {
+    use mupdf::pdf::{PdfDocument, PdfWriteOptions};
+    use mupdf::Font;
+    let datos = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/fuentes/NotoSans-Regular.ttf")).expect("Noto Sans");
+    let letra = Font::from_bytes("NotoSans", &datos).expect("letra");
+    let cid = |c: char| letra.encode_character(c as i32).expect("glifo");
+    let palabras: Vec<String> =
+        texto.split(' ').map(|p| format!("<{}>", p.chars().map(|c| format!("{:04X}", cid(c))).collect::<String>())).collect();
+    let contenido = format!("BT /F2 14 Tf 72 700 Td [{}] TJ ET", palabras.join(" -260 "));
+    let mut doc = PdfDocument::from_bytes(&pdf_una_pagina(&contenido, "", "", &[])).expect("base");
+    let mut fuente = doc.add_font(&letra).expect("Type0");
+    let caracteres: std::collections::BTreeSet<char> = texto.chars().filter(|c| *c != ' ').collect();
+    let mut cmap = String::from(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Parcial def /CMapType 2 def\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
+    );
+    cmap += &format!("{} beginbfchar\n", caracteres.len());
+    for c in caracteres {
+        cmap += &format!("<{:04X}> <{:04X}>\n", cid(c), c as u32);
+    }
+    cmap += "endbfchar endcmap CMapName currentdict /CMap defineresource pop end end";
+    let mut tu = doc.add_object(&doc.new_dict().unwrap()).unwrap();
+    tu.write_stream_string(&cmap).unwrap();
+    fuente.dict_put("ToUnicode", tu).unwrap();
+    fuente.dict_put("BaseFont", doc.new_name("ABCDEF+NotoSans").unwrap()).unwrap();
+    let mut desc = fuente.get_dict("DescendantFonts").unwrap().unwrap().get_array(0).unwrap().unwrap();
+    desc.dict_put("BaseFont", doc.new_name("ABCDEF+NotoSans").unwrap()).unwrap();
+    let pagina = doc.find_page(0).unwrap();
+    let mut fuentes = pagina.get_dict("Resources").unwrap().unwrap().get_dict("Font").unwrap().unwrap();
+    fuentes.dict_put("F2", fuente).unwrap();
+    let mut salida = Vec::new();
+    doc.write_to_with_options(&mut salida, PdfWriteOptions::default()).expect("escribir");
+    salida
+}
+
+/// Texto de todas las páginas según MuPDF.
+pub fn texto_mupdf(bytes: &[u8]) -> String {
+    use mupdf::pdf::PdfDocument;
+    let doc = PdfDocument::from_bytes(bytes).expect("abrir");
+    let mut out = String::new();
+    for i in 0..doc.page_count().unwrap() {
+        let tp = doc.load_page(i).unwrap().to_text_page(mupdf::TextPageFlags::empty()).unwrap();
+        out.push_str(&tp.to_text().unwrap());
+        out.push('\n');
+    }
+    out
+}
+
+/// Texto según `pdftotext` (poppler), si está instalado.
+pub fn texto_poppler(ruta: &std::path::Path) -> Option<String> {
+    let exe = ["/opt/homebrew/bin/pdftotext", "/usr/local/bin/pdftotext", "/usr/bin/pdftotext"].into_iter().find(|p| std::path::Path::new(p).exists())?;
+    let out = std::process::Command::new(exe).arg(ruta).arg("-").output().ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Salida de `pdffonts` (poppler), si está instalado.
+pub fn pdffonts(ruta: &std::path::Path) -> Option<String> {
+    let exe = ["/opt/homebrew/bin/pdffonts", "/usr/local/bin/pdffonts", "/usr/bin/pdffonts"].into_iter().find(|p| std::path::Path::new(p).exists())?;
+    let out = std::process::Command::new(exe).arg(ruta).output().ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// PDF etiquetado de dos páginas con texto alternativo por todos lados (A4). Página 0: «Cuenta 0042-7781-9930» en
+/// (72, 730) marcado con `/ActualText` en el contenido y en su elemento de estructura (igual al texto, el caso en que
+/// MuPDF lo recorta), «Texto publico» en (72, 600) y «Otro» en (72, 500) con sus propiedades en `/Properties` y una
+/// expansión `/E`. Página 1: «Hoja dos», una figura con `/Alt` y `/ActualText` en el contenido y en la estructura
+/// (control: nadie la toca).
+pub fn pdf_etiquetado() -> Vec<u8> {
+    let objs: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 9 0 R /MarkInfo << /Marked true >> >>".to_vec(),
+        b"<< /Type /Pages /Count 2 /Kids [4 0 R 6 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> /Properties << /Pr0 13 0 R >> >> /Contents 5 0 R /StructParents 0 >>".to_vec(),
+        flujo(
+            "/Span <</MCID 0 /ActualText (Cuenta SECRETO-EN-CONTENIDO 0042-7781-9930)>> BDC BT /F1 12 Tf 72 730 Td (Cuenta 0042-7781-9930) Tj ET EMC \
+             /P <</MCID 1>> BDC BT /F1 12 Tf 72 600 Td (Texto publico) Tj ET EMC \
+             /Span /Pr0 BDC BT /F1 12 Tf 72 500 Td (Otro) Tj ET EMC",
+        ),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R /StructParents 1 >>".to_vec(),
+        flujo("/Figure <</MCID 0 /Alt (ALT-CONTENIDO-HOJA-DOS)>> BDC BT /F1 12 Tf 72 730 Td (Hoja dos) Tj ET EMC"),
+        b"<< >>".to_vec(),
+        b"<< /Type /StructTreeRoot /K [10 0 R 11 0 R 12 0 R 14 0 R] /ParentTree << /Nums [0 [10 0 R 11 0 R 12 0 R] 1 [14 0 R]] >> /ParentTreeNextKey 2 >>".to_vec(),
+        b"<< /Type /StructElem /S /Span /P 9 0 R /Pg 4 0 R /K 0 /ActualText (Cuenta 0042-7781-9930) >>".to_vec(),
+        b"<< /Type /StructElem /S /P /P 9 0 R /Pg 4 0 R /K 1 /Alt (Alternativo de la hoja uno) >>".to_vec(),
+        b"<< /Type /StructElem /S /Span /P 9 0 R /Pg 4 0 R /K 2 /E (EXPANSION-SECRETA) >>".to_vec(),
+        b"<< /MCID 2 /ActualText (SECRETO-EN-PROPIEDADES) >>".to_vec(),
+        b"<< /Type /StructElem /S /Figure /P 9 0 R /Pg 6 0 R /K 0 /Alt (ALT-ESTRUCTURA-HOJA-DOS) /ActualText (AT-ESTRUCTURA-HOJA-DOS) >>".to_vec(),
+    ];
+    armar_pdf(&objs, 1, "")
 }

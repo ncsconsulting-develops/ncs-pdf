@@ -5,7 +5,7 @@
 
 use crate::{DocInfo, EngineError, OutlineItem, PageSize, RectPt, RenderedPage, SearchHit};
 use mupdf::{Colorspace, ImageFormat, Matrix};
-use mupdf::pdf::PdfDocument;
+use mupdf::pdf::{PdfDocument, Permission};
 use mupdf::MetadataName;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -83,7 +83,21 @@ impl Doc {
         let title = self.pdf.metadata(MetadataName::Title).ok().filter(|t| !t.trim().is_empty());
         let (firmado, firmas_digitales) = campos_de_firma(&self.pdf);
         let cifrado = self.pdf.trailer().ok().and_then(|t| t.get_dict("Encrypt").ok().flatten()).is_some();
-        let info = DocInfo { page_count: n, pages, title, path: self.path.clone(), firmado, anotaciones, cifrado, firmas_digitales };
+        let (permite_editar, permite_anotar) = permisos(&self.pdf);
+        let docmdp = docmdp(&self.pdf);
+        let info = DocInfo {
+            page_count: n,
+            pages,
+            title,
+            path: self.path.clone(),
+            firmado,
+            anotaciones,
+            cifrado,
+            firmas_digitales,
+            permite_editar,
+            permite_anotar,
+            docmdp,
+        };
         self.info = Some(info.clone());
         Ok(info)
     }
@@ -111,6 +125,15 @@ impl Doc {
         let mut png = Vec::new();
         pix.write_to(&mut png, ImageFormat::PNG)?;
         Ok(RenderedPage { width: pix.width(), height: pix.height(), png })
+    }
+
+    /// Comprueba que el documento esté abierto (sin contraseña pendiente) y que exista la página (base 0).
+    pub(crate) fn comprobar_pagina(&mut self, pagina: u32) -> Result<(), EngineError> {
+        let count = self.info()?.page_count;
+        if pagina >= count {
+            return Err(EngineError::PageOutOfRange { page: pagina, count });
+        }
+        Ok(())
     }
 
     /// Busca `consulta` en todas las páginas (máx. `MAX_RESULTADOS` en total).
@@ -187,6 +210,50 @@ impl Doc {
         }
         Ok(self.pdf.outlines()?.iter().map(convertir).collect())
     }
+}
+
+/// Restricciones del autor: (¿deja modificar?, ¿deja anotar?), según `/P` de `/Encrypt`. Sin cifrar, todo.
+/// El envoltorio de MuPDF no dice si se abrió con la contraseña de propietario (que levanta las restricciones):
+/// se respetan igual.
+pub(crate) fn permisos(pdf: &PdfDocument) -> (bool, bool) {
+    let p = pdf
+        .trailer()
+        .ok()
+        .and_then(|t| t.get_dict("Encrypt").ok().flatten())
+        .and_then(|e| e.get_dict("P").ok().flatten())
+        .and_then(|p| p.as_int().ok());
+    match p {
+        Some(p) => {
+            let p = p as u32;
+            (p & Permission::MODIFY.bits() != 0, p & Permission::ANNOTATE.bits() != 0)
+        }
+        None => (true, true),
+    }
+}
+
+/// `P` de la certificación DocMDP (`/Perms /DocMDP` → `/Reference` con `/TransformMethod /DocMDP`); 2 si no lo dice.
+/// La única fuente: la usan la interfaz (`info.docmdp`), la firma visual, la digital y la edición.
+pub(crate) fn docmdp(pdf: &PdfDocument) -> Option<i32> {
+    let firma = pdf.catalog().ok()?.get_dict("Perms").ok()??.get_dict("DocMDP").ok()??;
+    let refs = firma.get_dict("Reference").ok().flatten();
+    let n = refs.as_ref().map(|r| r.len().unwrap_or(0)).unwrap_or(0);
+    for i in 0..n as i32 {
+        let Some(r) = refs.as_ref().and_then(|r| r.get_array(i).ok().flatten()) else { continue };
+        let metodo = r.get_dict("TransformMethod").ok().flatten().and_then(|m| m.as_name().ok());
+        if metodo.as_deref() != Some(b"DocMDP".as_slice()) {
+            continue;
+        }
+        let p = r
+            .get_dict("TransformParams")
+            .ok()
+            .flatten()
+            .and_then(|t| t.get_dict("P").ok().flatten())
+            .and_then(|p| p.as_int().ok())
+            .unwrap_or(2);
+        return Some(p);
+    }
+    // Una entrada /DocMDP sin referencia legible: certificado igual (lo más prudente, sin cambios de contenido).
+    Some(2)
 }
 
 /// ¿El AcroForm tiene algún campo `/FT /Sig`, y alguno ya firmado (con `/V`)? Recorre `/Kids` en profundidad,

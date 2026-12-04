@@ -2,6 +2,7 @@
 // Copyright (C) 2026 NCS Developer
 import type { DocId, DocInfo, EngineError } from "../api";
 import type { ModoDocumento } from "../cinta/definicion";
+import { hayCambios as hayEdiciones, vacio as editarVacio, type Editar } from "../editar/estado";
 import { vacio as firmarVacio, type Firmar } from "../firmar/estado";
 import { desdeDocumento, hayCambios, type Organizar } from "../organizador/receta";
 
@@ -19,7 +20,7 @@ export interface Pestana {
   zoom: number;
   /** Sube cada vez que hay que llevar el visor a `pagina` (miniatura, búsqueda, campo de página). */
   salto: number;
-  /** Pestaña de la cinta en uso: leer (Inicio), organizar o firmar. */
+  /** Pestaña de la cinta en uso: leer (Inicio), organizar, firmar o editar. */
   modo: ModoDocumento;
   /** Receta del organizador (null hasta que se entra a organizar, y otra vez después de guardar). */
   organizar: Organizar | null;
@@ -27,6 +28,8 @@ export interface Pestana {
   extras: DocId[];
   /** Firmas colocadas y todavía no guardadas (null hasta que se entra a firmar). */
   firmar: Firmar | null;
+  /** Lo escrito y editado todavía sin guardar (null hasta que se entra a editar). */
+  editar: Editar | null;
 }
 
 export interface Estado {
@@ -50,6 +53,9 @@ export type Accion =
   | { tipo: "firmar"; clave: string }
   | { tipo: "firmas"; clave: string; firmar: Firmar }
   | { tipo: "firmado"; clave: string }
+  | { tipo: "editar"; clave: string }
+  | { tipo: "ediciones"; clave: string; editar: Editar }
+  | { tipo: "editado"; clave: string }
   | { tipo: "extras"; clave: string; id: DocId }
   | { tipo: "guardado"; clave: string }
   | { tipo: "recargar"; clave: string }
@@ -63,8 +69,8 @@ function cambiar(e: Estado, clave: string, f: (p: Pestana) => Pestana): Estado {
   return { ...e, pestanas: e.pestanas.map((p) => (p.clave === clave ? f(p) : p)) };
 }
 
-const base: Pick<Pestana, "id" | "pagina" | "zoom" | "salto" | "modo" | "organizar" | "extras" | "firmar"> = {
-  id: null, pagina: 0, zoom: 1, salto: 0, modo: "leer", organizar: null, extras: [], firmar: null,
+const base: Pick<Pestana, "id" | "pagina" | "zoom" | "salto" | "modo" | "organizar" | "extras" | "firmar" | "editar"> = {
+  id: null, pagina: 0, zoom: 1, salto: 0, modo: "leer", organizar: null, extras: [], firmar: null, editar: null,
 };
 
 export function reducir(e: Estado, a: Accion): Estado {
@@ -125,6 +131,15 @@ export function reducir(e: Estado, a: Accion): Estado {
       return cambiar(e, a.clave, (p) => ({ ...p, firmar: a.firmar }));
     case "firmado":
       return cambiar(e, a.clave, (p) => ({ ...p, firmar: firmarVacio() }));
+    case "editar": {
+      const p = e.pestanas.find((x) => x.clave === a.clave);
+      if (!p || p.estado !== "lista" || !p.info || p.id == null) return e;
+      return cambiar(e, a.clave, (x) => ({ ...x, modo: "editar", editar: x.editar ?? editarVacio() }));
+    }
+    case "ediciones":
+      return cambiar(e, a.clave, (p) => ({ ...p, editar: a.editar }));
+    case "editado":
+      return cambiar(e, a.clave, (p) => ({ ...p, editar: editarVacio() }));
     case "extras":
       return cambiar(e, a.clave, (p) => ({ ...p, extras: [...p.extras, a.id] }));
     case "guardado":
@@ -144,10 +159,13 @@ export function reducir(e: Estado, a: Accion): Estado {
 
 export const existe = (e: Estado, clave: string) => e.pestanas.some((p) => p.clave === clave);
 
-/** ¿La pestaña tiene cambios sin guardar (páginas organizadas o firmas colocadas)? */
+/** ¿La pestaña tiene cambios sin guardar (páginas organizadas, firmas colocadas o texto y marcas)? */
 export function conCambios(p: Pestana): boolean {
-  return cambiosFirmar(p) || cambiosOrganizar(p);
+  return cambiosFirmar(p) || cambiosOrganizar(p) || cambiosEditar(p);
 }
+
+/** ¿Hay texto, tapas o marcas sin guardar? */
+export const cambiosEditar = (p: Pestana) => (p.editar ? hayEdiciones(p.editar) : false);
 
 /** ¿Hay firmas colocadas sin guardar? */
 export const cambiosFirmar = (p: Pestana) => (p.firmar?.colocadas.length ?? 0) > 0;

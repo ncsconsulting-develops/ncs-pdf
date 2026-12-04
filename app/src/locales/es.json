@@ -51,7 +51,10 @@
     "ImagenGrande": "La imagen es demasiado grande. Use una de menos de 50 megapíxeles.",
     "CertificadoSoloCampos": "El PDF está certificado y su autor solo permite firmar en los campos de firma que ya tiene. Coloque la firma sobre uno de ellos.",
     "ReservaChica": "La firma no cupo en el espacio reservado en el archivo.",
-    "CampoFirma": "No se encontró ese campo de firma vacío en el documento."
+    "CampoFirma": "No se encontró ese campo de firma vacío en el documento.",
+    "Firmado": "El PDF tiene firmas digitales: su contenido no se puede cambiar sin invalidarlas. Solo se pueden agregar marcas.",
+    "Restringido": "El autor del PDF no permite este cambio.",
+    "BloqueCambio": "El texto de la página cambió desde que se leyó. Cierre y vuelva a abrir el documento e inténtelo de nuevo."
   },
   "lateral": {
     "miniaturas": "Páginas",
@@ -107,7 +110,21 @@
     "lugaresFirma": "Mostrar los lugares de firma",
     "guardarFirmado": "Guardar firmado…",
     "firmaDigital": "Firmar con certificado…",
-    "verificarFirmas": "Firmas digitales"
+    "verificarFirmas": "Firmas digitales",
+    "cintaEditar": "Editar",
+    "editarPdf": "Editar PDF",
+    "agregarTexto": "Agregar texto",
+    "editarTexto": "Editar texto",
+    "tapar": "Tapar",
+    "resaltar": "Resaltar",
+    "subrayar": "Subrayar",
+    "tachar": "Tachar",
+    "rectangulo": "Rectángulo",
+    "linea": "Línea",
+    "flecha": "Flecha",
+    "lapiz": "Lápiz",
+    "nota": "Nota",
+    "guardarEditado": "Guardar editado…"
   },
   "organizar": {
     "barra": "Herramientas para organizar páginas",
@@ -179,7 +196,8 @@
       "leer": "Leer e imprimir",
       "organizar": "Organizar páginas",
       "firmar": "Firmar",
-      "convertir": "Convertir"
+      "convertir": "Convertir",
+      "editar": "Escribir y editar"
     },
     "herramientas": {
       "abrir": {
@@ -229,6 +247,18 @@
       "aPdf": {
         "titulo": "Convertir a PDF",
         "texto": "Desde Word, Excel, PowerPoint e imágenes."
+      },
+      "editarTexto": {
+        "titulo": "Editar texto",
+        "texto": "Cambie párrafos del documento en su lugar."
+      },
+      "agregarTexto": {
+        "titulo": "Agregar texto",
+        "texto": "Escriba donde quiera, con la letra que elija."
+      },
+      "anotar": {
+        "titulo": "Resaltar y anotar",
+        "texto": "Resalte, subraye, dibuje o deje notas."
       }
     },
     "recientes": "Recientes",
@@ -239,7 +269,10 @@
     "pista": {
       "extraer": "Seleccione las páginas (⌘ o ⇧ y clic) y elija «Extraer…».",
       "rotar": "Seleccione las páginas y elija ↻ (o la tecla R).",
-      "organizar": "Arrastre las páginas para reordenarlas. ⌫ borra la selección."
+      "organizar": "Arrastre las páginas para reordenarlas. ⌫ borra la selección.",
+      "editarTexto": "Haga clic en un párrafo para editarlo.",
+      "agregarTexto": "Haga clic en la página donde va el texto.",
+      "anotar": "Arrastre sobre el texto para resaltarlo."
     }
   },
   "cinta": {
@@ -367,6 +400,62 @@
       "firmaDigital": {
         "nombre": "Firmar con certificado",
         "ayuda": "Firmar digitalmente con un certificado (.p12/.pfx, Llavero o token USB)"
+      },
+      "agregarTexto": {
+        "nombre": "Texto",
+        "ayuda": "Agregar un cuadro de texto: haga clic donde va"
+      },
+      "editarTexto": {
+        "nombre": "Editar texto",
+        "ayuda": "Editar un párrafo del documento: haga clic en él (o doble clic sin herramienta)"
+      },
+      "tapar": {
+        "nombre": "Tapar",
+        "ayuda": "Tapar una zona arrastrando: lo de abajo se borra del archivo (salvo «Solo cubrir»)"
+      },
+      "resaltar": {
+        "nombre": "Resaltar",
+        "ayuda": "Resaltar texto: arrastre sobre él"
+      },
+      "subrayar": {
+        "nombre": "Subrayar",
+        "ayuda": "Subrayar texto: arrastre sobre él"
+      },
+      "tachar": {
+        "nombre": "Tachar",
+        "ayuda": "Tachar texto: arrastre sobre él"
+      },
+      "rectangulo": {
+        "nombre": "Rectángulo",
+        "ayuda": "Dibujar un rectángulo arrastrando"
+      },
+      "linea": {
+        "nombre": "Línea",
+        "ayuda": "Dibujar una línea arrastrando"
+      },
+      "flecha": {
+        "nombre": "Flecha",
+        "ayuda": "Dibujar una flecha arrastrando (la punta va donde suelta)"
+      },
+      "lapiz": {
+        "nombre": "Lápiz",
+        "ayuda": "Dibujar a mano alzada"
+      },
+      "nota": {
+        "nombre": "Nota",
+        "ayuda": "Poner una nota: haga clic donde va y escriba"
+      },
+      "deshacerEdicion": {
+        "nombre": "Deshacer",
+        "ayuda": "Deshacer (⌘Z)"
+      },
+      "rehacerEdicion": {
+        "nombre": "Rehacer",
+        "ayuda": "Rehacer (⇧⌘Z)"
+      },
+      "guardarEditado": {
+        "nombre": "Guardar editado",
+        "ayuda": "Guardar una copia con lo escrito y editado"
       }
     }
   },
@@ -562,5 +651,83 @@
     "Motor": "Error del documento",
     "Interno": "Error interno",
     "Revocado": "El certificado está revocado ({nombres}): no se firmó el documento."
+  },
+  "editar": {
+    "propiedades": "Propiedades de la edición",
+    "pista": "Elija una herramienta en la cinta. Doble clic en un párrafo para editarlo.",
+    "pistaEditarTexto": "Haga clic en un párrafo para editarlo. Esc termina.",
+    "titulos": {
+      "texto": "Texto seleccionado",
+      "textoProximo": "Próximo texto",
+      "tapa": "Tapa seleccionada",
+      "tapaProximo": "Próxima tapa",
+      "marca": "Marca seleccionada",
+      "marcaProximo": "Próxima marca"
+    },
+    "letra": "Letra",
+    "familias": {
+      "original": "Original",
+      "helvetica": "Helvetica",
+      "times": "Times",
+      "courier": "Courier",
+      "notosans": "Noto Sans",
+      "notoserif": "Noto Serif"
+    },
+    "tamano": "Tamaño",
+    "pt": "pt",
+    "color": "Color",
+    "estiloLetra": "Estilo de la letra",
+    "negrita": "Negrita",
+    "cursiva": "Cursiva",
+    "negritaCorta": "N",
+    "cursivaCorta": "K",
+    "estiloOriginal": "Con la letra Original se conservan la negrita y la cursiva del párrafo. Elija otra letra para cambiarlas.",
+    "alineacion": "Alineación",
+    "alineaciones": {
+      "izquierda": "Izquierda",
+      "centro": "Centrado",
+      "derecha": "Derecha",
+      "justificada": "Justificado"
+    },
+    "letraNoSirve": "La letra original no se puede reutilizar: el párrafo se escribirá con {familia}.",
+    "letraFaltan": "La letra original no tiene «{letras}»: el párrafo se escribirá con {familia}.",
+    "signos": "Estos caracteres no están en la letra y saldrán «?»: {letras}.",
+    "colorFondo": "Color del fondo",
+    "soloCubrir": "Solo cubrir",
+    "soloCubrirAyuda": "Deja el contenido debajo del rectángulo: se puede copiar o quitar el rectángulo con otro programa.",
+    "taparBorra": "Lo que queda debajo se borra del archivo: texto, imágenes, trazos cubiertos por completo, notas y campos de formulario. Los trazos cubiertos solo en parte se conservan.",
+    "taparCubre": "Solo cubre: el contenido sigue en el archivo debajo del rectángulo (se puede copiar o quitar el rectángulo con otro programa).",
+    "soloCubrenTitulo": "Algunas tapas solo cubren",
+    "soloCubrenTexto": "{n} tapa(s) solo cubren: el contenido sigue en el archivo debajo del rectángulo y se puede copiar o descubrir con otro programa. Para borrarlo de verdad, desmarque «Solo cubrir» en esas tapas.",
+    "grosor": "Grosor",
+    "opacidad": "Opacidad",
+    "conFlecha": "Con flecha",
+    "quitar": "Quitar",
+    "cambiarAncho": "Cambiar el ancho",
+    "dobleClic": "Doble clic para editar este párrafo",
+    "areaTexto": "Texto del cuadro",
+    "areaBloque": "Texto del párrafo",
+    "notaTexto": "Texto de la nota",
+    "notaPlaceholder": "Escriba la nota…",
+    "notaVacia": "Nota",
+    "avisoFirmado": "Este PDF tiene firmas digitales: su contenido no se puede cambiar (las firmas dejarían de ser válidas). Puede agregar marcas; se guardarán en una actualización del archivo que conserva las firmas.",
+    "avisoFirmadoSinMarcas": "Este PDF tiene firmas digitales y está certificado sin admitir cambios: no se puede editar ni agregarle marcas sin invalidar la certificación.",
+    "avisoFirmadoBreve": "Este PDF tiene firmas digitales: su contenido no se puede cambiar (las firmas dejarían de ser válidas).",
+    "avisoRestringido": "El autor del PDF no permite modificar su contenido: no se puede escribir, editar ni tapar.",
+    "avisoCertificado": "El PDF está certificado y su autor no permite agregarle marcas.",
+    "avisoSinAnotar": "El autor del PDF no permite agregarle marcas (resaltados, dibujos o notas).",
+    "cifrado": "El documento está protegido con contraseña: la copia editada conserva la misma protección.",
+    "ninguna": "Escriba, edite, tape o marque algo antes de guardar.",
+    "incrementalTitulo": "Este PDF tiene firmas digitales",
+    "incrementalTexto": "Para que las firmas sigan siendo válidas, las marcas se agregarán en una actualización del archivo, sin modificar el contenido de las páginas. Algunos lectores pueden indicar que hubo cambios después de la firma digital.",
+    "sinLetraTitulo": "Algunos caracteres no se pueden escribir",
+    "sinLetraTexto": "Estos caracteres no están en la letra elegida y saldrán como «?»: {letras}. Para evitarlo, cámbielos o elija otra letra.",
+    "sufijo": "editado",
+    "guardado": "Copia editada guardada en {ruta}.",
+    "guardadoIncremental": "Copia guardada en {ruta}. Las marcas se agregaron en una actualización del archivo y las firmas digitales se conservan.",
+    "avisoSustituidas": "{n} párrafo(s) se escribieron con una letra parecida porque la original no tenía todos los caracteres.",
+    "avisoSinLetra": "Algunos caracteres no estaban en la letra y salieron como «?».",
+    "error": "No se pudo guardar la copia editada: {motivo}",
+    "perderEdiciones": "Lo escrito y editado en este documento todavía no se guardó y se perderá al reemplazar el archivo."
   }
 }

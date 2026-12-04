@@ -6,9 +6,11 @@
 mod cache;
 mod componer;
 mod doc;
+mod editar;
 mod engine;
 mod estampar;
 mod firma_digital;
+mod fuente_original;
 mod fuentes;
 mod maquetar;
 mod geometria;

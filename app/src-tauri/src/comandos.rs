@@ -5,7 +5,7 @@
 
 use crate::firmas::{Biblioteca, FirmaGuardada};
 use ncs_pdf_core::{
-    DocId, DocInfo, Engine, EngineError, Estampa, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RectPt, SearchHit,
+    BloqueTexto, DocId, DocInfo, Ediciones, Engine, EngineError, Estampa, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RectPt, ResultadoEdicion, SearchHit,
     TextoFecha,
 };
 use std::path::{Path, PathBuf};
@@ -255,6 +255,51 @@ pub async fn firmar(
     en_hilo(&motor, move |m| m.estampar(id, imagenes, estampas, textos, PathBuf::from(destino))).await
 }
 
+/// Los bloques de texto de la página `pagina` (coordenadas de vista), para editarlos.
+#[tauri::command]
+pub async fn bloques_texto(motor: State<'_, Engine>, id: DocId, pagina: u32) -> Result<Vec<BloqueTexto>, EngineError> {
+    en_hilo(&motor, move |m| m.bloques_texto(id, pagina)).await
+}
+
+/// Color de fondo (RGB) alrededor de `rect`, para que la tapa no se note.
+#[tauri::command]
+pub async fn color_fondo(motor: State<'_, Engine>, id: DocId, pagina: u32, rect: RectPt) -> Result<[u8; 3], EngineError> {
+    en_hilo(&motor, move |m| m.color_fondo(id, pagina, rect)).await
+}
+
+/// Cuadriláteros del texto entre los puntos `a` y `b` (vista), para resaltar, subrayar o tachar.
+#[tauri::command]
+pub async fn seleccion_texto(
+    motor: State<'_, Engine>,
+    id: DocId,
+    pagina: u32,
+    a: (f32, f32),
+    b: (f32, f32),
+) -> Result<Vec<[f32; 8]>, EngineError> {
+    en_hilo(&motor, move |m| m.seleccion_texto(id, pagina, a, b)).await
+}
+
+pub(crate) fn editar_en(
+    motor: &Engine,
+    id: DocId,
+    ediciones: Ediciones,
+    destino: PathBuf,
+) -> Result<ResultadoEdicion, EngineError> {
+    motor.editar(id, ediciones, destino)
+}
+
+/// Guarda en `destino` una copia con las ediciones. Los errores `Firmado`, `Restringido`, `BloqueCambio` y
+/// `Certificado` llegan a la interfaz con su `tipo` para que los explique.
+#[tauri::command]
+pub async fn editar(
+    motor: State<'_, Engine>,
+    id: DocId,
+    ediciones: Ediciones,
+    destino: String,
+) -> Result<ResultadoEdicion, EngineError> {
+    en_hilo(&motor, move |m| editar_en(&m, id, ediciones, PathBuf::from(destino))).await
+}
+
 /// Devuelve (y vacía) los archivos que el sistema pidió abrir antes de que la interfaz escuchara.
 #[tauri::command]
 pub fn archivos_pendientes(pendientes: State<'_, Pendientes>) -> Vec<String> {
@@ -385,6 +430,45 @@ mod tests {
             dir.to_string_lossy().into_owned(),
         ];
         assert_eq!(pdfs_de_argumentos(args), vec![si.to_string_lossy().into_owned()]);
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn editado_abre_en_pdfkit() {
+        use ncs_pdf_core::{Alineacion, Ediciones, EstiloTexto, Familia, Tapa, TextoNuevo};
+        use objc2_foundation::NSString;
+        let dir = carpeta("editado-pdfkit");
+        let origen = dir.join("origen.pdf");
+        std::fs::write(&origen, crate::pruebas::pdf_con_texto("Secreto original")).unwrap();
+        let motor = Engine::start();
+        let id = motor.open(&origen).unwrap().id;
+        let ediciones = Ediciones {
+            textos: vec![TextoNuevo {
+                pagina: 0,
+                rect: RectPt { x0: 72.0, y0: 200.0, x1: 400.0, y1: 240.0 },
+                texto: "Texto agregado nuevo".into(),
+                estilo: EstiloTexto {
+                    familia: Familia::Helvetica,
+                    negrita: false,
+                    cursiva: false,
+                    tamano: 14.0,
+                    color: [0, 0, 0],
+                    alineacion: Alineacion::Izquierda,
+                    interlineado: None,
+                },
+            }],
+            tapas: vec![Tapa { pagina: 0, rect: RectPt { x0: 60.0, y0: 60.0, x1: 300.0, y1: 100.0 }, color: [255, 255, 255], borrar: true }],
+            ..Default::default()
+        };
+        let destino = dir.join("origen-editado.pdf");
+        editar_en(&motor, id, ediciones, destino.clone()).unwrap();
+        let bytes = std::fs::read(&destino).unwrap();
+        let doc = crate::imprimir::macos::documento(&bytes, None).unwrap();
+        assert_eq!(unsafe { doc.pageCount() }, 1);
+        let texto = unsafe { doc.string() }.map(|s: objc2::rc::Retained<NSString>| s.to_string()).unwrap_or_default();
+        assert!(texto.contains("Texto agregado nuevo"), "{texto:?}");
+        assert!(!texto.contains("Secreto original"), "{texto:?}");
         std::fs::remove_dir_all(dir).ok();
     }
 }

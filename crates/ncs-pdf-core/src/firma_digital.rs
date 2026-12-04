@@ -12,9 +12,9 @@
 //! MuPDF no cifra el `/Contents` de un diccionario de firma en un PDF cifrado (PDF 32000-1 §7.6.1), y sí el resto.
 //! Los bytes del original quedan como prefijo exacto: las firmas anteriores siguen valiendo.
 
-use crate::doc::campos_de_firma;
+use crate::doc::{campos_de_firma, docmdp};
 use crate::engine::Estado;
-use crate::estampar::{cadena_winansi, matriz_imagen, matriz_texto, permiso_docmdp, FUENTE};
+use crate::estampar::{cadena_winansi, matriz_imagen, matriz_texto, FUENTE};
 use crate::geometria::{num, Mat};
 use crate::{AparienciaFirma, CampoDigital, DocId, EngineError, FirmaCruda, FirmaPreparada, RectPt, TextoFecha};
 use mupdf::pdf::{PdfDocument, PdfObject, PdfWriteOptions};
@@ -59,7 +59,7 @@ pub(crate) fn preparar(
     // Certificado sin cambios permitidos (DocMDP P=1): firmar invalidaría la certificación.
     // Con P=2 (llenar formularios y firmar) se firma en un campo que ya existe: agregar uno nuevo es una anotación
     // nueva, que la certificación no permite.
-    match permiso_docmdp(&pdf) {
+    match docmdp(&pdf) {
         Some(1) => return Err(EngineError::Certificado),
         Some(2) if campo.nombre_campo.is_none() => return Err(EngineError::CertificadoSoloCampos),
         _ => {}

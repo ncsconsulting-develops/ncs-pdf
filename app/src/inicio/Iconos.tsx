@@ -80,6 +80,26 @@ const DIBUJOS: Record<IdHerramienta, React.ReactNode> = {
       <path d="m8.5 12 2.5 2.5 4.5-5" />
     </>
   ),
+  editarTexto: (
+    <>
+      <Hoja />
+      <path d="M9 10h6M9 13h3" />
+      <path d="m11 19 .7-2.6 4.6-4.6 1.9 1.9-4.6 4.6z" />
+    </>
+  ),
+  agregarTexto: (
+    <>
+      <Hoja />
+      <path d="M9 10V9h6v1M12 9v8M11 17h2" />
+    </>
+  ),
+  anotar: (
+    <>
+      <Hoja />
+      <path d="M9 11h6" strokeWidth="3" opacity="0.5" />
+      <path d="M9 15h6" />
+    </>
+  ),
   aWord: (
     <>
       <Hoja x={2} y={4} w={9} h={14} />
