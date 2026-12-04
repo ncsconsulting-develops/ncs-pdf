@@ -190,7 +190,7 @@ fn leer_ocsp(der: &[u8], id: &CertId, emisor: &Certificate) -> Result<(bool, Vec
     let es_el = |c: &Certificate| match &basica.tbs_response_data.responder_id {
         x509_ocsp::ResponderId::ByName(n) => *n == c.tbs_certificate.subject,
         x509_ocsp::ResponderId::ByKey(k) => {
-            k.as_bytes() == Sha1::digest(c.tbs_certificate.subject_public_key_info.subject_public_key.raw_bytes()).as_slice()
+            k.as_bytes() == &Sha1::digest(c.tbs_certificate.subject_public_key_info.subject_public_key.raw_bytes())[..]
         }
     };
     let firmante: Vec<u8> = if es_el(emisor) {

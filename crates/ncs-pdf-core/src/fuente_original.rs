@@ -89,10 +89,10 @@ impl Codificador {
                     return None;
                 }
                 for u in 0x20..0x2200u32 {
-                    if let Some(c) = char::from_u32(u) {
-                        if let Some(b) = winansi(c) {
-                            codigos.entry(c).or_insert(b as u32);
-                        }
+                    if let Some(c) = char::from_u32(u)
+                        && let Some(b) = winansi(c)
+                    {
+                        codigos.entry(c).or_insert(b as u32);
                     }
                 }
                 false
@@ -216,10 +216,10 @@ fn buscar_en(recursos: &PdfObject, nombre_mupdf: &str, prof: u32) -> Option<Fuen
         if nombre(&x, "Subtype").as_deref() != Some("Form") {
             continue;
         }
-        if let Some(r) = x.get_dict("Resources").ok().flatten() {
-            if let Some(f) = buscar_en(&r, nombre_mupdf, prof + 1) {
-                return Some(f);
-            }
+        if let Some(r) = x.get_dict("Resources").ok().flatten()
+            && let Some(f) = buscar_en(&r, nombre_mupdf, prof + 1)
+        {
+            return Some(f);
         }
     }
     None
@@ -389,7 +389,7 @@ fn valor(b: &[u8]) -> u32 {
 
 /// El destino UTF-16BE de un `bfchar`/`bfrange`, si es un solo carácter.
 fn un_caracter(b: &[u8]) -> Option<char> {
-    if b.len() % 2 != 0 || b.is_empty() {
+    if !b.len().is_multiple_of(2) || b.is_empty() {
         return None;
     }
     let u: Vec<u16> = b.chunks(2).map(|p| u16::from_be_bytes([p[0], p[1]])).collect();
@@ -448,10 +448,11 @@ pub(crate) fn leer_tounicode(datos: &[u8]) -> Vec<(u32, usize, char)> {
                         let mut j = i + 3;
                         let mut k = 0;
                         while let Some(dst) = hex(j) {
-                            if b >= a && k <= n {
-                                if let Some(c) = un_caracter(dst) {
-                                    out.push((a + k, lo.len(), c));
-                                }
+                            if b >= a
+                                && k <= n
+                                && let Some(c) = un_caracter(dst)
+                            {
+                                out.push((a + k, lo.len(), c));
                             }
                             k += 1;
                             j += 1;

@@ -6,7 +6,7 @@
 mod common;
 
 use ncs_pdf_firma::ltv::recolectar;
-use ncs_pdf_firma::red::{Red, RedHttp, SinRed};
+use ncs_pdf_firma::red::{RedHttp, SinRed};
 use ncs_pdf_firma::tsa::{hora, leer_token, sellar};
 use ncs_pdf_firma::ErrorFirma;
 

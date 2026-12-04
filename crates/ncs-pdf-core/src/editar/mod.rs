@@ -165,9 +165,12 @@ struct Estilo {
     cursiva: bool,
 }
 
+/// (fuente, tamaño en décimas, color) → (cuántos, primer carácter con ese estilo).
+type Cuenta<'a> = ((&'a str, i32, [u8; 3]), usize, &'a Car);
+
 fn dominante(lineas: &[Lin]) -> Estilo {
-    // (fuente, tamaño en décimas, color) → (cuántos, primer carácter con ese estilo); en orden de aparición.
-    let mut cuentas: Vec<((&str, i32, [u8; 3]), usize, &Car)> = Vec::new();
+    // En orden de aparición.
+    let mut cuentas: Vec<Cuenta> = Vec::new();
     for c in lineas.iter().flat_map(|l| &l.cars).filter(|c| !c.c.is_whitespace()) {
         let k = (c.fuente.as_str(), (c.tam * 10.0).round() as i32, c.color);
         match cuentas.iter_mut().find(|(kk, _, _)| *kk == k) {
