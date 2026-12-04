@@ -31,7 +31,7 @@ zeroize = "1"
 rand_core = { version = "0.6", features = ["getrandom"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-security-framework = "3"
+security-framework = { version = "3", features = ["macos-12"] }
 security-framework-sys = "2"
 core-foundation = "0.10"
 

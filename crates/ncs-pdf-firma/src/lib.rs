@@ -11,6 +11,8 @@ mod error;
 pub mod firmante;
 pub mod ltv;
 pub mod p12;
+pub mod pades;
+pub mod pkcs11;
 pub mod plataforma;
 pub mod red;
 pub mod tsa;

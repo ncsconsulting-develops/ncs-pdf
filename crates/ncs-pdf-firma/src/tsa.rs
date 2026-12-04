@@ -17,9 +17,10 @@ use x509_tsp::{MessageImprint, TimeStampReq, TimeStampResp, TspVersion, TstInfo}
 /// Pide a la TSA de `url` un sello para `firma` y devuelve el token (ContentInfo DER) ya comprobado.
 pub fn sellar(red: &dyn Red, url: &str, firma: &[u8]) -> Result<Vec<u8>, ErrorFirma> {
     let resumen = Sha256::digest(firma).to_vec();
-    let mut nonce = [0u8; 9];
-    OsRng.fill_bytes(&mut nonce[1..]);
-    nonce[0] = 0; // positivo
+    // Nonce de 8 bytes, positivo y sin ceros delante (DER mínimo: si no, hay TSA que rechazan el pedido).
+    let mut nonce = [0u8; 8];
+    OsRng.fill_bytes(&mut nonce);
+    nonce[0] = (nonce[0] & 0x7F) | 0x01;
     let pedido = TimeStampReq {
         version: TspVersion::V1,
         message_imprint: MessageImprint {

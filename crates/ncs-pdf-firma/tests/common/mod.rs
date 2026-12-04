@@ -254,3 +254,117 @@ pub fn asn1(pki: &Pki, der: &[u8]) -> String {
     let out = Command::new(&pki.openssl).args(["asn1parse", "-inform", "DER", "-in"]).arg(t.path().join("f.der")).output().unwrap();
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// PDF de prueba y validadores independientes.
+
+/// PDF A4 de una página con `texto`; con `campo`, un campo de firma vacío «Firma cliente» en [300 100 500 150].
+pub fn pdf_simple(texto: &str, campo: bool) -> Vec<u8> {
+    let mut objs: Vec<String> = vec![
+        format!("<< /Type /Catalog /Pages 2 0 R {}>>", if campo { "/AcroForm << /Fields [6 0 R] /SigFlags 3 >> " } else { "" }),
+        "<< /Type /Pages /Count 1 /Kids [4 0 R] >>".into(),
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R {}>>", if campo { "/Annots [6 0 R] " } else { "" }),
+    ];
+    let flujo = format!("BT /F1 18 Tf 72 760 Td ({texto}) Tj ET BT /F1 11 Tf 72 160 Td (Firma: ____________________) Tj ET");
+    objs.push(format!("<< /Length {} >>\nstream\n{flujo}\nendstream", flujo.len()));
+    if campo {
+        objs.push("<< /FT /Sig /T (Firma cliente) /Type /Annot /Subtype /Widget /Rect [300 100 500 150] /P 4 0 R /F 4 >>".into());
+    }
+    let mut pdf = b"%PDF-1.7\n%\xE2\xE3\xCF\xD3\n".to_vec();
+    let mut offs = Vec::new();
+    for (i, o) in objs.iter().enumerate() {
+        offs.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let xref = pdf.len();
+    pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+    for o in offs {
+        pdf.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+    pdf
+}
+
+pub fn herramienta(nombres: &[&str]) -> Option<PathBuf> {
+    nombres.iter().map(PathBuf::from).find(|p| p.exists())
+}
+
+pub fn qpdf() -> Option<PathBuf> {
+    herramienta(&["/opt/homebrew/bin/qpdf", "/usr/local/bin/qpdf"])
+}
+
+/// Pasa `bytes` por qpdf con `args` (p. ej. flujos de objetos o cifrado) y devuelve el resultado.
+pub fn con_qpdf(bytes: &[u8], args: &[&str]) -> Option<Vec<u8>> {
+    let q = qpdf()?;
+    let t = tempfile::tempdir().unwrap();
+    std::fs::write(t.path().join("a.pdf"), bytes).unwrap();
+    let out = Command::new(q).args(args).arg(t.path().join("a.pdf")).arg(t.path().join("b.pdf")).output().unwrap();
+    assert!(out.status.code().is_some_and(|c| c == 0 || c == 3), "qpdf {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    std::fs::read(t.path().join("b.pdf")).ok()
+}
+
+/// Carpeta con las muestras firmadas (para revisarlas a mano): `~/ncs-build/ncs-pdf/muestras-etapa4`.
+pub fn muestras() -> PathBuf {
+    let d = PathBuf::from(std::env::var("HOME").unwrap()).join("ncs-build/ncs-pdf/muestras-etapa4");
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+
+pub struct Validacion {
+    pub pdfsig: Option<String>,
+    pub qpdf: Option<(bool, String)>,
+    pub pyhanko: Option<(bool, String)>,
+}
+
+/// Guarda la muestra y la pasa por pdfsig, qpdf --check y pyHanko (los que estén instalados).
+pub fn validar(pki: &Pki, nombre: &str, bytes: &[u8], contrasena: Option<&str>, pyhanko_args: &[&str]) -> Validacion {
+    let ruta = muestras().join(format!("{nombre}.pdf"));
+    std::fs::write(&ruta, bytes).unwrap();
+    let _ = std::fs::copy(pki.ruta("raiz.crt"), muestras().join("raiz-de-prueba.crt"));
+    let pdfsig = herramienta(&["/opt/homebrew/bin/pdfsig", "/usr/local/bin/pdfsig"]).map(|p| {
+        let mut c = Command::new(p);
+        if let Some(pw) = contrasena {
+            c.arg("-upw").arg(pw);
+        }
+        let o = c.arg(&ruta).output().unwrap();
+        format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))
+    });
+    let qpdf = qpdf().map(|q| {
+        let mut c = Command::new(q);
+        if let Some(pw) = contrasena {
+            c.arg(format!("--password={pw}"));
+        }
+        let o = c.arg("--check").arg(&ruta).output().unwrap();
+        (o.status.code() == Some(0), String::from_utf8_lossy(&o.stdout).into_owned())
+    });
+    let venv = PathBuf::from(std::env::var("HOME").unwrap()).join("ncs-build/ncs-pdf/venv-pruebas/bin/pyhanko");
+    let pyhanko = std::env::var("NCS_PYHANKO").map(PathBuf::from).ok().or(Some(venv)).filter(|p| p.exists()).map(|p| {
+        let mut c = Command::new(p);
+        c.args(["sign"]).args(pyhanko_args).arg("--trust").arg(pki.ruta("raiz.crt")).arg("--trust-replace");
+        if let Some(pw) = contrasena {
+            c.arg("--password").arg(pw);
+        }
+        let o = c.arg("--pretty-print").arg(&ruta).env("PYTHONWARNINGS", "ignore").output().unwrap();
+        let texto = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        std::fs::write(muestras().join(format!("{nombre}.pyhanko.txt")), &texto).unwrap();
+        (o.status.success(), texto)
+    });
+    if let Some(t) = &pdfsig {
+        std::fs::write(muestras().join(format!("{nombre}.pdfsig.txt")), t).unwrap();
+    }
+    Validacion { pdfsig, qpdf, pyhanko }
+}
+
+/// Corre `scripts/validar-dss.py` (con el Python del venv de pyHanko) sobre la muestra `nombre`.
+pub fn validar_dss(pki: &Pki, nombre: &str) -> Option<String> {
+    let py = PathBuf::from(std::env::var("HOME").unwrap()).join("ncs-build/ncs-pdf/venv-pruebas/bin/python");
+    if !py.exists() {
+        return None;
+    }
+    let guion = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/validar-dss.py");
+    let o = Command::new(py).arg(guion).arg(muestras().join(format!("{nombre}.pdf"))).arg(pki.ruta("raiz.crt")).env("PYTHONWARNINGS", "ignore").output().unwrap();
+    let t = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+    std::fs::write(muestras().join(format!("{nombre}.dss.txt")), &t).unwrap();
+    Some(t)
+}

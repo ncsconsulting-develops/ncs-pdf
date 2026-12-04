@@ -233,7 +233,9 @@ fn una(bytes: &[u8], c: &FirmaCruda, fines: &[u64], dss: (usize, usize, usize), 
     let fin = br[2] + br[3];
     e.cubre_todo = fin == len;
     for (ini, f) in revisiones_despues(bytes, fin as usize) {
-        if fines.contains(&(f as u64)) || fines.iter().any(|x| *x > ini as u64 && *x <= f as u64) {
+        // El fin de una firma puede incluir el salto de línea que sigue a `%%EOF`.
+        let blancos = bytes[f..].iter().take_while(|c| c.is_ascii_whitespace()).count();
+        if fines.iter().any(|x| *x > ini as u64 && *x <= (f + blancos) as u64) {
             e.firmas_despues += 1;
         } else {
             let t = &bytes[ini..f];

@@ -62,3 +62,22 @@ fn ltv_sin_respuesta_avisa() {
     assert_eq!(r.faltan.len(), 2);
     assert_eq!(r.certs.len(), 3);
 }
+
+/// Deja la PKI de prueba en `~/ncs-build/ncs-pdf/muestras-etapa4/pki` y el servidor local andando un rato
+/// (`NCS_PKI_SEGUNDOS`, por omisión 120) para revisar a mano con pyHanko u otras herramientas.
+#[test]
+#[ignore]
+fn pki_para_revisar_a_mano() {
+    let Some(pki) = common::pki() else { return };
+    let destino = common::muestras().join("pki");
+    let _ = std::fs::remove_dir_all(&destino);
+    std::fs::create_dir_all(&destino).unwrap();
+    for e in std::fs::read_dir(&pki.dir).unwrap().flatten() {
+        if e.path().is_file() {
+            std::fs::copy(e.path(), destino.join(e.file_name())).unwrap();
+        }
+    }
+    println!("PKI en {} · servidor en {}", destino.display(), pki.url(""));
+    let s: u64 = std::env::var("NCS_PKI_SEGUNDOS").ok().and_then(|s| s.parse().ok()).unwrap_or(120);
+    std::thread::sleep(std::time::Duration::from_secs(s));
+}

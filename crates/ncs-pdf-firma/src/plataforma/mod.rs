@@ -22,3 +22,16 @@ pub fn evaluar_confianza(hoja: &[u8], cadena: &[Vec<u8>], anclas_extra: &[Vec<u8
         Confianza::NoComprobada
     }
 }
+
+/// Emisores de `cert` que el sistema conoce (en Mac: Llavero y raíces), sin red. Completa cadenas incompletas.
+pub fn cadena_conocida(cert: &[u8]) -> Vec<Vec<u8>> {
+    #[cfg(target_os = "macos")]
+    {
+        macos::cadena_conocida(cert)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = cert;
+        Vec::new()
+    }
+}

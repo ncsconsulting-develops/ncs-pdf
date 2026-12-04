@@ -22,10 +22,12 @@ import time
 
 DIR, PUERTO, OPENSSL = sys.argv[1], int(sys.argv[2]), sys.argv[3]
 PADRE = int(sys.argv[4]) if len(sys.argv) > 4 else None
+# `openssl ts` y `openssl ca` usan archivos de número de serie: un pedido a la vez.
+CANDADO = threading.Lock()
 
 
 def correr(args, entrada):
-    with tempfile.TemporaryDirectory() as t:
+    with CANDADO, tempfile.TemporaryDirectory() as t:
         q = os.path.join(t, "q.der")
         r = os.path.join(t, "r.der")
         with open(q, "wb") as f:
@@ -55,6 +57,7 @@ class Manejador(http.server.BaseHTTPRequestHandler):
                 r = correr([OPENSSL, "ts", "-reply", "-config", "tsa.cnf", "-queryfile", "{q}", "-out", "{r}"], cuerpo)
                 self.responder(200, "application/timestamp-reply", r)
             elif self.path == "/ocsp":
+                time.sleep(float(os.environ.get("NCS_OCSP_DEMORA", "0")))
                 r = correr([OPENSSL, "ocsp", "-index", "inter-index.txt", "-CA", "inter.crt", "-rsigner", "ocsp.crt",
                             "-rkey", "ocsp.key", "-reqin", "{q}", "-respout", "{r}", "-ndays", "7"], cuerpo)
                 self.responder(200, "application/ocsp-response", r)
