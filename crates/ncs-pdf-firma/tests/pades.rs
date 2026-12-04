@@ -93,7 +93,12 @@ fn b_t_con_tsa_local() {
     assert_eq!(r.nivel, Nivel::BT);
     let e = &verificar_bytes(pki, &r.bytes, None)[0];
     assert_eq!(e.sello_valido, Some(true));
+    assert_eq!(e.sello_confiable, Some(true));
     assert!(e.hora_sello.is_some());
+    // Sin la raíz de prueba como ancla, la TSA no es de confianza y su hora no se usa.
+    let (m2, id2, _d2) = abrir(&r.bytes, None);
+    let sin = &verificar(&r.bytes, &m2.firmas_crudas(id2).unwrap(), (0, 0, 0), &[])[0];
+    assert_eq!(sin.sello_confiable, Some(false));
     assert_eq!(e.nivel.as_deref(), Some("B-T"));
     let v = common::validar(pki, "b-t", &r.bytes, None, &["validate", "--no-revocation-check"]);
     comprobar_validadores(&v, 1);
@@ -263,4 +268,17 @@ fn sin_ancla_no_es_confiable() {
     let e = &verificar(&r.bytes, &m2.firmas_crudas(id2).unwrap(), (0, 0, 0), &[])[0];
     assert_eq!(e.integridad, Integridad::Intacta);
     assert!(matches!(e.confianza, Confianza::NoConfiable(_)), "{:?}", e.confianza);
+}
+
+#[test]
+fn bytes_agregados_sin_eof_son_un_cambio() {
+    let Some(pki) = common::pki_o_saltear("agregados") else { return };
+    let (m, id, _d) = abrir(&common::pdf_simple("Contrato", false), None);
+    let r = firmar_documento(&m, id, &mut p12(pki, "rsa2048"), &SinRed, opciones(None, false)).unwrap();
+    let mut b = r.bytes.clone();
+    b.extend_from_slice(b"\n1 0 obj\n<</Type/Catalog/Pages 2 0 R/OpenAction 9 0 R>>\nendobj\n");
+    let e = &verificar(&b, &m.firmas_crudas_de_bytes(r.bytes.clone()).unwrap(), (0, 0, 0), &[pki.cert("raiz")])[0];
+    assert_eq!(e.integridad, Integridad::Intacta);
+    assert!(!e.cubre_todo);
+    assert_eq!(e.otros_cambios_despues, 1);
 }

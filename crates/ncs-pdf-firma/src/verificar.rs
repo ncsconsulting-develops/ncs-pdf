@@ -49,6 +49,9 @@ pub struct EstadoFirma {
     pub hora_sello: Option<String>,
     /// `Some(false)` si trae un sello que no corresponde o no es válido.
     pub sello_valido: Option<bool>,
+    /// `Some(true)` si la TSA del sello es de confianza para este equipo y su certificado es de sellado de tiempo.
+    /// Solo entonces la hora del sello se usa para validar el certificado del firmante.
+    pub sello_confiable: Option<bool>,
     pub integridad: Integridad,
     /// La firma cubre todo el archivo (nada se agregó después).
     pub cubre_todo: bool,
@@ -140,6 +143,20 @@ fn verificar_firma(cert: &[u8], alg_firma: ObjectIdentifier, alg_resumen: Object
     Err(ErrorFirma::Algoritmo(format!("firma {alg_firma}")))
 }
 
+/// Firma de un objeto X.509 (certificado, CRL, respuesta OCSP): `datos` firmados con el algoritmo `alg` (que dice
+/// también el resumen) por la clave del certificado `firmante`.
+pub(crate) fn firma_x509_valida(firmante: &[u8], alg: ObjectIdentifier, datos: &[u8], firma: &[u8]) -> bool {
+    let resumen_oid = match alg {
+        a if a == cms::OID_SHA256_RSA || a == cms::OID_ECDSA_SHA256 => cms::OID_SHA256,
+        a if a == cms::OID_SHA384_RSA || a == cms::OID_ECDSA_SHA384 => cms::OID_SHA384,
+        a if a == cms::OID_SHA512_RSA || a == cms::OID_ECDSA_SHA512 => cms::OID_SHA512,
+        a if a == cms::OID_SHA1_RSA => cms::OID_SHA1,
+        _ => return false,
+    };
+    let Ok(r) = resumir(resumen_oid, &[datos]) else { return false };
+    verificar_firma(firmante, alg, resumen_oid, &r, firma).unwrap_or(false)
+}
+
 /// `D:20261204120000-03'00'` → `2026-12-04T12:00:00-03:00` (lo que se pueda leer).
 pub fn fecha_pdf_a_iso(m: &str) -> Option<String> {
     let s = m.trim().strip_prefix("D:").unwrap_or(m.trim());
@@ -174,10 +191,6 @@ fn unix_de_iso(iso: &str) -> Option<i64> {
     Some(dias * 86400 + h * 3600 + mi * 60 + s)
 }
 
-fn contar(b: &[u8], aguja: &[u8]) -> usize {
-    b.windows(aguja.len()).filter(|w| *w == aguja).count()
-}
-
 /// Revisiones (actualizaciones) que empiezan después de `desde`: sus tramos `[inicio, fin)`.
 fn revisiones_despues(bytes: &[u8], desde: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
@@ -195,7 +208,131 @@ fn revisiones_despues(bytes: &[u8], desde: usize) -> Vec<(usize, usize)> {
             i += 1;
         }
     }
+    // Bytes agregados sin `%%EOF` también son un cambio.
+    if bytes.get(inicio..).is_some_and(|r| r.iter().any(|c| !c.is_ascii_whitespace())) {
+        out.push((inicio, bytes.len()));
+    }
     out
+}
+
+/// Nombres (`/Algo`) de un texto PDF.
+fn nombres(t: &[u8]) -> Vec<&[u8]> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < t.len() {
+        if t[i] == b'/' {
+            let j = t[i + 1..].iter().position(|c| !(c.is_ascii_alphanumeric() || *c == b'.' || *c == b'_' || *c == b'-')).map_or(t.len(), |p| i + 1 + p);
+            out.push(&t[i + 1..j]);
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Diccionario de un objeto sin el valor de `/DSS` y sin espacios (para comparar dos versiones del catálogo).
+fn sin_dss(d: &[u8]) -> Vec<u8> {
+    let t: Vec<u8> = d.iter().copied().filter(|c| !c.is_ascii_whitespace()).collect();
+    match t.windows(4).position(|w| w == b"/DSS") {
+        Some(i) => {
+            // `/DSS N 0 R` (sin espacios: `/DSSN0R`) o un diccionario directo `/DSS<<…>>`.
+            let resto = &t[i + 4..];
+            let fin = if resto.starts_with(b"<<") {
+                let mut prof = 0i32;
+                let mut k = 0;
+                while k + 1 < resto.len() {
+                    if &resto[k..k + 2] == b"<<" {
+                        prof += 1;
+                        k += 2;
+                    } else if &resto[k..k + 2] == b">>" {
+                        prof -= 1;
+                        k += 2;
+                        if prof == 0 {
+                            break;
+                        }
+                    } else {
+                        k += 1;
+                    }
+                }
+                k
+            } else {
+                resto.iter().position(|c| *c == b'R').map_or(0, |p| p + 1)
+            };
+            [&t[..i], &resto[fin..]].concat()
+        }
+        None => t,
+    }
+}
+
+/// Objetos (número, cuerpo hasta `endobj` o `stream`) definidos en un tramo del archivo.
+fn objetos(t: &[u8]) -> Vec<(u32, &[u8])> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while let Some(p) = t[i..].windows(4).position(|w| w == b" obj").map(|p| p + i) {
+        // Número y generación antes de « obj».
+        let antes = &t[..p];
+        let fin_gen = antes.len();
+        let ini_gen = antes.iter().rposition(|c| !c.is_ascii_digit()).map_or(0, |x| x + 1);
+        let ini_num = antes[..ini_gen.saturating_sub(1)].iter().rposition(|c| !c.is_ascii_digit()).map_or(0, |x| x + 1);
+        let num = std::str::from_utf8(&antes[ini_num..ini_gen.saturating_sub(1)]).ok().and_then(|n| n.parse().ok());
+        let cuerpo_ini = p + 4;
+        let resto = &t[cuerpo_ini..];
+        let fin = [resto.windows(6).position(|w| w == b"stream"), resto.windows(6).position(|w| w == b"endobj")]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(resto.len());
+        if let (Some(n), true) = (num, ini_gen < fin_gen) {
+            out.push((n, &resto[..fin]));
+        }
+        let siguiente = resto.windows(6).position(|w| w == b"endobj").map_or(t.len(), |e| cuerpo_ini + e + 6);
+        if siguiente <= i {
+            break;
+        }
+        i = siguiente;
+    }
+    out
+}
+
+/// ¿La actualización `t` solo agrega datos de validación? Se aceptan: diccionarios `/DSS` y `/VRI`, flujos con los
+/// certificados, OCSP y CRL (solo `/Length`, `/Filter`…), el flujo de referencias cruzadas y el catálogo, que tiene
+/// que ser igual al anterior salvo `/DSS`. Cualquier otra cosa (páginas, anotaciones, flujos de objetos…) es otro
+/// cambio.
+fn solo_validacion(t: &[u8], anterior: &[u8]) -> bool {
+    const PERMITIDOS: &[&[u8]] = &[
+        b"Type", b"DSS", b"VRI", b"Certs", b"OCSPs", b"CRLs", b"Cert", b"CRL", b"OCSP", b"TU", b"TS", b"Length", b"Filter",
+        b"FlateDecode", b"DecodeParms",
+    ];
+    const XREF: &[&[u8]] = &[b"Type", b"XRef", b"Size", b"Index", b"Prev", b"W", b"Root", b"Info", b"ID", b"Length", b"Filter", b"FlateDecode", b"DecodeParms", b"Columns", b"Predictor", b"Encrypt"];
+    let objs = objetos(t);
+    if objs.is_empty() || !t.windows(4).any(|w| w == b"/DSS") {
+        return false;
+    }
+    let previos = objetos(anterior);
+    for (num, cuerpo) in objs {
+        let ns = nombres(cuerpo);
+        // Un número que ya existía reemplaza ese objeto: solo vale si antes era un diccionario `/DSS` o `/VRI` (los
+        // flujos y todo lo demás no se reemplazan al agregar datos de validación).
+        let previo = previos.iter().rev().find(|(n, _)| *n == num).map(|(_, c)| *c);
+        let reemplazo_ok = previo.is_none_or(|p| {
+            let ns = nombres(p);
+            (ns.contains(&&b"DSS"[..]) || ns.contains(&&b"VRI"[..])) && ns.iter().all(|n| PERMITIDOS.contains(n))
+        });
+        if ns.iter().all(|n| PERMITIDOS.contains(n)) && reemplazo_ok {
+            continue;
+        }
+        if ns.contains(&&b"XRef"[..]) && ns.iter().all(|n| XREF.contains(n)) {
+            continue;
+        }
+        if ns.contains(&&b"Catalog"[..]) {
+            if previo.is_some_and(|p| sin_dss(p) == sin_dss(cuerpo)) {
+                continue;
+            }
+        }
+        return false;
+    }
+    true
 }
 
 /// Verifica todas las firmas. `dss` = (certificados, OCSP, CRL) del `/DSS`; `anclas_extra`: raíces de confianza
@@ -213,6 +350,7 @@ fn una(bytes: &[u8], c: &FirmaCruda, fines: &[u64], dss: (usize, usize, usize), 
         hora_declarada: c.m.as_deref().and_then(fecha_pdf_a_iso),
         hora_sello: None,
         sello_valido: None,
+        sello_confiable: None,
         integridad: Integridad::Ilegible,
         cubre_todo: false,
         firmas_despues: 0,
@@ -238,8 +376,7 @@ fn una(bytes: &[u8], c: &FirmaCruda, fines: &[u64], dss: (usize, usize, usize), 
         if fines.iter().any(|x| *x > ini as u64 && *x <= (f + blancos) as u64) {
             e.firmas_despues += 1;
         } else {
-            let t = &bytes[ini..f];
-            if contar(t, b"/DSS") > 0 && contar(t, b"/Type/Page") + contar(t, b"/Type /Page") == 0 {
+            if solo_validacion(&bytes[ini..f], &bytes[..ini]) {
                 e.validacion_despues += 1;
             } else {
                 e.otros_cambios_despues += 1;
@@ -252,7 +389,11 @@ fn una(bytes: &[u8], c: &FirmaCruda, fines: &[u64], dss: (usize, usize, usize), 
     }
     let tramos = [&bytes[0..br[1] as usize], &bytes[br[2] as usize..fin as usize]];
     // Los sellos de documento (RFC 3161 sobre el archivo) llevan un TSTInfo, no id-data.
-    let valida = if c.sello_documento {
+    // `adbe.pkcs7.sha1` firma un resumen SHA-1 encapsulado (formato antiguo): no se interpreta, queda ilegible en vez
+    // de marcarse alterada.
+    let valida = if c.sub_filter == "adbe.pkcs7.sha1" {
+        None
+    } else if c.sello_documento {
         crate::tsa::leer_token(&c.contents).ok().and_then(|(l, tst)| {
             let r = resumir(tst.message_imprint.hash_algorithm.oid, &tramos).ok()?;
             let ok = r.as_slice() == tst.message_imprint.hashed_message.as_bytes()
@@ -261,7 +402,13 @@ fn una(bytes: &[u8], c: &FirmaCruda, fines: &[u64], dss: (usize, usize, usize), 
             Some(ok)
         })
     } else {
-        firma_cms_valida_tramos(&leido, &tramos).ok()
+        // El atributo `signing-certificate-v2` tiene que nombrar al certificado que firmó, y el contenido ser id-data.
+        let ess_ok = match (&leido.ess, &leido.firmante) {
+            (Some((alg, h)), Some(f)) => resumir(*alg, &[f]).map(|r| &r == h).unwrap_or(false),
+            _ => true,
+        };
+        let tipo_ok = leido.content_type.is_none_or(|t| t == cms::OID_DATA);
+        firma_cms_valida_tramos(&leido, &tramos).ok().map(|v| v && ess_ok && tipo_ok)
     };
     e.integridad = match valida {
         Some(true) => Integridad::Intacta,
@@ -276,6 +423,15 @@ fn una(bytes: &[u8], c: &FirmaCruda, fines: &[u64], dss: (usize, usize, usize), 
                 && firma_cms_valida(&l, l.contenido.as_deref().unwrap_or_default()).ok()?;
             if ok {
                 e.hora_sello = Some(crate::tsa::hora(&tst));
+                // ¿Quién sella? Un certificado de sellado de tiempo de confianza, a la hora del sello.
+                let tsa = l.firmante.clone()?;
+                let mut pool = l.certificados.clone();
+                pool.extend(leido.certificados.iter().cloned());
+                let cadena = ordenar_cadena(&tsa, &pool);
+                let cuando = unix_de_iso(&crate::tsa::hora(&tst));
+                let confiable = crate::tsa::es_de_sellado(&tsa)
+                    && crate::plataforma::evaluar_confianza(&tsa, &cadena, anclas_extra, cuando) == Confianza::Confiable;
+                e.sello_confiable = Some(confiable);
             }
             Some(ok)
         });
@@ -293,7 +449,8 @@ fn una(bytes: &[u8], c: &FirmaCruda, fines: &[u64], dss: (usize, usize, usize), 
     }
     if let Some(f) = &leido.firmante {
         let cadena = ordenar_cadena(f, &leido.certificados);
-        let cuando = e.hora_sello.as_deref().and_then(unix_de_iso);
+        // La hora del sello solo cuenta si la TSA es de confianza; si no, se valida a la hora actual.
+        let cuando = e.hora_sello.as_deref().filter(|_| e.sello_confiable == Some(true)).and_then(unix_de_iso);
         e.confianza = crate::plataforma::evaluar_confianza(f, &cadena, anclas_extra, cuando);
     }
     e
@@ -314,6 +471,31 @@ mod tests {
     fn unix() {
         assert_eq!(unix_de_iso("1970-01-01T00:00:00Z"), Some(0));
         assert_eq!(unix_de_iso("2026-12-04T12:00:00Z"), Some(1796385600));
+    }
+
+    #[test]
+    fn solo_validacion_detecta_cambios() {
+        let anterior = b"1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n";
+        let dss = b"1 0 obj\n<</Type/Catalog/Pages 2 0 R/DSS 9 0 R>>\nendobj\n9 0 obj\n<</Type/DSS/Certs[10 0 R]>>\nendobj\n10 0 obj\n<</Length 3>>\nstream\nabc\nendstream\nendobj\nxref\ntrailer\n<</Root 1 0 R>>";
+        assert!(solo_validacion(dss, anterior));
+        // El catálogo cambia otra cosa (otras páginas): no es solo validación.
+        let otro = b"1 0 obj\n<</Type/Catalog/Pages 5 0 R/DSS 9 0 R>>\nendobj\n9 0 obj\n<</Type/DSS>>\nendobj\n";
+        assert!(!solo_validacion(otro, anterior));
+        // Una página o un flujo de contenido nuevo junto al /DSS.
+        let pagina = b"9 0 obj\n<</Type/DSS>>\nendobj\n4 0 obj\n<</Type/Page/Contents 11 0 R>>\nendobj\n";
+        assert!(!solo_validacion(pagina, anterior));
+        // Un flujo que reemplaza el contenido de una página (objeto que ya existía), con «/DSS» en un comentario.
+        let anterior2 = b"1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n5 0 obj\n<</Length 3>>\nstream\nq Q\nendstream\nendobj\n4 0 obj\n<</Type/Page/Contents 5 0 R>>\nendobj\n";
+        let comentario = b"% /DSS\n5 0 obj\n<</Length 9>>\nstream\n0 0 m 1 1 l\nendstream\nendobj\n";
+        assert!(!solo_validacion(comentario, anterior2));
+        let objstm = b"9 0 obj\n<</Type/ObjStm/N 2/First 5/Length 9>>\nstream\n\nendstream\nendobj /DSS";
+        assert!(!solo_validacion(objstm, anterior));
+    }
+
+    #[test]
+    fn agregado_sin_eof_cuenta() {
+        let b = b"%PDF uno %%EOF\n basura sin fin";
+        assert_eq!(revisiones_despues(b, 15).len(), 1);
     }
 
     #[test]

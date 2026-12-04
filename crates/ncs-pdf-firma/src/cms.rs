@@ -63,6 +63,23 @@ struct SigningCertificateV2 {
     certs: Vec<EssCertIdV2>,
 }
 
+/// `ESSCertIDv2` tal como puede venir de otros programas (con el algoritmo escrito o no).
+#[derive(Clone, Debug, Sequence)]
+struct EssCertIdV2Leido {
+    #[asn1(optional = "true")]
+    hash_algorithm: Option<AlgorithmIdentifierOwned>,
+    cert_hash: OctetString,
+    #[asn1(optional = "true")]
+    issuer_serial: Option<Any>,
+}
+
+#[derive(Clone, Debug, Sequence)]
+struct SigningCertificateV2Leido {
+    certs: Vec<EssCertIdV2Leido>,
+    #[asn1(optional = "true")]
+    policies: Option<Any>,
+}
+
 fn alg(oid: ObjectIdentifier, nulo: bool) -> AlgorithmIdentifierOwned {
     AlgorithmIdentifierOwned { oid, parameters: if nulo { Some(Any::null()) } else { None } }
 }
@@ -181,6 +198,10 @@ pub struct CmsLeido {
     pub resumen_mensaje: Option<Vec<u8>>,
     pub tiene_signing_time: bool,
     pub tiene_signing_certificate: bool,
+    /// (algoritmo, resumen) del certificado del firmante según `signing-certificate-v2`, si lo trae.
+    pub ess: Option<(ObjectIdentifier, Vec<u8>)>,
+    /// Valor del atributo `content-type`, si lo trae.
+    pub content_type: Option<ObjectIdentifier>,
     pub firma: Vec<u8>,
     /// Token de sello de tiempo (ContentInfo DER), si hay.
     pub sello: Option<Vec<u8>>,
@@ -229,10 +250,20 @@ pub fn leer(der: &[u8]) -> Result<CmsLeido, ErrorFirma> {
         firmante: firmante.and_then(|c| c.to_der().ok()),
         algoritmo_resumen: si.digest_alg.oid,
         algoritmo_firma: si.signature_algorithm.oid,
-        atributos_firmados: si.signed_attrs.as_ref().and_then(|a| a.to_der().ok()),
+        // Los bytes exactos que se firmaron; si no se pueden leer crudos (BER), una codificación nueva.
+        atributos_firmados: si
+            .signed_attrs
+            .as_ref()
+            .and_then(|a| crate::der_crudo::atributos_firmados(der).or_else(|| a.to_der().ok())),
         resumen_mensaje,
         tiene_signing_time: buscar(OID_SIGNING_TIME).is_some(),
         tiene_signing_certificate: buscar(OID_SIGNING_CERT_V2).is_some() || buscar(OID_SIGNING_CERT).is_some(),
+        ess: buscar(OID_SIGNING_CERT_V2)
+            .and_then(|a| a.values.get(0))
+            .and_then(|v| v.decode_as::<SigningCertificateV2Leido>().ok())
+            .and_then(|s| s.certs.into_iter().next())
+            .map(|c| (c.hash_algorithm.map(|h| h.oid).unwrap_or(OID_SHA256), c.cert_hash.as_bytes().to_vec())),
+        content_type: buscar(OID_CONTENT_TYPE).and_then(|a| a.values.get(0)).and_then(|v| v.decode_as::<ObjectIdentifier>().ok()),
         firma: si.signature.as_bytes().to_vec(),
         sello,
         tipo_contenido: sd.encap_content_info.econtent_type,

@@ -7,6 +7,7 @@
 //! La única puerta a la red es el trait [`red::Red`]: solo se usa si el usuario configuró una TSA o activó LTV.
 
 pub mod cms;
+mod der_crudo;
 mod error;
 pub mod firmante;
 pub mod ltv;
