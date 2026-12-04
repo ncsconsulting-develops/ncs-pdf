@@ -217,3 +217,43 @@ fn muestras_para_verificar_a_mano() {
         println!("{}: {} lugares, {modo:?}", salida.display(), lugares.len());
     }
 }
+
+#[test]
+fn recursos_heredados_indirectos_y_compartidos() {
+    // `/Resources` indirecto en el árbol de páginas (heredado y compartido por 2 páginas) y `/Contents` en arreglo.
+    let objs = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Count 2 /Kids [4 0 R 6 0 R] /Resources 3 0 R /MediaBox [0 0 595 842] >>",
+        "<< /Font << /F1 8 0 R >> /XObject << /NcsFirma0 9 0 R >> >>",
+        "<< /Type /Page /Parent 2 0 R /Contents [5 0 R] >>",
+        "<< /Length 34 >>\nstream\nBT /F1 12 Tf 72 720 Td (uno) Tj ET\nendstream",
+        "<< /Type /Page /Parent 2 0 R /Contents 7 0 R >>",
+        "<< /Length 34 >>\nstream\nBT /F1 12 Tf 72 720 Td (dos) Tj ET\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Length 0 >>\nstream\n\nendstream",
+    ];
+    let mut pdf = b"%PDF-1.7\n".to_vec();
+    let mut offs = vec![];
+    for (i, o) in objs.iter().enumerate() {
+        offs.push(pdf.len());
+        pdf.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
+    }
+    let x = pdf.len();
+    pdf.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+    for o in offs {
+        pdf.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+    }
+    pdf.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
+
+    let (d, ruta) = escribir_tmp("h.pdf", &pdf);
+    let (m, id) = abrir(&ruta);
+    let salida = d.path().join("s.pdf");
+    m.estampar(id, vec![png_prueba(20, 10, 0)], vec![Estampa { pagina: 0, rect: rect(100.0, 300.0, 300.0, 380.0), imagen: 0 }], vec![], salida.clone())
+        .unwrap();
+    comprobar_qpdf(&salida);
+    let (m2, id2) = abrir(&salida);
+    assert!(oscuro(&pixeles(&m2, id2, 0), 110, 310, 290, 370) > 0.95, "la firma, aunque ya existía un recurso con ese nombre");
+    assert!(oscuro(&pixeles(&m2, id2, 1), 110, 310, 290, 370) < 0.01, "la otra página comparte los recursos y no cambia");
+    assert_eq!(m2.search(id2, "uno").unwrap().len(), 1);
+    assert_eq!(m2.search(id2, "dos").unwrap().len(), 1);
+}

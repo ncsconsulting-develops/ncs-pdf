@@ -52,6 +52,7 @@ impl Biblioteca {
         Biblioteca { dir, cerrojo: Mutex::new(()), contador: AtomicU64::new(0) }
     }
 
+    #[cfg(test)]
     pub fn dir(&self) -> &Path {
         &self.dir
     }
