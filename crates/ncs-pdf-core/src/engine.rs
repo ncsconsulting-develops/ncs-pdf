@@ -7,7 +7,7 @@
 use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
 use crate::{
-    DocId, DocInfo, EngineError, Estampa, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RenderedPage,
+    DocId, DocInfo, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RenderedPage,
     SearchHit, TextoFecha,
 };
 use std::path::PathBuf;
@@ -159,5 +159,11 @@ impl Engine {
         destino: PathBuf,
     ) -> Result<ModoFirma, EngineError> {
         self.ejecutar(move |e| crate::estampar::estampar(e, id, &imagenes, &estampas, &textos, &destino))
+    }
+
+    /// Prepara una imagen de firma o timbre (PNG o JPG) para la biblioteca: PNG RGBA, como máximo de
+    /// `imagen::MAX_LADO` px, sin bordes transparentes y, con `quitar_fondo`, sin el fondo blanco.
+    pub fn preparar_imagen(&self, bytes: Vec<u8>, quitar_fondo: bool) -> Result<ImagenFirma, EngineError> {
+        self.ejecutar(move |_| crate::imagen::preparar(&bytes, quitar_fondo))
     }
 }
