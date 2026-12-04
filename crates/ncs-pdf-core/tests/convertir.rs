@@ -1,0 +1,252 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 NCS Developer
+
+//! Conversión de un PDF abierto a Word, texto e imágenes.
+
+mod common;
+
+use common::*;
+use ncs_pdf_core::{
+    a_imagenes, a_texto, a_word, nombres_imagenes, Engine, EngineError, Fuente, FormatoImagen, OpcionesImagenes,
+    MAX_PIXELES,
+};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+fn fuente(bytes: Vec<u8>) -> Fuente {
+    Fuente { bytes: Arc::new(bytes), contrasena: None }
+}
+
+fn sin_avance() -> impl FnMut(u32, u32) -> bool {
+    |_, _| true
+}
+
+fn opciones(carpeta: &Path, formato: FormatoImagen, ppp: u32, paginas: &[u32]) -> OpcionesImagenes {
+    OpcionesImagenes { formato, ppp, paginas: paginas.to_vec(), carpeta: carpeta.to_path_buf(), base: "hoja".into() }
+}
+
+fn nombres_en(dir: &Path) -> Vec<String> {
+    let mut v: Vec<String> =
+        std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    v.sort();
+    v
+}
+
+/// Tamaño de un PNG leyendo el IHDR.
+fn tam_png(bytes: &[u8]) -> (u32, u32) {
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+    (u32::from_be_bytes(bytes[16..20].try_into().unwrap()), u32::from_be_bytes(bytes[20..24].try_into().unwrap()))
+}
+
+/// Tamaño de un JPG buscando el marcador SOF0/SOF2.
+fn tam_jpg(b: &[u8]) -> (u32, u32) {
+    let mut i = 2;
+    while i + 9 < b.len() {
+        assert_eq!(b[i], 0xFF);
+        let m = b[i + 1];
+        let largo = u16::from_be_bytes([b[i + 2], b[i + 3]]) as usize;
+        if m == 0xC0 || m == 0xC2 {
+            return (u16::from_be_bytes([b[i + 7], b[i + 8]]) as u32, u16::from_be_bytes([b[i + 5], b[i + 6]]) as u32);
+        }
+        i += 2 + largo;
+    }
+    panic!("sin SOF");
+}
+
+fn con_p(permisos: mupdf::pdf::Permission) -> Vec<u8> {
+    use mupdf::pdf::{Encryption, PdfDocument, PdfWriteOptions};
+    let doc = PdfDocument::from_bytes(&pdf_con_texto(&["Contrato de prueba"])).unwrap();
+    let mut o = PdfWriteOptions::default();
+    o.set_encryption(Encryption::Aes256).set_owner_password("propietario").set_permissions(permisos);
+    let mut salida = Vec::new();
+    doc.write_to_with_options(&mut salida, o).unwrap();
+    salida
+}
+
+#[test]
+fn word_tiene_el_texto() {
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("salida.docx");
+    a_word(&fuente(pdf_con_texto(&["Contrato de prueba", "Segunda página"])), &destino, &mut sin_avance()).unwrap();
+    let xml = std::process::Command::new("unzip").args(["-p", destino.to_str().unwrap(), "word/document.xml"]).output().unwrap();
+    assert!(xml.status.success(), "el .docx no es un ZIP válido");
+    let xml = String::from_utf8_lossy(&xml.stdout).into_owned();
+    assert!(xml.contains("Contrato de prueba"), "{xml}");
+    // MuPDF escribe los acentos como referencias numéricas (&#xe1;).
+    assert!(xml.replace("&#xe1;", "á").contains("Segunda página"), "{xml}");
+    assert_eq!(nombres_en(dir.path()), vec!["salida.docx"], "no debe quedar el temporal");
+}
+
+#[test]
+fn texto_por_paginas() {
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("salida.txt");
+    let n = a_texto(&fuente(pdf_con_texto(&["Contrato de prueba", "Segunda página ñandú"])), &destino, &mut sin_avance()).unwrap();
+    assert!(n > 0);
+    let t = String::from_utf8(std::fs::read(&destino).unwrap()).unwrap();
+    assert!(t.contains("Contrato de prueba") && t.contains("Segunda página") && t.contains("ñandú"), "{t:?}");
+    let trozos: Vec<&str> = t.split('\u{000C}').collect();
+    assert_eq!(trozos.len(), 2, "{t:?}");
+    assert!(trozos[0].contains("Contrato") && trozos[1].contains("Segunda"));
+}
+
+#[test]
+fn texto_vacio_devuelve_cero() {
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("vacio.txt");
+    let pdf = pdf_una_pagina("0 0 100 100 re f", "", "", &[]);
+    assert_eq!(a_texto(&fuente(pdf), &destino, &mut sin_avance()), Ok(0));
+    assert!(destino.exists());
+}
+
+#[test]
+fn imagenes_png_y_jpg() {
+    let pdf = pdf_con_texto(&["uno", "dos", "tres"]);
+    let dir = tempfile::tempdir().unwrap();
+    let r = a_imagenes(&fuente(pdf.clone()), &opciones(dir.path(), FormatoImagen::Png, 144, &[0, 2]), &mut sin_avance()).unwrap();
+    assert_eq!(r, vec![dir.path().join("hoja-1.png"), dir.path().join("hoja-3.png")]);
+    assert_eq!(nombres_en(dir.path()), vec!["hoja-1.png", "hoja-3.png"]);
+    let (w, h) = tam_png(&std::fs::read(&r[0]).unwrap());
+    assert!((w as i32 - 1191).abs() <= 1 && (h as i32 - 1684).abs() <= 1, "{w}x{h}");
+
+    let dir = tempfile::tempdir().unwrap();
+    let r = a_imagenes(&fuente(pdf), &opciones(dir.path(), FormatoImagen::Jpg, 144, &[0, 2]), &mut sin_avance()).unwrap();
+    assert_eq!(nombres_en(dir.path()), vec!["hoja-1.jpg", "hoja-3.jpg"]);
+    let b = std::fs::read(&r[1]).unwrap();
+    assert_eq!(&b[..3], &[0xFF, 0xD8, 0xFF]);
+    let (w, h) = tam_jpg(&b);
+    assert!((w as i32 - 1191).abs() <= 1 && (h as i32 - 1684).abs() <= 1, "{w}x{h}");
+}
+
+#[test]
+fn nombres_con_ceros() {
+    assert_eq!(
+        nombres_imagenes("contrato", &[0, 9, 11], 12, FormatoImagen::Png),
+        vec!["contrato-01.png", "contrato-10.png", "contrato-12.png"]
+    );
+    assert_eq!(nombres_imagenes("c", &[0, 8], 9, FormatoImagen::Jpg), vec!["c-1.jpg", "c-9.jpg"]);
+    assert_eq!(nombres_imagenes("c", &[], 3, FormatoImagen::Png), vec!["c-1.png", "c-2.png", "c-3.png"]);
+}
+
+#[test]
+fn imagen_enorme_se_achica() {
+    let pdf = pdf_una_pagina("0 0 100 100 re f", "/MediaBox [0 0 14400 14400] ", "", &[]);
+    let dir = tempfile::tempdir().unwrap();
+    let r = a_imagenes(&fuente(pdf), &opciones(dir.path(), FormatoImagen::Png, 600, &[]), &mut sin_avance()).unwrap();
+    let (w, h) = tam_png(&std::fs::read(&r[0]).unwrap());
+    assert!(w as u64 * h as u64 <= MAX_PIXELES, "{w}x{h}");
+    assert!(w > 1000);
+}
+
+#[test]
+fn ppp_se_acota() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = a_imagenes(&fuente(pdf_con_texto(&["a"])), &opciones(dir.path(), FormatoImagen::Png, 1, &[]), &mut sin_avance()).unwrap();
+    let (w, _) = tam_png(&std::fs::read(&r[0]).unwrap());
+    assert!((w as i32 - 298).abs() <= 1, "36 ppp: {w}");
+}
+
+#[test]
+fn cancelar_no_deja_nada() {
+    let pdf = pdf_con_texto(&["uno", "dos", "tres"]);
+    // Cancela cuando ya hizo la primera página.
+    let mut corta = |hecho: u32, _t: u32| hecho < 1;
+
+    let dir = tempfile::tempdir().unwrap();
+    let w = dir.path().join("a.docx");
+    assert_eq!(a_word(&fuente(pdf.clone()), &w, &mut corta), Err(EngineError::Cancelado));
+    assert!(nombres_en(dir.path()).is_empty(), "{:?}", nombres_en(dir.path()));
+
+    let t = dir.path().join("a.txt");
+    assert_eq!(a_texto(&fuente(pdf.clone()), &t, &mut corta), Err(EngineError::Cancelado));
+    assert!(nombres_en(dir.path()).is_empty());
+
+    for f in [FormatoImagen::Png, FormatoImagen::Jpg] {
+        let r = a_imagenes(&fuente(pdf.clone()), &opciones(dir.path(), f, 72, &[]), &mut corta);
+        assert_eq!(r, Err(EngineError::Cancelado));
+        assert!(nombres_en(dir.path()).is_empty(), "{:?}", nombres_en(dir.path()));
+    }
+}
+
+#[test]
+fn cifrado_se_convierte() {
+    let pdf = pdf_cifrado("Contrato de prueba", "secreta");
+    let dir = tempfile::tempdir().unwrap();
+    let buena = Fuente { bytes: Arc::new(pdf.clone()), contrasena: Some("secreta".into()) };
+    a_word(&buena, &dir.path().join("a.docx"), &mut sin_avance()).unwrap();
+    assert!(a_texto(&buena, &dir.path().join("a.txt"), &mut sin_avance()).unwrap() > 0);
+    for c in [Some("otra".to_string()), None] {
+        let mala = Fuente { bytes: Arc::new(pdf.clone()), contrasena: c };
+        assert_eq!(a_word(&mala, &dir.path().join("b.docx"), &mut sin_avance()), Err(EngineError::Locked));
+        assert_eq!(a_texto(&mala, &dir.path().join("b.txt"), &mut sin_avance()), Err(EngineError::Locked));
+        assert_eq!(
+            a_imagenes(&mala, &opciones(dir.path(), FormatoImagen::Png, 72, &[]), &mut sin_avance()),
+            Err(EngineError::Locked)
+        );
+    }
+    assert!(!dir.path().join("b.docx").exists() && !dir.path().join("b.txt").exists());
+}
+
+#[test]
+fn sin_permiso_de_copiar() {
+    use mupdf::pdf::Permission;
+    let f = fuente(con_p(Permission::PRINT | Permission::ANNOTATE));
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(a_word(&f, &dir.path().join("a.docx"), &mut sin_avance()), Err(EngineError::Restringido));
+    assert_eq!(a_texto(&f, &dir.path().join("a.txt"), &mut sin_avance()), Err(EngineError::Restringido));
+    assert!(nombres_en(dir.path()).is_empty());
+    let r = a_imagenes(&f, &opciones(dir.path(), FormatoImagen::Png, 72, &[]), &mut sin_avance()).unwrap();
+    assert_eq!(r.len(), 1);
+    // Con el permiso de copiar, sí.
+    let f = fuente(con_p(Permission::PRINT | Permission::COPY));
+    a_word(&f, &dir.path().join("a.docx"), &mut sin_avance()).unwrap();
+}
+
+#[test]
+fn avance_llega_al_total() {
+    let pdf = fuente(pdf_con_texto(&["uno", "dos", "tres"]));
+    let dir = tempfile::tempdir().unwrap();
+    let mut vistas: Vec<(u32, u32)> = Vec::new();
+    let mut av = |h: u32, t: u32| {
+        vistas.push((h, t));
+        true
+    };
+    a_texto(&pdf, &dir.path().join("a.txt"), &mut av).unwrap();
+    assert_eq!(vistas, vec![(0, 3), (1, 3), (2, 3), (3, 3)]);
+    for caso in 0..2 {
+        let mut vistas: Vec<(u32, u32)> = Vec::new();
+        let mut av = |h: u32, t: u32| {
+            vistas.push((h, t));
+            true
+        };
+        if caso == 0 {
+            a_word(&pdf, &dir.path().join("a.docx"), &mut av).unwrap();
+        } else {
+            a_imagenes(&pdf, &opciones(dir.path(), FormatoImagen::Png, 72, &[]), &mut av).unwrap();
+        }
+        assert_eq!(vistas, vec![(0, 3), (1, 3), (2, 3), (3, 3)], "caso {caso}");
+    }
+}
+
+#[test]
+fn no_toca_el_documento_abierto() {
+    let (dir, ruta) = escribir_tmp("a.pdf", &pdf_con_texto(&["Contrato de prueba"]));
+    let m = Engine::start();
+    let id = m.open(&ruta).unwrap().id;
+    let f = m.fuente(id).unwrap();
+    a_word(&f, &dir.path().join("a.docx"), &mut sin_avance()).unwrap();
+    a_texto(&f, &dir.path().join("a.txt"), &mut sin_avance()).unwrap();
+    a_imagenes(&f, &opciones(dir.path(), FormatoImagen::Png, 72, &[]), &mut sin_avance()).unwrap();
+    assert_eq!(*m.bytes(id).unwrap(), std::fs::read(&ruta).unwrap());
+    let _: PathBuf = ruta;
+}
+
+#[test]
+fn fuente_bloqueada_da_locked() {
+    let (_d, ruta) = escribir_tmp("c.pdf", &pdf_cifrado("x", "secreta"));
+    let m = Engine::start();
+    let id = m.open(&ruta).unwrap().id;
+    assert!(matches!(m.fuente(id), Err(EngineError::Locked)));
+    assert!(m.unlock(id, "secreta").unwrap());
+    assert_eq!(m.fuente(id).unwrap().contrasena.as_deref(), Some("secreta"));
+}

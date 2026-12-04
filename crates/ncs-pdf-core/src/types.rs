@@ -384,3 +384,33 @@ pub struct ResultadoEdicion {
     /// Algún carácter no se pudo escribir y salió como «?».
     pub sin_letra: bool,
 }
+
+/// Lo que hace falta para convertir un documento abierto fuera del hilo del motor: los bytes originales y la
+/// contraseña con la que se abrió (el contexto de MuPDF es por hilo: cada conversión abre su propia copia).
+#[derive(Clone)]
+pub struct Fuente {
+    pub bytes: std::sync::Arc<Vec<u8>>,
+    pub contrasena: Option<String>,
+}
+
+/// Formato de las imágenes que salen de un PDF.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum FormatoImagen {
+    Png,
+    Jpg,
+}
+
+/// Qué páginas del PDF pasar a imágenes, a cuántos puntos por pulgada y dónde dejarlas.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct OpcionesImagenes {
+    pub formato: FormatoImagen,
+    /// Se acota a 36..=600.
+    pub ppp: u32,
+    /// Base 0; vacío = todas.
+    pub paginas: Vec<u32>,
+    pub carpeta: PathBuf,
+    /// Los archivos se llaman `<base>-<n>.<ext>`.
+    pub base: String,
+}
