@@ -23,7 +23,7 @@ use std::path::Path;
 
 /// Prefijo de los nombres de recursos que agrega NCS PDF.
 const PREFIJO: &str = "NcsFirma";
-const FUENTE: &str = "NcsHelv";
+pub(crate) const FUENTE: &str = "NcsHelv";
 
 pub(crate) fn estampar(
     estado: &mut Estado,
@@ -112,7 +112,7 @@ pub(crate) fn estampar(
 }
 
 /// `/P` de la firma de certificación (DocMDP) del documento, si tiene una. Sin `/P` vale 2 (PDF 32000-1 §12.8.2.2).
-fn permiso_docmdp(pdf: &PdfDocument) -> Option<i32> {
+pub(crate) fn permiso_docmdp(pdf: &PdfDocument) -> Option<i32> {
     let sig = pdf.catalog().ok()?.get_dict("Perms").ok()??.get_dict("DocMDP").ok()??;
     let refs = sig.get_dict("Reference").ok()??;
     for i in 0..refs.len().ok()? as i32 {
@@ -127,12 +127,12 @@ fn permiso_docmdp(pdf: &PdfDocument) -> Option<i32> {
 }
 
 /// Matriz que dibuja la imagen (cuadrado unidad) en `r` (vista), derecha, en el espacio PDF.
-fn matriz_imagen(r: &RectPt, inv: &Mat) -> Mat {
+pub(crate) fn matriz_imagen(r: &RectPt, inv: &Mat) -> Mat {
     Mat::new(r.x1 - r.x0, 0.0, 0.0, -(r.y1 - r.y0), r.x0, r.y1).mul(inv)
 }
 
 /// Matriz de texto (con el tamaño incluido) para escribir desde (x, y) en la vista, horizontal.
-fn matriz_texto(t: &TextoFecha, inv: &Mat) -> Mat {
+pub(crate) fn matriz_texto(t: &TextoFecha, inv: &Mat) -> Mat {
     Mat::new(t.tamano, 0.0, 0.0, -t.tamano, t.x, t.y).mul(inv)
 }
 
@@ -149,7 +149,7 @@ fn operadores(inv: &Mat, estampas: &[&Estampa], textos: &[&TextoFecha], nombres:
 }
 
 /// Cadena literal PDF en WinAnsi (sirve para el español). Lo que WinAnsi no tiene sale como «?».
-fn cadena_winansi(texto: &str) -> String {
+pub(crate) fn cadena_winansi(texto: &str) -> String {
     let mut out = String::from("(");
     for c in texto.chars() {
         match c {

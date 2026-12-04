@@ -139,3 +139,69 @@ pub struct ImagenFirma {
     pub ancho: u32,
     pub alto: u32,
 }
+
+/// Apariencia visible de una firma digital: la imagen (arriba) y líneas de texto (abajo) dentro de `rect`.
+/// `rect` en coordenadas de vista.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AparienciaFirma {
+    pub pagina: u32,
+    pub rect: RectPt,
+    /// PNG o JPG de la firma o el timbre (opcional: puede ser solo texto).
+    #[serde(default)]
+    pub imagen: Option<Vec<u8>>,
+    #[serde(default)]
+    pub lineas: Vec<String>,
+}
+
+/// Dónde va una firma digital: en un campo de firma vacío existente (por su nombre) o en uno nuevo; visible o
+/// invisible (sin apariencia).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct CampoDigital {
+    #[serde(default)]
+    pub nombre_campo: Option<String>,
+    #[serde(default)]
+    pub apariencia: Option<AparienciaFirma>,
+}
+
+/// Documento con la actualización de una firma lista, salvo la firma misma (`/Contents` en ceros).
+#[derive(Debug, Clone)]
+pub struct FirmaPreparada {
+    pub bytes: Vec<u8>,
+    /// `[0, a, b, c]`: se firman `bytes[0..a]` y `bytes[b..b+c]`.
+    pub byte_range: [u64; 4],
+    /// Posición de los dígitos hexadecimales de `/Contents` (sin `<` ni `>`): `[inicio, fin)`.
+    pub contents: (usize, usize),
+}
+
+impl FirmaPreparada {
+    /// Los dos tramos firmados del archivo.
+    pub fn tramos(&self) -> [&[u8]; 2] {
+        let [a, b, c, d] = self.byte_range.map(|v| v as usize);
+        [&self.bytes[a..a + b], &self.bytes[c..c + d]]
+    }
+
+    /// Bytes que caben en `/Contents`.
+    pub fn capacidad(&self) -> usize {
+        (self.contents.1 - self.contents.0) / 2
+    }
+}
+
+/// Una firma digital tal como está en el archivo, sin interpretar la criptografía.
+#[derive(Debug, Clone, Serialize)]
+pub struct FirmaCruda {
+    /// Nombre completo del campo.
+    pub campo: String,
+    pub byte_range: Vec<u64>,
+    /// Contenido de `/Contents` (el CMS), sin los ceros de relleno del final.
+    pub contents: Vec<u8>,
+    pub sub_filter: String,
+    /// `/M` (fecha declarada por el firmante, formato PDF `D:…`).
+    pub m: Option<String>,
+    pub nombre: Option<String>,
+    pub razon: Option<String>,
+    /// Página del widget (base 0), si se encontró.
+    pub pagina: Option<u32>,
+    pub visible: bool,
+    /// `/Type /DocTimeStamp` (sello de tiempo del documento, no una firma de persona).
+    pub sello_documento: bool,
+}

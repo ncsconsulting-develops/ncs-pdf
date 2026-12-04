@@ -8,6 +8,7 @@ mod componer;
 mod doc;
 mod engine;
 mod estampar;
+mod firma_digital;
 mod geometria;
 mod imagen;
 mod lugares;
@@ -17,7 +18,8 @@ mod types;
 pub use engine::{Engine, MAX_PIXELES};
 pub use error::EngineError;
 pub use cache::CACHE_MAX_BYTES;
+pub use firma_digital::completar_firma;
 pub use types::{
-    DocId, DocInfo, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PageSize, PaginaRef, RectPt,
+    AparienciaFirma, CampoDigital, DocId, FirmaCruda, FirmaPreparada, DocInfo, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PageSize, PaginaRef, RectPt,
     RenderedPage, SearchHit, TextoFecha, TipoLugar,
 };

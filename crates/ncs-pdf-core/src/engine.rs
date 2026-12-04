@@ -7,7 +7,7 @@
 use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
 use crate::{
-    DocId, DocInfo, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RenderedPage,
+    CampoDigital, DocId, DocInfo, FirmaCruda, FirmaPreparada, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RenderedPage,
     SearchHit, TextoFecha,
 };
 use std::path::PathBuf;
@@ -165,5 +165,57 @@ impl Engine {
     /// `imagen::MAX_LADO` px, sin bordes transparentes y, con `quitar_fondo`, sin el fondo blanco.
     pub fn preparar_imagen(&self, bytes: Vec<u8>, quitar_fondo: bool) -> Result<ImagenFirma, EngineError> {
         self.ejecutar(move |_| crate::imagen::preparar(&bytes, quitar_fondo))
+    }
+
+    /// Prepara en memoria la actualización incremental de una firma digital (ver `firma_digital.rs`): falta
+    /// escribir el CMS con `completar_firma`. `cuando` es la fecha PDF (`D:…`) que va en `/M`; `reserva`, los bytes
+    /// reservados para el CMS.
+    pub fn preparar_firma(
+        &self,
+        id: DocId,
+        campo: CampoDigital,
+        nombre: String,
+        cuando: String,
+        reserva: usize,
+    ) -> Result<FirmaPreparada, EngineError> {
+        self.ejecutar(move |e| crate::firma_digital::preparar(e, id, &campo, &nombre, &cuando, reserva))
+    }
+
+    /// Firmas digitales del documento abierto, sin interpretar.
+    pub fn firmas_crudas(&self, id: DocId) -> Result<Vec<FirmaCruda>, EngineError> {
+        self.ejecutar(move |e| {
+            let doc = e.doc(id)?;
+            if doc.locked {
+                return Err(EngineError::Locked);
+            }
+            Ok(crate::firma_digital::crudas(&doc.pdf, &doc.bytes))
+        })
+    }
+
+    /// Firmas digitales de un PDF en memoria (sin contraseña).
+    pub fn firmas_crudas_de_bytes(&self, bytes: Vec<u8>) -> Result<Vec<FirmaCruda>, EngineError> {
+        self.ejecutar(move |_| crate::firma_digital::crudas_de_bytes(&bytes, None))
+    }
+
+    /// Contraseña con la que se desbloqueó el documento (para rehacer copias de un PDF cifrado).
+    pub fn contrasena(&self, id: DocId) -> Result<Option<String>, EngineError> {
+        self.ejecutar(move |e| Ok(e.doc(id)?.contrasena.clone()))
+    }
+
+    /// Agrega certificados, respuestas OCSP y CRL al `/DSS` de `bytes` en una actualización incremental.
+    pub fn agregar_dss(
+        &self,
+        bytes: Vec<u8>,
+        contrasena: Option<String>,
+        certs: Vec<Vec<u8>>,
+        ocsps: Vec<Vec<u8>>,
+        crls: Vec<Vec<u8>>,
+    ) -> Result<Vec<u8>, EngineError> {
+        self.ejecutar(move |_| crate::firma_digital::agregar_dss(&bytes, contrasena.as_deref(), &certs, &ocsps, &crls))
+    }
+
+    /// (certificados, OCSP, CRL) del `/DSS` del documento abierto.
+    pub fn dss_cantidades(&self, id: DocId) -> Result<(usize, usize, usize), EngineError> {
+        self.ejecutar(move |e| Ok(crate::firma_digital::dss_cantidades(&e.doc(id)?.pdf)))
     }
 }

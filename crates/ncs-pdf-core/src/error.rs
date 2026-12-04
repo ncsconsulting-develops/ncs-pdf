@@ -25,6 +25,10 @@ pub enum EngineError {
     Escritura(String),
     #[error("el PDF está certificado y no admite cambios")]
     Certificado,
+    #[error("la firma no cabe en el espacio reservado")]
+    ReservaChica,
+    #[error("no se encontró un campo de firma vacío con ese nombre")]
+    CampoFirma,
     #[error("la imagen es demasiado grande")]
     ImagenGrande,
     #[error("error interno: {0}")]
