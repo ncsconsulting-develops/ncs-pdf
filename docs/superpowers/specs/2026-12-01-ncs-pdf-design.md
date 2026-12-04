@@ -43,7 +43,15 @@ certificado salen **válidos al abrirlos en Adobe Acrobat Reader** de la otra pa
    - Al guardar, lo escrito y editado queda **en el contenido de la página** (cualquier lector lo ve igual y no
      se puede quitar como un comentario); resaltados y notas, como anotaciones estándar. Siempre en una copia
      salvo que se elija sobrescribir. Un PDF con firma digital no se edita (se avisa: invalidaría la firma).
-9. Interfaz en **español** (rioplatense/chileno neutro, como NCS Studio) e **inglés**.
+9. **Cinta de herramientas al abrir un documento** (2026-12-04, pedido de Nico), al estilo de Acrobat/Foxit:
+   - Pestañas por tarea arriba del documento: **Inicio** (ver, zoom, buscar, imprimir), **Organizar**, **Firmar**,
+     **Editar**, **Convertir**. Cada pestaña muestra sus herramientas con ícono y nombre.
+   - **Barra de propiedades contextual**: al elegir una herramienta o seleccionar un elemento aparecen sus opciones
+     (letra, tamaño, color, alineación; grosor y color de línea; tamaño y fecha de la firma).
+   - Atajos de teclado y menú del sistema con las mismas acciones; la última pestaña usada se recuerda.
+   - Se construye en la etapa 3 y cada etapa siguiente suma sus herramientas; una pestaña sin herramientas todavía
+     no se muestra (nada de botones que no hacen nada).
+10. Interfaz en **español** (rioplatense/chileno neutro, como NCS Studio) e **inglés**.
 
 ## 3. Fuera de la versión 1 (no-objetivos)
 
@@ -172,8 +180,8 @@ Descartado: partir de un lector abierto existente (Okular, etc.): arrastra su ar
 - **Firma visual sobre un PDF ya firmado digitalmente**: no se toca el contenido de las páginas; la imagen va
   como anotación de sello en un **guardado incremental** (no invalida firmas anteriores) y se avisa. En PDF sin
   firmas, se incrusta en el contenido (§6.4).
-- **Entrega por etapas**, cada una usable: (1) lector + impresión, (2) organizar páginas, (3) firma visual con
-  lugar de firma detectado, (4) firma digital + verificación, (5) escribir y editar, (6) conversiones,
+- **Entrega por etapas**, cada una usable: (1) lector + impresión, (2) organizar páginas, (3) cinta de herramientas +
+  firma visual con lugar de firma detectado, (4) firma digital + verificación, (5) escribir y editar, (6) conversiones,
   (7) terminación (inglés, actualizador, rendimiento). Prioridad de Nico (2026-12-04): asegurar la firma
   (visual y digital) y poder escribir y editar con resultado de PDF real. Etapas 1 y 2 hechas.
 - **Lista cerrada** (2026-12-04): las ideas nuevas no entran a la etapa en curso; van a `docs/ideas-1.1.md` y se

@@ -6,3 +6,6 @@ dist/
 *.p12
 *.pfx
 *.key
+
+# Instaladores compilados (se guardan aquí, no van al repo)
+instaladores/
