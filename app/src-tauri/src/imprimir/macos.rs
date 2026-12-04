@@ -9,19 +9,20 @@ use objc2_foundation::{NSData, NSString};
 use objc2_pdf_kit::{PDFDocument, PDFPrintScalingMode};
 use std::sync::Arc;
 
-/// Carga el PDF en PDFKit y lo desbloquea si hace falta.
+/// Carga el PDF en PDFKit y lo desbloquea si hace falta. Los errores son códigos que traduce la interfaz
+/// (`mensajeImpresion` en `api.ts`).
 pub(crate) fn documento(bytes: &[u8], contrasena: Option<&str>) -> Result<Retained<PDFDocument>, String> {
     let datos = NSData::with_bytes(bytes);
     let doc = unsafe { PDFDocument::initWithData(PDFDocument::alloc(), &datos) }
-        .ok_or_else(|| "el PDF no se pudo leer".to_string())?;
+        .ok_or_else(|| "Ilegible".to_string())?;
     if unsafe { doc.isLocked() } {
         let ok = contrasena.is_some_and(|c| unsafe { doc.unlockWithPassword(&NSString::from_str(c)) });
         if !ok {
-            return Err("el PDF pide contraseña".into());
+            return Err("Contrasena".into());
         }
     }
     if !unsafe { doc.allowsPrinting() } {
-        return Err("el autor del PDF no permite imprimirlo".into());
+        return Err("Restringido".into());
     }
     Ok(doc)
 }
@@ -30,7 +31,7 @@ pub(crate) fn documento(bytes: &[u8], contrasena: Option<&str>) -> Result<Retain
 pub fn imprimir_pdf(bytes: Arc<Vec<u8>>, contrasena: Option<String>, ventana: &tauri::WebviewWindow) -> Result<(), String> {
     // Validar antes de pasar al hilo principal, para poder devolver el error.
     documento(&bytes, contrasena.as_deref())?;
-    let turno = super::Turno::tomar().ok_or_else(|| "ya hay una impresión en curso".to_string())?;
+    let turno = super::Turno::tomar().ok_or_else(|| "Ocupado".to_string())?;
     let v = ventana.clone();
     ventana
         .run_on_main_thread(move || {
@@ -62,13 +63,13 @@ mod tests {
     #[test]
     fn cifrado_pide_la_contrasena_correcta() {
         let b = pdf_cifrado("clave1");
-        assert!(documento(&b, None).is_err());
-        assert!(documento(&b, Some("mala")).is_err());
+        assert_eq!(documento(&b, None).err().as_deref(), Some("Contrasena"));
+        assert_eq!(documento(&b, Some("mala")).err().as_deref(), Some("Contrasena"));
         assert!(documento(&b, Some("clave1")).is_ok());
     }
 
     #[test]
     fn basura_es_error() {
-        assert!(documento(b"no es un pdf", None).is_err());
+        assert_eq!(documento(b"no es un pdf", None).err().as_deref(), Some("Ilegible"));
     }
 }

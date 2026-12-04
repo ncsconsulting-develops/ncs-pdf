@@ -73,7 +73,16 @@
     "buscando": "Buscando…"
   },
   "imprimir": {
-    "error": "No se pudo imprimir: {motivo}"
+    "error": "No se pudo imprimir: {motivo}",
+    "errores": {
+      "Ilegible": "El PDF no se pudo leer.",
+      "Contrasena": "El PDF pide contraseña.",
+      "Restringido": "El autor del PDF no permite imprimirlo.",
+      "Ocupado": "Ya hay una impresión en curso.",
+      "NoDisponible": "Imprimir todavía no está disponible en este sistema.",
+      "Documento": "El documento se cerró. Vuelva a abrirlo.",
+      "Interno": "Ocurrió un error inesperado."
+    }
   },
   "acerca": {
     "titulo": "Acerca de NCS PDF",
@@ -82,7 +91,9 @@
     "licencia": "Software libre bajo la licencia GNU AGPL-3.0 o posterior. Puede usarlo, estudiarlo, modificarlo y compartirlo.",
     "codigo": "Código fuente",
     "terceros": "Componentes de terceros",
-    "cerrar": "Cerrar"
+    "cerrar": "Cerrar",
+    "buscar": "Buscar actualizaciones",
+    "automatica": "Buscar actualizaciones al abrir"
   },
   "menu": {
     "acerca": "Acerca de NCS PDF",
@@ -131,7 +142,25 @@
     "convertirImagenes": "Convertir a imágenes…",
     "convertirTexto": "Convertir a texto…",
     "convertirAPdf": "Convertir a PDF…",
-    "cintaConvertir": "Convertir"
+    "cintaConvertir": "Convertir",
+    "idioma": "Idioma",
+    "idiomaSistema": "Sistema",
+    "idiomaEs": "Español",
+    "idiomaEn": "English",
+    "buscarActualizaciones": "Buscar actualizaciones…",
+    "sistema": {
+      "servicios": "Servicios",
+      "ocultar": "Ocultar {app}",
+      "ocultarOtros": "Ocultar otros",
+      "mostrarTodo": "Mostrar todo",
+      "cortar": "Cortar",
+      "copiar": "Copiar",
+      "pegar": "Pegar",
+      "seleccionarTodo": "Seleccionar todo",
+      "pantallaCompleta": "Pantalla completa",
+      "minimizar": "Minimizar",
+      "cerrarVentana": "Cerrar ventana"
+    }
   },
   "organizar": {
     "barra": "Herramientas para organizar páginas",
@@ -522,6 +551,8 @@
     "ninguna": "Coloque al menos una firma antes de guardar.",
     "avisoDigitalTitulo": "Este PDF tiene firmas digitales",
     "avisoDigitalTexto": "Para que esas firmas sigan siendo válidas, la firma visual se agregará como un sello en una actualización del archivo, sin modificar el contenido de las páginas. Algunos lectores pueden indicar que hubo cambios después de la firma digital.",
+    "avisoRestringidoTitulo": "Este documento tiene restricciones",
+    "avisoRestringidoTexto": "Este documento no permite modificaciones. La firma se agrega igual, pero otros programas pueden marcarla como no autorizada. ¿Continuar?",
     "guardado": "Copia firmada guardada en {ruta}.",
     "guardadoIncremental": "Copia firmada guardada en {ruta}. Las firmas digitales anteriores se conservan.",
     "error": "No se pudo guardar la copia firmada: {motivo}",
@@ -666,7 +697,8 @@
     "errorVerificar": "No se pudieron comprobar las firmas de este documento.",
     "token": "Token",
     "buscarTokens": "Buscar tokens conectados",
-    "tokensNinguno": "No hay tokens conectados con esa biblioteca. Conecte el token y vuelva a buscar."
+    "tokensNinguno": "No hay tokens conectados con esa biblioteca. Conecte el token y vuelva a buscar.",
+    "tsaEjemplo": "https://"
   },
   "errorFirma": {
     "Contrasena": "La contraseña no es correcta.",
@@ -835,5 +867,37 @@
       "Verificacion": "El LibreOffice bajado no pasó la verificación de seguridad y no se instaló.",
       "Restringido": "El autor del PDF no permite copiar su contenido: no se puede convertir a Word ni a texto."
     }
+  },
+  "idioma": {
+    "titulo": "Cambiar el idioma",
+    "texto": "El idioma cambia al volver a abrir NCS PDF.",
+    "reiniciar": "Reiniciar ahora",
+    "masTarde": "Más tarde"
+  },
+  "reinicio": {
+    "titulo": {
+      "idioma": "Reiniciar para cambiar el idioma",
+      "actualizacion": "Reiniciar para actualizar"
+    },
+    "conCambios": "Hay cambios sin guardar. Si reinicia ahora, se pierden. ¿Reiniciar igual?",
+    "reiniciar": "Reiniciar",
+    "cancelar": "Cancelar"
+  },
+  "actualizar": {
+    "titulo": "Hay una versión nueva de NCS PDF",
+    "version": "Versión {version}.",
+    "versionFecha": "Versión {version}, del {fecha}.",
+    "instalar": "Instalar y reiniciar",
+    "masTarde": "Más tarde",
+    "bajando": "Bajando la actualización…",
+    "bajandoPorcentaje": "Bajando la actualización… {n} %",
+    "tituloBuscar": "Buscar actualizaciones",
+    "alDia": "NCS PDF está al día (versión {version})",
+    "error": "No se pudo buscar actualizaciones: {motivo}",
+    "errorInstalar": "No se pudo instalar la actualización: {motivo}",
+    "alSalir": "La versión nueva ya está instalada. Se usa la próxima vez que abra NCS PDF.",
+    "aceptar": "Aceptar",
+    "buscando": "Buscando actualizaciones…",
+    "cerrar": "Cerrar"
   }
 }

@@ -1,0 +1,15 @@
+# Archivos binarios: sin conversión de fines de línea ni diff de texto.
+# Los PDF firmados del corpus se rompen si git cambia un solo byte (/ByteRange).
+*.pdf binary
+*.p12 binary
+*.pfx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.icns binary
+*.ttf binary
+*.otf binary
+*.docx binary
+*.gz binary
+*.zip binary

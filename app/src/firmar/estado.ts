@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
-import type { EstampaUi, TextoFecha } from "../api";
+import type { DocInfo, EstampaUi, TextoFecha } from "../api";
 import { aRect, cajaGirada, normalizarGrados, type Caja } from "./colocar";
 import { formatearFecha, posicionFecha, type FormatoFecha, type LadoFecha } from "./fecha";
 import type { Tam } from "./colocar";
@@ -167,4 +167,16 @@ export function paraGuardar(
         texto,
       })),
   };
+}
+
+/**
+ * Qué avisar antes de guardar una copia firmada (avisos, no bloqueos): `digital`, las firmas digitales se conservan
+ * con una actualización incremental; `restringido`, el autor no permite modificaciones (la firma se agrega igual, pero
+ * otros programas pueden marcarla como no autorizada).
+ */
+export function avisosAlFirmar(info: DocInfo): Array<"digital" | "restringido"> {
+  const avisos: Array<"digital" | "restringido"> = [];
+  if (info.firmas_digitales) avisos.push("digital");
+  if (!info.permite_editar) avisos.push("restringido");
+  return avisos;
 }

@@ -6,6 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import * as api from "./api";
 import { DialogoContrasena } from "./dialogos/DialogoContrasena";
@@ -23,6 +24,7 @@ import { instalarMenu } from "./menu/construir";
 import type { IdMenu } from "./menu/definicion";
 import { acercar, ajustarAncho, alejar } from "./visor/zoom";
 import { DialogoConfirmar, type Confirmacion } from "./dialogos/DialogoConfirmar";
+import { reemplazarConfirmacion } from "./confirmacion";
 import { Organizador, type Fuente } from "./organizador/Organizador";
 import { borrar, deshacer, desdeDocumento, insertar, rehacer, rotar, type Organizar } from "./organizador/receta";
 import { DialogoSeparar } from "./dialogos/DialogoSeparar";
@@ -32,6 +34,10 @@ import { agregarReciente, CLAVE_RECIENTES, leerRecientes, quitarReciente } from 
 import { Cinta, type EstadoHerramientas } from "./cinta/Cinta";
 import { CLAVE_CINTA, leerCinta, pestanaDeModo, type IdHerramientaCinta, type IdPestanaCinta } from "./cinta/definicion";
 import { idioma } from "./i18n";
+import { CLAVE_IDIOMA, leerPreferencia, resolverIdioma, type PreferenciaIdioma } from "./idioma";
+import { hayCambiosSinGuardar, pedirReinicio, registrarReinicio } from "./reinicio";
+import { DialogoActualizacion } from "./actualizar/DialogoActualizacion";
+import { usarActualizar } from "./actualizar/usarActualizar";
 import { BarraPropiedades } from "./firmar/BarraPropiedades";
 import { CapaFirmas } from "./firmar/CapaFirmas";
 import { ANCHO_INICIAL, encajar, enPunto, escalar, girarCaja, mover, type Caja } from "./firmar/colocar";
@@ -106,11 +112,54 @@ export function App() {
   const [pideClave, setPideClave] = useState<{ nombre: string; id: api.DocId; resolver: (c: string | null) => void } | null>(null);
   const [confirmacion, setConfirmacion] = useState<(Confirmacion & { resolver: (si: boolean) => void }) | null>(null);
   const confirmar = useCallback(
-    (c: Confirmacion) => new Promise<boolean>((resolver) => setConfirmacion({ ...c, resolver })),
+    (c: Confirmacion) =>
+      new Promise<boolean>((resolver) => setConfirmacion((anterior) => reemplazarConfirmacion(anterior, c, resolver))),
     [],
   );
   const estadoRef = useRef(estado);
   estadoRef.current = estado;
+
+  // Reiniciar (idioma, actualización): con cambios sin guardar pregunta antes, como al salir.
+  useEffect(
+    () =>
+      registrarReinicio({
+        hayCambios: () => hayCambiosSinGuardar(estadoRef.current.pestanas),
+        confirmar,
+        reiniciar: async () => {
+          await api.marcarCambios(false).catch(() => {});
+          try {
+            await relaunch();
+          } catch (e) {
+            // No se reinició: el proceso tiene que volver a frenar ⌘Q si hay cambios sin guardar.
+            await api.marcarCambios(hayCambiosSinGuardar(estadoRef.current.pestanas)).catch(() => {});
+            throw e;
+          }
+        },
+      }),
+    [confirmar],
+  );
+
+  // Actualizaciones firmadas: búsqueda automática (se puede apagar en «Acerca de») y a mano desde el menú.
+  const actualizar = usarActualizar();
+
+  // Idioma elegido en el menú (se aplica al volver a abrir la app).
+  const [prefIdioma, setPrefIdioma] = useState<PreferenciaIdioma>(() => leerPreferencia(localStorage.getItem(CLAVE_IDIOMA)));
+  /** Sube al elegir idioma: rearma el menú siempre (macOS desmarca la casilla si se vuelve a elegir la marcada). */
+  const [vueltaMenu, setVueltaMenu] = useState(0);
+  const elegirIdioma = async (pref: PreferenciaIdioma) => {
+    localStorage.setItem(CLAVE_IDIOMA, pref);
+    setPrefIdioma(pref);
+    setVueltaMenu((n) => n + 1);
+    // Si con la nueva preferencia el idioma es el mismo que se está usando, no hace falta reiniciar.
+    if (resolverIdioma(pref, navigator.language) === idioma) return;
+    const ahora = await confirmar({
+      titulo: t("idioma.titulo"),
+      texto: t("idioma.texto"),
+      confirmar: t("idioma.reiniciar"),
+      cancelar: t("idioma.masTarde"),
+    });
+    if (ahora) await pedirReinicio("idioma");
+  };
 
   // Cinta: la última pestaña usada se recuerda y un documento nuevo se abre en ella.
   const [cinta, setCinta] = useState<IdPestanaCinta>(() => leerCinta(localStorage.getItem(CLAVE_CINTA)));
@@ -252,7 +301,7 @@ export function App() {
     try {
       await api.imprimir(p.id, contrasenas.current.get(p.clave) ?? null);
     } catch (e) {
-      setAviso(t("imprimir.error", { motivo: String(e) }));
+      setAviso(t("imprimir.error", { motivo: api.mensajeImpresion(e, t) }));
     }
   }, []);
 
@@ -701,16 +750,20 @@ export function App() {
         setAviso(t("firmar.ninguna"));
         return;
       }
-      if (
-        p.info.firmas_digitales &&
-        !(await confirmar({
-          titulo: t("firmar.avisoDigitalTitulo"),
-          texto: t("firmar.avisoDigitalTexto"),
+      const textosAviso = {
+        digital: ["firmar.avisoDigitalTitulo", "firmar.avisoDigitalTexto"],
+        restringido: ["firmar.avisoRestringidoTitulo", "firmar.avisoRestringidoTexto"],
+      } as const;
+      for (const a of firmas.avisosAlFirmar(p.info)) {
+        const [titulo, texto] = textosAviso[a];
+        const si = await confirmar({
+          titulo: t(titulo),
+          texto: t(texto),
           confirmar: t("organizar.continuar"),
           cancelar: t("organizar.cancelar"),
-        }))
-      )
-        return;
+        });
+        if (!si) return;
+      }
       const destino = await pedirDestino(await dirname(p.ruta), `${sinExtension(p.titulo)}-${t("firmar.sufijo")}.pdf`);
       if (!destino) return;
       if (
@@ -1078,6 +1131,10 @@ export function App() {
   const acciones = useRef<Record<IdMenu, () => void>>(null!);
   acciones.current = {
     acerca: () => setAcercaDe(true),
+    buscarActualizaciones: () => actualizar.buscarAMano(),
+    idiomaSistema: () => elegirIdioma("sistema"),
+    idiomaEs: () => elegirIdioma("es"),
+    idiomaEn: () => elegirIdioma("en"),
     abrir: () => abrirDialogo(),
     juntar: () => juntar(),
     guardarComo: () => {
@@ -1180,11 +1237,14 @@ export function App() {
     ajustar: () => conZoom((p) => ajustarAncho(anchoVisor.current, p.info!.pages[p.pagina].width)),
     lateral: () => setLateral((l) => !l),
   };
+  // El menú se vuelve a armar al elegir otro idioma (para marcar el elegido).
   useEffect(() => {
     const proxy = Object.fromEntries(
       (Object.keys(acciones.current) as IdMenu[]).map((id) => [id, () => acciones.current[id]()]),
     ) as Record<IdMenu, () => void>;
-    instalarMenu(proxy).catch((e) => console.error("menú", e));
+    instalarMenu(proxy, prefIdioma).catch((e) => console.error("menú", e));
+  }, [prefIdioma, vueltaMenu]);
+  useEffect(() => {
     // En teclados de EE. UU. «⌘+» es ⌘= (el menú usa la tecla +).
     const alTeclear = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "=") {
@@ -1885,7 +1945,15 @@ export function App() {
           />
         );
       })()}
-      {acercaDe && <AcercaDe onCerrar={() => setAcercaDe(false)} />}
+      {acercaDe && (
+        <AcercaDe
+          onCerrar={() => setAcercaDe(false)}
+          automatica={actualizar.automatica}
+          onAutomatica={actualizar.setAutomatica}
+          onBuscar={actualizar.buscarAMano}
+          buscando={actualizar.buscando}
+        />
+      )}
       {separando && estado.pestanas.find((p) => p.clave === separando)?.organizar && (
         <DialogoSeparar
           total={estado.pestanas.find((p) => p.clave === separando)!.organizar!.paginas.length}
@@ -1959,6 +2027,14 @@ export function App() {
         />
       )}
       {convertir.dialogos}
+      {actualizar.vista && (
+        <DialogoActualizacion
+          vista={actualizar.vista}
+          onInstalar={actualizar.instalar}
+          onMasTarde={actualizar.masTarde}
+          onCerrarMensaje={actualizar.cerrarMensaje}
+        />
+      )}
       {confirmacion && (
         <DialogoConfirmar
           {...confirmacion}

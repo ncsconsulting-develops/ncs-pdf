@@ -4,7 +4,8 @@ Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y
 Hecho por **NCS Developer**, sin depender de software comercial.
 
 > Estado: en construcción. Listas: etapa 1 (lector e impresión), etapa 2 (organizar páginas), etapa 3 (cinta de
-> herramientas y firma visual), etapa 4 (firma digital con certificado y verificación), etapa 5 (escribir y editar) y etapa 6 (conversiones).
+> herramientas y firma visual), etapa 4 (firma digital con certificado y verificación), etapa 5 (escribir y editar),
+> etapa 6 (conversiones) y etapa 7 (inglés, actualizaciones y rendimiento). Todavía no se publicó.
 
 ## Etapas
 
@@ -94,10 +95,52 @@ tiene en `/Applications`, lo usa. Si no, ofrece bajarlo (unos 300 MB, solo con s
 guarda en `~/Library/Application Support/NCS PDF/libreoffice/` (se borra desde ahí). Es la única conexión de red de esta
 etapa; convertir nunca usa la red.
 
+## Idiomas
+
+Español e inglés. Por omisión NCS PDF sigue el idioma del Mac («Sistema»: inglés si el Mac está en inglés, español en
+cualquier otro caso). Se cambia en el menú **NCS PDF → Idioma** (Sistema, Español, English) y se aplica al volver a
+abrir la app (si hay cambios sin guardar, pregunta antes de reiniciar). Los textos están en `app/src/locales/es.json`
+y `en.json`; las pruebas exigen que los dos tengan las mismas claves y que no haya textos sueltos en el código.
+
+## Actualizaciones
+
+- **Qué se conecta**: al abrir (y cada hora, pero como mucho una vez cada 24 horas) NCS PDF consulta
+  `https://github.com/ncsconsulting-develops/ncs-pdf/releases/latest/download/latest.json`, solo por https. Si hay una
+  versión nueva, muestra sus notas; solo si usted elige «Instalar y reiniciar» la baja (desde las releases de GitHub).
+  No envía nada suyo: es una descarga como la de cualquier página.
+- **Cómo apagarlo**: **Acerca de NCS PDF** → desmarcar «Buscar actualizaciones al abrir». Así NCS PDF no se conecta a
+  nada salvo que usted pulse «Buscar actualizaciones» (en Acerca de o en el menú de la app).
+- Si no hay red, la búsqueda automática no muestra nada y no reintenta en bucle; la manual dice por qué no pudo.
+- Si tiene cambios sin guardar, «Instalar y reiniciar» pregunta antes; si no reinicia, la versión nueva se usa la
+  próxima vez que abra NCS PDF.
+
+### Cómo se firman las versiones
+
+Cada actualización va firmada con una clave **minisign propia de NCS PDF** (id `0A7D7A123A0ADD9F`); la app trae la
+clave pública (`app/src-tauri/tauri.conf.json` → `plugins.updater.pubkey`) y rechaza cualquier archivo que no esté
+firmado con la privada, que nunca entra al repositorio (vive en `~/.config/ncs-pdf/actualizador.key`, con su
+contraseña en el Llavero). Sin la clave privada no se pueden publicar actualizaciones que la app acepte: hay que tener
+un respaldo de las dos cosas.
+
+`bash scripts/empaquetar.sh`, si encuentra la clave, arma además `target/release/bundle/actualizacion/`: el
+`NCS-PDF_<versión>_aarch64.app.tar.gz`, su `.sig` y el `latest.json` (con `scripts/latest-json.mjs`), y verifica después
+de compilar que el artefacto valida con la clave pública. No publica nada. Para publicar una versión:
+
+1. Subir la versión en `app/src-tauri/tauri.conf.json` (y `app/package.json`) y empaquetar.
+2. Crear la release con la etiqueta `v<versión>` y subirle el `.app.tar.gz` y el `latest.json` (y el `.dmg` para
+   instalaciones nuevas).
+
+**Regla (`requireSignedVersion`)**: la versión de `tauri.conf.json` = la etiqueta de la release = la `version` del
+`latest.json`. La firma lleva la versión adentro y la app rechaza una actualización cuyo `latest.json` anuncie otra
+(así nadie puede presentar una versión vieja como nueva). Para volver a firmar un artefacto, solo con `tauri build`
+(lo que hace `empaquetar.sh`) o con `tauri signer sign --app-version <versión>`; sin `--app-version` la app lo rechaza.
+
 ## Privacidad
 
 NCS PDF no envía sus documentos a ningún lado: no tiene telemetría, analítica ni nube. La firma digital solo se
-conecta a la TSA y a los servidores de revocación que usted configure (se envía un resumen, nunca el documento). Las firmas y timbres que
+conecta a la TSA y a los servidores de revocación que usted configure (se envía un resumen, nunca el documento). Las
+otras conexiones son la búsqueda de actualizaciones (que se puede apagar, ver arriba) y la descarga de LibreOffice,
+solo si usted la acepta. Las firmas y timbres que
 guarde quedan solo en esta computadora (`~/Library/Application Support/NCS PDF/firmas/`).
 
 ## Licencia

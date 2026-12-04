@@ -100,7 +100,8 @@ pub async fn imprimir(
     id: DocId,
     contrasena: Option<String>,
 ) -> Result<(), String> {
-    let bytes = en_hilo(&motor, move |m| m.bytes(id)).await.map_err(|e| e.to_string())?;
+    // Errores: códigos que traduce la interfaz (`mensajeImpresion`).
+    let bytes = en_hilo(&motor, move |m| m.bytes(id)).await.map_err(|_| "Documento".to_string())?;
     crate::imprimir::imprimir_pdf(bytes, contrasena, &ventana)
 }
 

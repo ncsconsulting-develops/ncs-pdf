@@ -155,3 +155,27 @@ test("cambios que no cambian nada no suman pasos", () => {
   expect(conFecha(f, "a", false)).toBe(f);
   expect(actualizar(f, "a", { ...f.colocadas[0].caja })).toBe(f);
 });
+
+test("firmar un documento que no permite modificaciones avisa (no bloquea)", async () => {
+  const { avisosAlFirmar } = await import("./estado");
+  const base = {
+    page_count: 1, pages: [], title: null, path: "/x.pdf", firmado: false, anotaciones: true, cifrado: false,
+    firmas_digitales: false, permite_editar: true, permite_anotar: true, docmdp: null,
+  };
+  expect(avisosAlFirmar(base)).toEqual([]);
+  expect(avisosAlFirmar({ ...base, cifrado: true, permite_editar: false })).toEqual(["restringido"]);
+  expect(avisosAlFirmar({ ...base, firmas_digitales: true })).toEqual(["digital"]);
+  expect(avisosAlFirmar({ ...base, firmas_digitales: true, permite_editar: false })).toEqual(["digital", "restringido"]);
+});
+
+test("textos del aviso de documento restringido al firmar (es con usted, en)", async () => {
+  const { aplanar } = await import("../i18n");
+  const es = aplanar((await import("../locales/es.json")).default);
+  const en = aplanar((await import("../locales/en.json")).default);
+  expect(es["firmar.avisoRestringidoTexto"]).toBe(
+    "Este documento no permite modificaciones. La firma se agrega igual, pero otros programas pueden marcarla como no autorizada. ¿Continuar?",
+  );
+  expect(es["firmar.avisoRestringidoTitulo"]).toBeTruthy();
+  expect(en["firmar.avisoRestringidoTexto"]).toBeTruthy();
+  expect(en["firmar.avisoRestringidoTitulo"]).toBeTruthy();
+});

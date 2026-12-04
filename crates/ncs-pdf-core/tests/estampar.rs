@@ -409,3 +409,21 @@ fn muestras_mejoras() {
         }
     }
 }
+
+/// Regresión (prueba de humo, etapa 7): la imagen de la firma se guardaba sin comprimir (1600 × 600 px RGBA →
+/// ~3,8 MB en cada copia firmada), en el contenido y en el guardado incremental.
+#[test]
+fn imagen_de_firma_comprimida() {
+    for (original, modo) in [(pdf_para_firmar(), ModoFirma::Contenido), (pdf_con_campos_de_firma(""), ModoFirma::Incremental)] {
+        let (d, ruta) = escribir_tmp("c.pdf", &original);
+        let (m, id) = abrir(&ruta);
+        let salida = d.path().join("s.pdf");
+        let estampa = Estampa { pagina: 0, rect: rect(100.0, 300.0, 300.0, 380.0), imagen: 0, rotacion: 0.0 };
+        assert_eq!(m.estampar(id, vec![png_prueba(1600, 600, 10)], vec![estampa], vec![], salida.clone()).unwrap(), modo);
+        let largo = std::fs::metadata(&salida).unwrap().len() as usize - original.len();
+        assert!(largo < 200 * 1024, "{modo:?}: {largo} bytes agregados: la imagen va sin comprimir");
+        let (m2, id2) = abrir(&salida);
+        assert!(oscuro(&pixeles(&m2, id2, 0), 110, 310, 290, 370) > 0.9, "{modo:?}: la firma se ve");
+        comprobar_qpdf(&salida);
+    }
+}

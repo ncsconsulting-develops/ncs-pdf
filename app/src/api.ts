@@ -30,7 +30,15 @@ export const infoDocumento = (id: DocId) => invoke<DocInfo>("info_documento", { 
 export const buscar = (id: DocId, texto: string) => invoke<SearchHit[]>("buscar", { id, texto });
 export const indice = (id: DocId) => invoke<OutlineItem[]>("indice", { id });
 export const cerrarDocumento = (id: DocId) => invoke<void>("cerrar_documento", { id });
+/** Falla con un código (`CODIGOS_IMPRIMIR`); ver `mensajeImpresion`. */
 export const imprimir = (id: DocId, contrasena: string | null) => invoke<void>("imprimir", { id, contrasena });
+const CODIGOS_IMPRIMIR = ["Ilegible", "Contrasena", "Restringido", "Ocupado", "NoDisponible", "Documento"];
+/** Texto de un error al imprimir: el código se traduce; cualquier otra cosa va como detalle técnico. */
+export function mensajeImpresion(e: unknown, t: (clave: string) => string): string {
+  if (typeof e === "string" && CODIGOS_IMPRIMIR.includes(e)) return t(`imprimir.errores.${e}`);
+  const base = t("imprimir.errores.Interno");
+  return e == null || String(e) === "" ? base : `${base} (${String(e)})`;
+}
 /** Copia byte a byte del archivo abierto (conserva anotaciones, formularios, firmas y contraseña). */
 export const guardarCopia = (id: DocId, destino: string) => invoke<void>("guardar_copia", { id, destino });
 export const componer = (paginas: PaginaRef[], destino: string) => invoke<void>("componer", { paginas, destino });

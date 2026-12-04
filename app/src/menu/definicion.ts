@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
+import type { PreferenciaIdioma } from "../idioma";
 
 export type IdMenu =
-  | "acerca" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
+  | "acerca" | "buscarActualizaciones" | "idiomaSistema" | "idiomaEs" | "idiomaEn" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
   | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar" | "salir"
   | "cintaInicio" | "cintaFirmar" | "dibujarFirma" | "importarFirma" | "lugaresFirma" | "guardarFirmado"
   | "firmaDigital" | "verificarFirmas"
@@ -13,31 +14,49 @@ export interface Item {
   id: IdMenu;
   texto: string;
   atajo?: string;
+  /** Opción con casilla (marcada o no). */
+  marcado?: boolean;
 }
 /** Elementos del sistema (los nombres son los de PredefinedMenuItem de Tauri). */
 export interface Predefinido {
   predef: "Separator" | "Services" | "Hide" | "HideOthers" | "ShowAll" | "Quit" | "Undo" | "Redo" | "Cut" | "Copy" | "Paste" | "SelectAll" | "Minimize" | "Fullscreen" | "CloseWindow";
+  /** Texto ya traducido. Sin él, muda pone la etiqueta fija en inglés (AppKit no la traduce). Todos menos Separator. */
+  texto?: string;
 }
 export interface Submenu {
   titulo: string;
-  items: Array<Item | Predefinido>;
+  items: Array<Item | Predefinido | Submenu>;
 }
 
 type T = (clave: string, vars?: Record<string, string | number>) => string;
 
 /** Menú de la app. Pura: la arma `construir.ts` con la API de Tauri. */
-export function definicionMenu(t: T): Submenu[] {
+export function definicionMenu(t: T, idioma: PreferenciaIdioma = "sistema"): Submenu[] {
+  const sis = (predef: Exclude<Predefinido["predef"], "Separator">, clave: string): Predefinido => ({
+    predef,
+    texto: t(`menu.sistema.${clave}`, { app: t("app.nombre") }),
+  });
   return [
     {
       titulo: t("app.nombre"),
       items: [
         { id: "acerca", texto: t("menu.acerca") },
+        // El idioma elegido se aplica al volver a abrir la app.
+        {
+          titulo: t("menu.idioma"),
+          items: [
+            { id: "idiomaSistema", texto: t("menu.idiomaSistema"), marcado: idioma === "sistema" },
+            { id: "idiomaEs", texto: t("menu.idiomaEs"), marcado: idioma === "es" },
+            { id: "idiomaEn", texto: t("menu.idiomaEn"), marcado: idioma === "en" },
+          ],
+        },
+        { id: "buscarActualizaciones", texto: t("menu.buscarActualizaciones") },
         { predef: "Separator" },
-        { predef: "Services" },
+        sis("Services", "servicios"),
         { predef: "Separator" },
-        { predef: "Hide" },
-        { predef: "HideOthers" },
-        { predef: "ShowAll" },
+        sis("Hide", "ocultar"),
+        sis("HideOthers", "ocultarOtros"),
+        sis("ShowAll", "mostrarTodo"),
         { predef: "Separator" },
         // Propio (no el predefinido): ⌘Q pregunta antes de perder cambios sin guardar.
         { id: "salir", texto: t("menu.salir"), atajo: "CmdOrCtrl+Q" },
@@ -68,10 +87,10 @@ export function definicionMenu(t: T): Submenu[] {
         { id: "deshacer", texto: t("menu.deshacer"), atajo: "CmdOrCtrl+Z" },
         { id: "rehacer", texto: t("menu.rehacer"), atajo: "CmdOrCtrl+Shift+Z" },
         { predef: "Separator" },
-        { predef: "Cut" },
-        { predef: "Copy" },
-        { predef: "Paste" },
-        { predef: "SelectAll" },
+        sis("Cut", "cortar"),
+        sis("Copy", "copiar"),
+        sis("Paste", "pegar"),
+        sis("SelectAll", "seleccionarTodo"),
         { predef: "Separator" },
         { id: "buscar", texto: t("menu.buscar"), atajo: "CmdOrCtrl+F" },
       ],
@@ -92,7 +111,7 @@ export function definicionMenu(t: T): Submenu[] {
         { id: "cintaEditar", texto: t("menu.cintaEditar"), atajo: "CmdOrCtrl+Alt+E" },
         { id: "cintaConvertir", texto: t("menu.cintaConvertir"), atajo: "CmdOrCtrl+Alt+C" },
         { predef: "Separator" },
-        { predef: "Fullscreen" },
+        sis("Fullscreen", "pantallaCompleta"),
       ],
     },
     {
@@ -129,6 +148,6 @@ export function definicionMenu(t: T): Submenu[] {
         { id: "guardarEditado", texto: t("menu.guardarEditado") },
       ],
     },
-    { titulo: t("menu.ventana"), items: [{ predef: "Minimize" }, { predef: "CloseWindow" }] },
+    { titulo: t("menu.ventana"), items: [sis("Minimize", "minimizar"), sis("CloseWindow", "cerrarVentana")] },
   ];
 }

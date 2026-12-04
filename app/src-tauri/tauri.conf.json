@@ -40,6 +40,14 @@
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "12.0"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDBBN0Q3QTEyM0EwQUREOUYKUldTZjNRbzZFbnA5Q3ExM2FVR1JsdC84U2c4dFJESjVVbkhyUlE5VzJ3UkQwa2hKOU1GUUNNRzUK",
+      "endpoints": ["https://github.com/ncsconsulting-develops/ncs-pdf/releases/latest/download/latest.json"],
+      "requireSignedVersion": true
     }
   }
 }

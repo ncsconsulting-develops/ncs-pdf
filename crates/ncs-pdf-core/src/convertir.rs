@@ -226,6 +226,8 @@ pub fn imagenes_a_pdf(rutas: &[PathBuf], destino: &Path, avance: Avance) -> Resu
     let mut opciones = PdfWriteOptions::default();
     opciones.set_garbage_level(1);
     opciones.set_encryption(Encryption::None);
+    // `add_image` deja las imágenes que no son JPG (PNG, TIFF, páginas dibujadas) sin filtro: se comprimen al escribir.
+    opciones.set_compress_images(true);
     let mut bytes = Vec::new();
     nuevo.write_to_with_options(&mut bytes, opciones)?;
     escribir_atomico(destino, &bytes)?;
