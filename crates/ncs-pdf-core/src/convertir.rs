@@ -7,10 +7,11 @@
 
 use crate::componer::escribir_atomico;
 use crate::doc::permite_copiar;
+use crate::docx::Documento;
 use crate::{EngineError, FormatoImagen, Fuente, OpcionesImagenes, MAX_PIXELES};
 use mupdf::pdf::{Encryption, PdfDocument, PdfWriteOptions};
 use mupdf::{Buffer, Document, Image};
-use mupdf::{Colorspace, DocumentWriter, Matrix, TextPageFlags};
+use mupdf::{Colorspace, Matrix, MetadataName, TextPageFlags};
 use std::path::{Path, PathBuf};
 
 /// `(hecho, total)`; devolver `false` cancela la conversión.
@@ -45,44 +46,25 @@ fn total_paginas(pdf: &PdfDocument) -> Result<u32, EngineError> {
     Ok(pdf.page_count()?.max(0) as u32)
 }
 
-/// Convierte a Word. Escribe en `.<destino>.ncs-tmp` (misma carpeta) y recién al final lo renombra al destino.
+/// Convierte a Word con el escritor propio ([`crate::docx`]), una página tras otra, y lo escribe de forma atómica.
 pub fn a_word(f: &Fuente, destino: &Path, avance: Avance) -> Result<(), EngineError> {
     let pdf = abrir_para_copiar(f)?;
     let total = total_paginas(&pdf)?;
     if total == 0 {
         return Err(EngineError::SinPaginas);
     }
-    let nombre = destino.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "salida".into());
-    let carpeta = destino.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
-    let temporal = carpeta.join(format!(".{nombre}.ncs-tmp"));
-    let r = escribir_word(&pdf, total, &temporal, avance).and_then(|()| {
-        std::fs::rename(&temporal, destino).map_err(|e| EngineError::Escritura(e.to_string()))
-    });
-    if r.is_err() {
-        let _ = std::fs::remove_file(&temporal);
-    }
-    r
-}
-
-fn escribir_word(pdf: &PdfDocument, total: u32, temporal: &Path, avance: Avance) -> Result<(), EngineError> {
-    let ruta = temporal.to_str().ok_or_else(|| EngineError::Escritura("la ruta no es UTF-8".into()))?;
-    let mut escritor = DocumentWriter::new(ruta, "docx", "").map_err(|e| EngineError::Escritura(e.to_string()))?;
     if !avance(0, total) {
         return Err(EngineError::Cancelado);
     }
+    let titulo = pdf.metadata(MetadataName::Title).unwrap_or_default();
+    let mut doc = Documento::new(titulo.trim());
     for i in 0..total {
-        let pagina = pdf.load_page(i as i32)?;
-        let dev = escritor.begin_page(pagina.bounds()?)?;
-        pagina.run(&dev, &Matrix::IDENTITY)?;
-        escritor.end_page(dev)?;
+        doc.agregar_pagina(&pdf.load_page(i as i32)?)?;
         if !avance(i + 1, total) {
             return Err(EngineError::Cancelado);
         }
     }
-    // El .docx se termina de escribir al soltar el escritor.
-    drop(escritor);
-    let crudo = std::fs::read(temporal).map_err(|e| EngineError::Escritura(e.to_string()))?;
-    std::fs::write(temporal, crate::docx::reparar(&crudo)?).map_err(|e| EngineError::Escritura(e.to_string()))
+    escribir_atomico(destino, &doc.escribir()?)
 }
 
 /// Convierte a texto UTF-8, una página tras otra separadas por un salto de página (`\u{000C}`, como `pdftotext`).

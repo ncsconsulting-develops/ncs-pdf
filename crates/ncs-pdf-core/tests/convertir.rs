@@ -480,55 +480,299 @@ fn muestras_reales() {
     println!("png: {png:?}\njpg: {jpg:?}");
 }
 
-/// El .docx que escribe MuPDF no abre en LibreOffice 26.8 («source file could not be loaded»): el ZIP trae
-/// descriptores de datos en las cabeceras locales que el directorio central no declara. Además `w:sz` lleva
-/// decimales (`48.000000`, el esquema pide enteros) y hay `<w:br/>` dentro de `<w:t>`. Se rehace el ZIP y se corrige.
+
+// ---- Word: escritor propio ----
+
+/// Una parte del .docx (por `unzip -p`).
+fn parte(docx: &Path, nombre: &str) -> String {
+    // `unzip` toma los corchetes como comodines.
+    let o = std::process::Command::new("unzip").args(["-p", docx.to_str().unwrap(), &nombre.replace('[', "[[]")]).output().unwrap();
+    assert!(o.status.success(), "falta {nombre} en el .docx");
+    String::from_utf8(o.stdout).unwrap()
+}
+
+fn parte_bytes(docx: &Path, nombre: &str) -> Vec<u8> {
+    // `unzip` toma los corchetes como comodines.
+    let o = std::process::Command::new("unzip").args(["-p", docx.to_str().unwrap(), &nombre.replace('[', "[[]")]).output().unwrap();
+    assert!(o.status.success(), "falta {nombre} en el .docx");
+    o.stdout
+}
+
+/// Texto de los `w:t` (sin escapes), con un espacio por cada `w:tab` y entre párrafos.
+fn texto_de_word(xml: &str) -> String {
+    let mut sal = String::new();
+    let mut resto = xml;
+    loop {
+        let candidatos = [("<w:t>", 0), ("<w:t ", 0), ("<w:tab/>", 1), ("</w:p>", 2)];
+        let Some((i, tipo, largo)) = candidatos.iter().filter_map(|(p, t)| resto.find(p).map(|i| (i, *t, p.len()))).min_by_key(|x| x.0) else {
+            break;
+        };
+        match tipo {
+            0 => {
+                let ini = i + resto[i..].find('>').unwrap() + 1;
+                let fin = ini + resto[ini..].find("</w:t>").expect("w:t sin cerrar");
+                sal.push_str(&resto[ini..fin].replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&amp;", "&"));
+                resto = &resto[fin..];
+            }
+            _ => {
+                sal.push(' ');
+                resto = &resto[i + largo..];
+            }
+        }
+    }
+    sal
+}
+
+fn palabras(t: &str) -> Vec<String> {
+    t.split_whitespace().map(String::from).collect()
+}
+
+/// Palabras de `pdftotext` del PDF (None si no está instalado).
+fn palabras_poppler(pdf: &[u8]) -> Option<Vec<String>> {
+    let (_d, ruta) = escribir_tmp("o.pdf", pdf);
+    texto_poppler(&ruta).map(|t| palabras(&t))
+}
+
+/// `buscadas` aparecen en `en`, en el mismo orden (puede haber otras en medio).
+fn en_orden(buscadas: &[String], en: &[String]) -> Result<(), String> {
+    let mut it = en.iter();
+    for p in buscadas {
+        if !it.any(|q| q == p) {
+            return Err(format!("falta «{p}» (o está fuera de orden)\nbuscadas: {buscadas:?}\nen: {en:?}"));
+        }
+    }
+    Ok(())
+}
+
+/// Dos hojas A4 con párrafos, una imagen gris en medio de la primera (200 × 150 pt) y una CMYK en la segunda
+/// (100 × 80 pt), con texto después de cada una.
+fn pdf_con_imagen_en_medio() -> Vec<u8> {
+    let p1 = "BT /F1 12 Tf 14 TL 72 780 Td (Primer parrafo con varias palabras de prueba,) Tj T* (que sigue en una segunda linea del mismo bloque.) Tj ET \
+              q 200 0 0 150 72 560 cm /Im1 Do Q \
+              BT /F1 12 Tf 14 TL 72 500 Td (Despues de la imagen viene otro parrafo) Tj T* (con mas texto que no se debe perder.) Tj ET \
+              BT /F1 12 Tf 72 400 Td (Tercer parrafo: Se\\361al de p\\341gina & <etiquetas>.) Tj ET";
+    let p2 = "BT /F1 12 Tf 72 780 Td (Segunda hoja, el texto sigue aqui.) Tj ET \
+              q 100 0 0 80 72 640 cm /Im2 Do Q \
+              BT /F1 12 Tf 72 600 Td (Final del documento despues de otra imagen.) Tj ET";
+    pdf_paginas_recursos(&[p1, p2], "/Font << /F1 3 0 R >> /XObject << /Im1 8 0 R /Im2 9 0 R >>", 595.0, 842.0, &[IMAGEN_NEGRA, IMAGEN_CMYK])
+}
+
+#[test]
+fn word_no_pierde_texto() {
+    let pdf = pdf_con_imagen_en_medio();
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("salida.docx");
+    a_word(&fuente(pdf.clone()), &destino, &mut sin_avance()).unwrap();
+    let docx = palabras(&texto_de_word(&parte(&destino, "word/document.xml")));
+    let Some(original) = palabras_poppler(&pdf) else {
+        eprintln!("aviso: sin pdftotext, se compara con MuPDF");
+        en_orden(&palabras(&texto_mupdf(&pdf)), &docx).unwrap();
+        return;
+    };
+    assert!(original.len() > 40, "{original:?}");
+    en_orden(&original, &docx).unwrap();
+    assert!(docx.contains(&"Señal".to_string()) && docx.contains(&"<etiquetas>.".to_string()), "{docx:?}");
+}
+
+#[test]
+fn word_lleva_las_imagenes() {
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("salida.docx");
+    a_word(&fuente(pdf_con_imagen_en_medio()), &destino, &mut sin_avance()).unwrap();
+    let rels = parte(&destino, "word/_rels/document.xml.rels");
+    let xml = parte(&destino, "word/document.xml");
+    let tipos = parte(&destino, "[Content_Types].xml");
+    assert!(tipos.contains("Extension=\"png\""), "{tipos}");
+    // (imagen, ancho y alto en pt en la página)
+    for (n, w, h) in [(1, 200.0, 150.0), (2, 100.0, 80.0)] {
+        let png = parte_bytes(&destino, &format!("word/media/imagen{n}.png"));
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "imagen{n}");
+        // La relación que apunta a la imagen, y el dibujo que la usa con su tamaño.
+        let rel = rels.split("<Relationship ").find(|r| r.contains(&format!("Target=\"media/imagen{n}.png\""))).expect("sin relación");
+        assert!(rel.contains("/relationships/image\""), "{rel}");
+        let id = rel.split("Id=\"").nth(1).unwrap().split('"').next().unwrap();
+        let ini = xml.find(&format!("r:embed=\"{id}\"")).expect("sin dibujo");
+        let dibujo = &xml[xml[..ini].rfind("<wp:inline").expect("sin wp:inline")..ini];
+        let extent = &dibujo[dibujo.find("<wp:extent").unwrap()..];
+        let (cx, cy) = (
+            extent.split("cx=\"").nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap(),
+            extent.split("cy=\"").nth(1).unwrap().split('"').next().unwrap().parse::<f64>().unwrap(),
+        );
+        assert!((cx / (w * 12700.0) - 1.0).abs() <= 0.01, "imagen{n}: cx {cx}");
+        assert!((cy / (h * 12700.0) - 1.0).abs() <= 0.01, "imagen{n}: cy {cy}");
+    }
+}
+
+#[test]
+fn word_estilos() {
+    let fuentes = "/F1 3 0 R /F2 6 0 R /F3 7 0 R";
+    let contenido = "BT /F2 18 Tf 1 0 0 rg 72 700 Td (Rojo) Tj ET BT /F3 12 Tf 0 g 72 600 Td (Cursiva) Tj ET \
+                     BT /F1 11 Tf 72 500 Td (Normal) Tj ET";
+    let pdf = pdf_una_pagina_fuentes(
+        contenido,
+        fuentes,
+        "",
+        &[
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Italic /Encoding /WinAnsiEncoding >>",
+        ],
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("salida.docx");
+    a_word(&fuente(pdf), &destino, &mut sin_avance()).unwrap();
+    let xml = parte(&destino, "word/document.xml");
+    let corrida = |palabra: &str| -> String {
+        let i = xml.find(&format!(">{palabra}<")).unwrap_or_else(|| panic!("sin «{palabra}»: {xml}"));
+        xml[xml[..i].rfind("<w:r>").unwrap()..i].to_string()
+    };
+    let rojo = corrida("Rojo");
+    assert!(rojo.contains("<w:b/>") && rojo.contains("<w:sz w:val=\"36\"/>") && rojo.contains("<w:color w:val=\"FF0000\"/>"), "{rojo}");
+    assert!(!rojo.contains("<w:i/>"), "{rojo}");
+    let cursiva = corrida("Cursiva");
+    assert!(cursiva.contains("<w:i/>") && !cursiva.contains("<w:b/>"), "{cursiva}");
+    let fuente_cursiva = cursiva.split("w:ascii=\"").nth(1).expect("sin w:rFonts").split('"').next().unwrap();
+    assert!(fuente_cursiva.contains("Times") && !fuente_cursiva.contains("Italic"), "{cursiva}");
+    let normal = corrida("Normal");
+    assert!(!normal.contains("<w:color") && !normal.contains("<w:b/>") && normal.contains("<w:sz w:val=\"22\"/>"), "{normal}");
+}
+
+#[test]
+fn word_saltos_de_pagina() {
+    // A4 de verdad (595,28 × 841,89 pt) y el A4 redondeado que usan muchos generadores (595 × 842).
+    for (w, h) in [(595.28, 841.89), (595.0, 842.0)] {
+        let pdf = pdf_paginas_recursos(
+            &["BT /F1 12 Tf 72 700 Td (uno) Tj ET", "BT /F1 12 Tf 72 700 Td (dos) Tj ET", "BT /F1 12 Tf 72 700 Td (tres) Tj ET"],
+            "/Font << /F1 3 0 R >>",
+            w,
+            h,
+            &[],
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let destino = dir.path().join("salida.docx");
+        a_word(&fuente(pdf), &destino, &mut sin_avance()).unwrap();
+        let xml = parte(&destino, "word/document.xml");
+        assert_eq!(xml.matches("<w:br w:type=\"page\"/>").count(), 2, "{xml}");
+        let pg = &xml[xml.find("<w:pgSz").expect("sin w:pgSz")..];
+        let num = |a: &str| -> i64 { pg.split(&format!("{a}=\"")).nth(1).unwrap().split('"').next().unwrap().parse().unwrap() };
+        assert!((num("w:w") - 11906).abs() <= 2 && (num("w:h") - 16838).abs() <= 2, "{w}×{h}: {pg}");
+        assert!(!pg[..pg.find("/>").unwrap()].contains("landscape"));
+        assert!(xml.contains("w:left=\"720\"") && xml.contains("w:top=\"720\""), "márgenes");
+    }
+    // Apaisada.
+    let pdf = pdf_paginas_recursos(&["BT /F1 12 Tf 72 300 Td (ancha) Tj ET"], "/Font << /F1 3 0 R >>", 842.0, 595.0, &[]);
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("a.docx");
+    a_word(&fuente(pdf), &destino, &mut sin_avance()).unwrap();
+    let xml = parte(&destino, "word/document.xml");
+    assert!(xml.contains("w:orient=\"landscape\""), "{xml}");
+    assert_eq!(xml.matches("w:type=\"page\"").count(), 0);
+}
+
+/// ZIP coherente (sin descriptor de datos, cabeceras locales iguales al directorio central) y XML bien formado.
 #[test]
 fn word_es_un_ooxml_bien_formado() {
     let dir = tempfile::tempdir().unwrap();
     let destino = dir.path().join("salida.docx");
-    let contenido = "BT /F1 18 Tf 72 700 Td (Titulo uno) Tj /F1 11 Tf 0 -14 Td (Linea dos del parrafo) Tj 0 -14 Td (Linea tres) Tj ET";
-    a_word(&fuente(pdf_una_pagina(contenido, "", "", &[])), &destino, &mut sin_avance()).unwrap();
+    a_word(&fuente(pdf_con_imagen_en_medio()), &destino, &mut sin_avance()).unwrap();
     let bytes = std::fs::read(&destino).unwrap();
-    // Cabeceras locales sin el bit 3 (descriptor de datos) y sin comentario del archivo.
     assert_eq!(&bytes[..4], b"PK\x03\x04");
-    assert_eq!(u16::from_le_bytes([bytes[6], bytes[7]]) & 8, 0, "la cabecera local declara un descriptor de datos");
-    let info = std::process::Command::new("zipinfo").args(["-v", destino.to_str().unwrap()]).output().unwrap();
-    let info = String::from_utf8_lossy(&info.stdout).into_owned();
-    assert!(!info.contains("extra 16 bytes") && !info.contains("zipfile comment is"), "{info}");
+    // Todas las cabeceras locales, sin el bit 3.
+    let mut i = 0;
+    let mut locales = 0;
+    while i + 30 <= bytes.len() && &bytes[i..i + 4] == b"PK\x03\x04" {
+        assert_eq!(u16::from_le_bytes([bytes[i + 6], bytes[i + 7]]) & 8, 0, "descriptor de datos");
+        let comp = u32::from_le_bytes(bytes[i + 18..i + 22].try_into().unwrap()) as usize;
+        let n = u16::from_le_bytes([bytes[i + 26], bytes[i + 27]]) as usize;
+        let e = u16::from_le_bytes([bytes[i + 28], bytes[i + 29]]) as usize;
+        i += 30 + n + e + comp;
+        locales += 1;
+    }
+    assert_eq!(&bytes[i..i + 4], b"PK\x01\x02", "tras las entradas debe venir el directorio central");
     let t = std::process::Command::new("unzip").args(["-t", destino.to_str().unwrap()]).output().unwrap();
     assert!(t.status.success(), "{}", String::from_utf8_lossy(&t.stdout));
-    let xml = std::process::Command::new("unzip").args(["-p", destino.to_str().unwrap(), "word/document.xml"]).output().unwrap();
-    let xml = String::from_utf8_lossy(&xml.stdout).into_owned();
-    assert!(xml.contains("Linea dos del parrafo") && xml.contains("Linea tres"), "{xml}");
-    assert!(!xml.contains(".000000\""), "tamaño con decimales: {xml}");
-    // Ningún <w:br/> dentro de un <w:t>…</w:t>.
-    let mut resto = xml.as_str();
-    while let Some(i) = resto.find("<w:t>").or_else(|| resto.find("<w:t ")) {
-        let tras = &resto[i..];
-        let fin = tras.find("</w:t>").expect("w:t sin cerrar");
-        assert!(!tras[..fin].contains("<w:br"), "salto dentro de w:t: {}", &tras[..fin]);
-        resto = &tras[fin..];
+    let lista = std::process::Command::new("zipinfo").args(["-1", destino.to_str().unwrap()]).output().unwrap();
+    let lista: Vec<String> = String::from_utf8_lossy(&lista.stdout).lines().map(String::from).collect();
+    assert_eq!(lista.len(), locales);
+    for p in ["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/_rels/document.xml.rels", "docProps/core.xml"] {
+        assert!(lista.iter().any(|l| l == p), "falta {p}: {lista:?}");
+    }
+    // XML bien formado (xmllint viene con macOS).
+    if Path::new("/usr/bin/xmllint").exists() {
+        for p in lista.iter().filter(|p| p.ends_with(".xml") || p.ends_with(".rels")) {
+            let ruta = dir.path().join("parte.xml");
+            std::fs::write(&ruta, parte_bytes(&destino, p)).unwrap();
+            let o = std::process::Command::new("/usr/bin/xmllint").args(["--noout", ruta.to_str().unwrap()]).output().unwrap();
+            assert!(o.status.success(), "{p}: {}", String::from_utf8_lossy(&o.stderr));
+        }
+    } else {
+        eprintln!("aviso: sin xmllint, no se revisa el XML");
     }
 }
 
-/// MuPDF escribe las imágenes como muestras en bruto (`word/media/imageN.flate` o `.raw`, no son un formato de imagen)
-/// y dibujos sin tamaño (inválidos: Word se queja del archivo). Se quitan; el texto queda.
 #[test]
-fn word_no_lleva_imagenes_en_bruto_ni_dibujos_rotos() {
+fn word_titulo_y_texto_raro() {
+    // Título del PDF en docProps/core.xml; caracteres de control fuera del XML; tabulación como w:tab.
+    use mupdf::pdf::PdfDocument;
+    let base = pdf_una_pagina("BT /F1 12 Tf 72 700 Td (a\\tb \\001c & d) Tj ET", "", "", &[]);
+    let mut doc = PdfDocument::from_bytes(&base).unwrap();
+    let mut info = doc.new_dict().unwrap();
+    info.dict_put("Title", doc.new_string("Informe <anual> & \"final\"").unwrap()).unwrap();
+    let info = doc.add_object(&info).unwrap();
+    doc.trailer().unwrap().dict_put("Info", info).unwrap();
+    let mut pdf = Vec::new();
+    doc.write_to(&mut pdf).unwrap();
     let dir = tempfile::tempdir().unwrap();
-    let destino = dir.path().join("con-imagen.docx");
-    let contenido = "BT /F1 14 Tf 72 700 Td (Texto antes) Tj ET q 200 0 0 200 72 400 cm /Im1 Do Q";
-    let pdf = pdf_una_pagina_recursos(contenido, "/Font << /F1 3 0 R >> /XObject << /Im1 6 0 R >>", "", &[IMAGEN_NEGRA]);
+    let destino = dir.path().join("t.docx");
     a_word(&fuente(pdf), &destino, &mut sin_avance()).unwrap();
-    let ver = |parte: &str| {
-        let o = std::process::Command::new("unzip").args(["-p", destino.to_str().unwrap(), parte]).output().unwrap();
-        String::from_utf8_lossy(&o.stdout).into_owned()
+    let core = parte(&destino, "docProps/core.xml");
+    assert!(core.contains("<dc:title>Informe &lt;anual&gt; &amp; \"final\"</dc:title>") || core.contains("<dc:title>Informe &lt;anual&gt; &amp; &quot;final&quot;</dc:title>"), "{core}");
+    let xml = parte(&destino, "word/document.xml");
+    assert!(!xml.contains('\u{1}'), "carácter de control en el XML");
+    assert!(xml.contains("&amp;"), "{xml}");
+}
+
+/// LibreOffice abre el .docx y su PDF tiene todas las palabras del original.
+#[test]
+fn word_abre_en_libreoffice() {
+    let soffice = Path::new("/Applications/LibreOffice.app/Contents/MacOS/soffice");
+    if !soffice.exists() {
+        eprintln!("aviso: sin /Applications/LibreOffice.app, se salta word_abre_en_libreoffice");
+        return;
+    }
+    let pdf = pdf_con_imagen_en_medio();
+    let dir = tempfile::tempdir().unwrap();
+    let docx = dir.path().join("salida.docx");
+    a_word(&fuente(pdf.clone()), &docx, &mut sin_avance()).unwrap();
+    let perfil = dir.path().join("perfil");
+    let mut hijo = std::process::Command::new(soffice)
+        .arg(format!("-env:UserInstallation=file://{}", perfil.display()))
+        .args(["--headless", "--norestore", "--convert-to", "pdf", "--outdir"])
+        .arg(dir.path())
+        .arg(&docx)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let limite = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    loop {
+        if hijo.try_wait().unwrap().is_some() {
+            break;
+        }
+        if std::time::Instant::now() > limite {
+            let _ = hijo.kill();
+            let _ = hijo.wait();
+            panic!("LibreOffice no terminó en 180 s");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let salida = dir.path().join("salida.pdf");
+    assert!(salida.exists(), "LibreOffice no abrió el .docx");
+    let (Some(original), Some(convertido)) = (palabras_poppler(&pdf), texto_poppler(&salida)) else {
+        eprintln!("aviso: sin pdftotext");
+        return;
     };
-    let lista = std::process::Command::new("unzip").args(["-l", destino.to_str().unwrap()]).output().unwrap();
-    let lista = String::from_utf8_lossy(&lista.stdout).into_owned();
-    assert!(!lista.contains("word/media/"), "{lista}");
-    assert!(!ver("word/document.xml").contains("<w:drawing"), "dibujo sin imagen");
-    assert!(!ver("word/_rels/document.xml.rels").contains("/image\""), "relación de imagen colgando");
-    assert!(ver("word/document.xml").contains("Texto antes"));
+    let convertido = palabras(&convertido);
+    for p in &original {
+        assert!(convertido.contains(p), "falta «{p}» en el PDF de LibreOffice: {convertido:?}");
+    }
 }

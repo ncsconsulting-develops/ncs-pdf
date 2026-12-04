@@ -723,3 +723,27 @@ pub fn tiff_de_dos_paginas() -> Vec<u8> {
     }
     t
 }
+
+/// PDF de varias páginas de `w`×`h` pt, todas con `recursos` como contenido de `/Resources` (el objeto 3 es Helvetica
+/// WinAnsi) y su propio flujo de contenido; los objetos extra empiezan en el número `4 + 2 × páginas`.
+pub fn pdf_paginas_recursos(contenidos: &[&str], recursos: &str, w: f32, h: f32, extra: &[&str]) -> Vec<u8> {
+    let n = contenidos.len();
+    let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
+    let mut objs = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        format!("<< /Type /Pages /Count {n} /Kids [{}] >>", kids.join(" ")).into_bytes(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+    ];
+    for (i, c) in contenidos.iter().enumerate() {
+        objs.push(
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w} {h}] /Resources << {recursos} >> /Contents {} 0 R >>", 5 + 2 * i)
+                .into_bytes(),
+        );
+        objs.push(flujo(c));
+    }
+    objs.extend(extra.iter().map(|o| o.as_bytes().to_vec()));
+    armar_pdf(&objs, 1, "")
+}
+
+/// Imagen de 2 × 2 píxeles CMYK (cian, magenta, amarillo, negro), sin comprimir.
+pub const IMAGEN_CMYK: &str = "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceCMYK /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 36 >>\nstream\nFF000000 00FF0000 0000FF00 000000FF>\nendstream";

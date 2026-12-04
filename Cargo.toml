@@ -12,7 +12,7 @@ repository = "https://github.com/ncsconsulting-develops/ncs-pdf"
 [workspace.dependencies]
 ncs-pdf-core = { path = "crates/ncs-pdf-core" }
 ncs-pdf-firma = { path = "crates/ncs-pdf-firma" }
-mupdf = { version = "0.8.0", default-features = false, features = ["img", "svg", "html", "docx-output", "base14-fonts"] }
+mupdf = { version = "0.8.0", default-features = false, features = ["img", "svg", "html", "base14-fonts"] }
 thiserror = "2"
 lru = "0.19"
 serde = { version = "1", features = ["derive"] }
