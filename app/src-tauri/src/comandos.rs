@@ -160,10 +160,11 @@ pub(crate) fn nombre_libre(carpeta: &Path, base: &str, n: usize, total: usize) -
     ruta
 }
 
-/// Lugares donde parece que va una firma, en coordenadas de vista.
+/// Lugares donde parece que va una firma en las páginas `[desde, hasta)`, en coordenadas de vista. La interfaz
+/// los pide de a pocas páginas (primero las visibles) para no frenar el dibujo de las páginas.
 #[tauri::command]
-pub async fn lugares_firma(motor: State<'_, Engine>, id: DocId) -> Result<Vec<LugarFirma>, EngineError> {
-    en_hilo(&motor, move |m| m.lugares_firma(id)).await
+pub async fn lugares_firma(motor: State<'_, Engine>, id: DocId, desde: u32, hasta: u32) -> Result<Vec<LugarFirma>, EngineError> {
+    en_hilo(&motor, move |m| m.lugares_firma_paginas(id, desde, hasta)).await
 }
 
 #[tauri::command]

@@ -144,8 +144,15 @@ impl Engine {
     }
 
     /// Lugares donde parece que va una firma (campos vacíos, etiquetas y líneas), en coordenadas de vista.
+    /// Recorre todas las páginas: en un documento largo conviene `lugares_firma_paginas`, de a pocas páginas.
     pub fn lugares_firma(&self, id: DocId) -> Result<Vec<LugarFirma>, EngineError> {
-        self.ejecutar(move |e| e.doc(id)?.lugares())
+        self.ejecutar(move |e| e.doc(id)?.lugares(0, u32::MAX))
+    }
+
+    /// Lugares de firma de las páginas `[desde, hasta)` (base 0). Cada página se analiza una vez y se guarda: pedir
+    /// de a pocas páginas deja que los dibujos de página se intercalen en el hilo del motor.
+    pub fn lugares_firma_paginas(&self, id: DocId, desde: u32, hasta: u32) -> Result<Vec<LugarFirma>, EngineError> {
+        self.ejecutar(move |e| e.doc(id)?.lugares(desde, hasta))
     }
 
     /// Escribe en `destino` una copia del documento con las firmas y las fechas colocadas (ver `estampar.rs`).

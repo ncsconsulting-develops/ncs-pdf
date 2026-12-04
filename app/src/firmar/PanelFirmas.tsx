@@ -8,6 +8,8 @@ interface Props {
   biblioteca: FirmaGuardada[];
   activa: string | null;
   lugares: LugarFirma[] | null;
+  /** Mientras se buscan lugares en el resto del documento: cuántas páginas van. */
+  buscando?: { hechas: number; total: number } | null;
   onElegir: (id: string) => void;
   onRenombrar: (id: string, nombre: string) => void;
   onBorrar: (f: FirmaGuardada) => void;
@@ -79,7 +81,12 @@ export function PanelFirmas(p: Props) {
         {p.lugares && (
           <section className="panel-lugares" aria-labelledby="lugares-titulo">
             <h3 id="lugares-titulo">{t("firmar.lugaresTitulo")}</h3>
-            {p.lugares.length === 0 ? (
+            {p.buscando && (
+              <p className="tenue" role="status">
+                {t("firmar.lugaresBuscando", { n: p.buscando.hechas, total: p.buscando.total })}
+              </p>
+            )}
+            {p.lugares.length === 0 && !p.buscando ? (
               <p className="tenue">{t("firmar.lugaresNinguno")}</p>
             ) : (
               <ul>

@@ -356,6 +356,7 @@
     "borrarTexto": "It is removed from the library on this computer. Documents already signed do not change.",
     "lugaresTitulo": "Detected spots",
     "lugaresNinguno": "No signature spots were detected. You can place the signature by hand with “Place signature”.",
+    "lugaresBuscando": "Searching the rest of the document… ({n} of {total} pages)",
     "lugarN": "Page {pagina}: {etiqueta}",
     "lugarCampo": "signature field",
     "firmarAqui": "Sign here",

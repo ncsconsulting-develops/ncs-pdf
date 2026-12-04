@@ -39,6 +39,7 @@ import { DialogoDibujar } from "./firmar/DialogoDibujar";
 import { DialogoImportar } from "./firmar/DialogoImportar";
 import * as firmas from "./firmar/estado";
 import { formatearFecha, TAMANO_FECHA, type FormatoFecha, type LadoFecha } from "./firmar/fecha";
+import * as detectados from "./firmar/lugares";
 import { PanelFirmas } from "./firmar/PanelFirmas";
 
 let contador = 0;
@@ -111,7 +112,9 @@ export function App() {
   // Firma visual: biblioteca (de esta computadora), firma elegida, lugares detectados y preferencias.
   const [biblioteca, setBiblioteca] = useState<api.FirmaGuardada[]>([]);
   const [firmaActiva, setFirmaActiva] = useState<string | null>(() => localStorage.getItem(CLAVE_FIRMA_ACTIVA));
-  const [lugares, setLugares] = useState<Record<api.DocId, api.LugarFirma[]>>({});
+  const [lugares, setLugares] = useState<Record<api.DocId, detectados.Lugares>>({});
+  const lugaresRef = useRef(lugares);
+  lugaresRef.current = lugares;
   const [mostrarLugares, setMostrarLugares] = useState(true);
   const [colocando, setColocando] = useState(false);
   const [prefFirma, setPrefFirma] = useState<PrefFirma>(leerPrefFirma);
@@ -511,18 +514,32 @@ export function App() {
     if (nueva !== p.firmar) despachar({ tipo: "firmas", clave, firmar: nueva });
   };
 
-  // Los lugares de firma se detectan la primera vez que un documento entra a Firmar.
-  const pidiendoLugares = useRef(new Set<api.DocId>());
+  // Los lugares de firma se detectan de a pocas páginas mientras el documento está en Firmar: primero las que
+  // se ven y después el resto, así las páginas se siguen dibujando entre un pedido y otro.
+  const detectando = useRef(new Set<api.DocId>());
   useEffect(() => {
-    if (activa?.modo !== "firmar" || activa.id == null) return;
+    if (activa?.modo !== "firmar" || activa.id == null || !activa.info) return;
     const id = activa.id;
-    if (lugares[id] || pidiendoLugares.current.has(id)) return;
-    pidiendoLugares.current.add(id);
-    api
-      .lugaresFirma(id)
-      .then((ls) => setLugares((m) => ({ ...m, [id]: ls })))
-      .catch(() => setLugares((m) => ({ ...m, [id]: [] })));
-  }, [activa?.modo, activa?.id, lugares]);
+    const n = activa.info.page_count;
+    if (detectando.current.has(id)) return;
+    detectando.current.add(id);
+    (async () => {
+      let d = lugaresRef.current[id] ?? detectados.nuevos(n);
+      for (;;) {
+        // Se pausa si el documento sale de Firmar (o se cierra); sigue al volver.
+        const p = estadoRef.current.pestanas.find((x) => x.id === id && x.modo === "firmar");
+        const tanda = p && detectados.siguienteTanda(d, p.pagina);
+        if (!tanda) break;
+        try {
+          d = detectados.registrar(d, tanda[0], tanda[1], await api.lugaresFirma(id, tanda[0], tanda[1]));
+        } catch {
+          d = detectados.registrar(d, 0, n, detectados.todos(d));
+        }
+        setLugares((m) => ({ ...m, [id]: d }));
+      }
+      detectando.current.delete(id);
+    })();
+  }, [activa?.modo, activa?.id, activa?.info, activa?.pagina]);
 
   /** Coloca la firma `f` en la página: encajada en un lugar detectado o centrada en un punto. */
   const colocarFirma = useCallback(
@@ -1149,7 +1166,8 @@ export function App() {
               <PanelFirmas
                 biblioteca={biblioteca}
                 activa={firmaElegida?.id ?? null}
-                lugares={mostrarLugares ? (lugares[activa.id] ?? null) : null}
+                lugares={mostrarLugares ? detectados.todos(lugares[activa.id] ?? detectados.nuevos(0)) : null}
+                buscando={lugares[activa.id] && !detectados.completo(lugares[activa.id]) ? { hechas: detectados.analizadas(lugares[activa.id]), total: activa.info.page_count } : null}
                 onElegir={setFirmaActiva}
                 onRenombrar={async (id, nombre) => {
                   try {
@@ -1173,7 +1191,7 @@ export function App() {
                     pagina={n}
                     tam={activa.info!.pages[n]}
                     zoom={activa.zoom}
-                    lugares={mostrarLugares ? (lugares[activa.id!] ?? []).filter((l) => l.pagina === n) : []}
+                    lugares={mostrarLugares && lugares[activa.id!] ? detectados.de(lugares[activa.id!], n) : []}
                     colocadas={activa.firmar!.colocadas.filter((c) => c.pagina === n)}
                     seleccion={activa.firmar!.seleccion}
                     biblioteca={biblioteca}

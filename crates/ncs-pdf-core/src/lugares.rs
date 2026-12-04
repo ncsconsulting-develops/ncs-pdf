@@ -24,17 +24,14 @@ const MAX_ETIQUETA: usize = 40;
 /// Distancia máxima (pt) entre una línea de guiones y el texto que la identifica, debajo.
 const CERCA_DEBAJO: f32 = 60.0;
 
-pub(crate) fn detectar(pdf: &PdfDocument) -> Result<Vec<LugarFirma>, EngineError> {
-    let n = pdf.page_count()?.max(0) as u32;
-    let mut todos = Vec::new();
-    for i in 0..n {
-        let mut lugares = campos_vacios(pdf, i).unwrap_or_default();
-        if let Ok(tramos) = tramos_de_pagina(pdf, i) {
-            lugares.extend(lugares_de_texto(&tramos, i));
-        }
-        todos.extend(sin_cruces(lugares));
+/// Lugares de firma de la página `i` (base 0). Se calcula página por página: la interfaz pide primero las que se
+/// ven y el resto de a poco, así el hilo del motor sigue dibujando páginas entre medio.
+pub(crate) fn detectar_pagina(pdf: &PdfDocument, i: u32) -> Vec<LugarFirma> {
+    let mut lugares = campos_vacios(pdf, i).unwrap_or_default();
+    if let Ok(tramos) = tramos_de_pagina(pdf, i) {
+        lugares.extend(lugares_de_texto(&tramos, i));
     }
-    Ok(todos)
+    sin_cruces(lugares)
 }
 
 /// Quita los lugares que se cruzan con otro de más prioridad (campo > línea > texto), conservando el orden.

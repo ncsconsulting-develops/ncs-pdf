@@ -126,3 +126,24 @@ fn campos_de_datos_no_son_lugares_de_firma() {
     // La racha de la firma empieza cerca de x = 72 + ancho(«Firma: ») ≈ 108 y termina antes de «Fecha».
     assert!(ls[0].rect.x0 < 130.0, "{:?}", ls[0].rect);
 }
+
+#[test]
+fn lugares_por_rango_de_paginas() {
+    // Tres hojas: la 1 y la 3 con lugares; la 2 sin nada. Pedir un rango devuelve solo esas páginas,
+    // igual que la detección completa (la caché por página no cambia el resultado).
+    let bytes = pdf_varias_paginas(&[CONTENIDO_CONTRATO, "BT /F1 12 Tf 72 700 Td (nada) Tj ET", CONTENIDO_CONTRATO]);
+    let (_d, ruta) = escribir_tmp("x.pdf", &bytes);
+    let m = Engine::start();
+    let id = m.open(&ruta).unwrap().id;
+    let tercera = m.lugares_firma_paginas(id, 2, 3).unwrap();
+    assert_eq!(tercera.len(), 3, "{tercera:#?}");
+    assert!(tercera.iter().all(|l| l.pagina == 2));
+    assert!(m.lugares_firma_paginas(id, 1, 2).unwrap().is_empty());
+    assert!(m.lugares_firma_paginas(id, 7, 9).unwrap().is_empty(), "fuera de rango: vacío, sin error");
+    let todos = m.lugares_firma(id).unwrap();
+    assert_eq!(todos.len(), 6);
+    let de_tercera: Vec<_> = todos.iter().filter(|l| l.pagina == 2).map(|l| l.rect).collect();
+    assert_eq!(de_tercera, tercera.iter().map(|l| l.rect).collect::<Vec<_>>());
+    let primera = m.lugares_firma_paginas(id, 0, 1).unwrap();
+    assert_eq!(primera.iter().map(|l| l.rect).collect::<Vec<_>>(), todos.iter().filter(|l| l.pagina == 0).map(|l| l.rect).collect::<Vec<_>>());
+}

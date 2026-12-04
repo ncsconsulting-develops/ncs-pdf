@@ -45,7 +45,8 @@ export interface EstampaUi { pagina: number; rect: RectPt; firma: string }
 export interface TextoFecha { pagina: number; x: number; y: number; tamano: number; texto: string }
 export type ModoFirma = "contenido" | "incremental";
 
-export const lugaresFirma = (id: DocId) => invoke<LugarFirma[]>("lugares_firma", { id });
+/** Lugares de firma de las páginas `[desde, hasta)` (base 0). */
+export const lugaresFirma = (id: DocId, desde: number, hasta: number) => invoke<LugarFirma[]>("lugares_firma", { id, desde, hasta });
 export const firmasListar = () => invoke<FirmaGuardada[]>("firmas_listar");
 export const firmasGuardarDibujo = (nombre: string, png: Uint8Array) =>
   invoke<FirmaGuardada>("firmas_guardar_dibujo", { nombre, png: Array.from(png) });

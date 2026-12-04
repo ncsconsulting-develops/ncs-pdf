@@ -435,3 +435,22 @@ pub fn jpg_prueba() -> Vec<u8> {
     .concat();
     (0..hex.len()).step_by(2).map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap()).collect()
 }
+
+/// PDF A4 de varias páginas: cada una con su flujo de contenido (fuente Helvetica WinAnsi en `/F1`).
+pub fn pdf_varias_paginas(contenidos: &[&str]) -> Vec<u8> {
+    let n = contenidos.len();
+    let kids: Vec<String> = (0..n).map(|i| format!("{} 0 R", 4 + 2 * i)).collect();
+    let mut objs = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        format!("<< /Type /Pages /Count {n} /Kids [{}] >>", kids.join(" ")).into_bytes(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+    ];
+    for (i, c) in contenidos.iter().enumerate() {
+        objs.push(
+            format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {} 0 R >>", 5 + 2 * i)
+                .into_bytes(),
+        );
+        objs.push(flujo(c));
+    }
+    armar_pdf(&objs, 1, "")
+}

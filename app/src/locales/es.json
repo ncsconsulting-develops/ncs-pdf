@@ -356,6 +356,7 @@
     "borrarTexto": "Se borra de la biblioteca de esta computadora. Los documentos ya firmados no cambian.",
     "lugaresTitulo": "Lugares detectados",
     "lugaresNinguno": "No se detectaron lugares de firma. Puede colocar la firma a mano con «Colocar firma».",
+    "lugaresBuscando": "Buscando en el resto del documento… ({n} de {total} páginas)",
     "lugarN": "Página {pagina}: {etiqueta}",
     "lugarCampo": "campo de firma",
     "firmarAqui": "Firmar aquí",
