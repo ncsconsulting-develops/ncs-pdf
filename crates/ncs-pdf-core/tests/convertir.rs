@@ -438,3 +438,27 @@ fn imagen_corrupta_con_firma_valida() {
     assert_eq!(imagenes_a_pdf(&[r], &destino, &mut sin_avance()), Err(EngineError::FormatoNoAdmitido("rota.png".into())));
     assert!(!destino.exists());
 }
+
+#[test]
+fn exif_danado_no_hace_caer() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = jpg(40, 20);
+    // APP1 con largo 0, APP1 con largo 1 y APP1 que declara más de lo que hay (con la cabecera Exif cortada).
+    let casos: [&[u8]; 3] = [&[0xFF, 0xE1, 0, 0], &[0xFF, 0xE1, 0, 1], &[0xFF, 0xE1, 0x7F, 0xFF, b'E', b'x', b'i', b'f', 0, 0, b'M', b'M']];
+    for (k, seg) in casos.iter().enumerate() {
+        let mut b = base[..2].to_vec();
+        b.extend_from_slice(seg);
+        b.extend_from_slice(&base[2..]);
+        let r = guardar(dir.path(), "d.jpg", &b);
+        let destino = dir.path().join(format!("s{k}.pdf"));
+        // No debe hacer caer el proceso: o se arma la página (orientación 1) o es un formato no admitido.
+        let res = imagenes_a_pdf(&[r], &destino, &mut sin_avance());
+        assert!(matches!(res, Ok(1) | Err(EngineError::FormatoNoAdmitido(_))), "caso {k}: {res:?}");
+    }
+    // El APP1 truncado al final del archivo (sin imagen) tampoco hace caer.
+    let mut b = base[..2].to_vec();
+    b.extend_from_slice(&[0xFF, 0xE1, 0x7F, 0xFF, b'E', b'x', b'i', b'f', 0, 0, b'M', b'M']);
+    let r = guardar(dir.path(), "t.jpg", &b);
+    let res = imagenes_a_pdf(&[r], &dir.path().join("t.pdf"), &mut sin_avance());
+    assert!(matches!(res, Ok(_) | Err(EngineError::FormatoNoAdmitido(_))), "{res:?}");
+}

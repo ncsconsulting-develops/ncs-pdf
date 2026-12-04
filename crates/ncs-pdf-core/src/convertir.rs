@@ -331,6 +331,9 @@ fn orientacion_exif(b: &[u8]) -> u16 {
             break; // empieza la imagen: ya no hay más segmentos de datos
         }
         let largo = u16::from_be_bytes([b[i + 2], b[i + 3]]) as usize;
+        if largo < 2 {
+            break; // longitud imposible: archivo dañado
+        }
         let fin = (i + 2 + largo).min(b.len());
         if marca == 0xE1 && b[i + 4..fin].starts_with(b"Exif\0\0") {
             return orientacion_en_tiff(&b[i + 10..fin]).unwrap_or(1);
