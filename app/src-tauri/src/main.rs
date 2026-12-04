@@ -75,6 +75,7 @@ fn main() {
             convertir::convertir_a_pdf,
             convertir::cancelar_conversion,
             convertir::estado_libreoffice,
+            convertir::descargar_libreoffice,
             firma_digital::firma_ajustes,
             firma_digital::firma_guardar_ajustes,
             firma_digital::certificado_p12,

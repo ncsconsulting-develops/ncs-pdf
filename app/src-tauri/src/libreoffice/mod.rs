@@ -3,6 +3,8 @@
 
 //! LibreOffice sin ventana: dónde está y cómo convertir un documento de oficina a PDF.
 
+pub mod descarga;
+
 use crate::convertir::ErrorConversion;
 use ncs_pdf_core::{escribir_atomico, Engine, EngineError};
 use std::path::{Path, PathBuf};
@@ -10,10 +12,17 @@ use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "macos")]
 const RUTA_SOFFICE: &str = "LibreOffice.app/Contents/MacOS/soffice";
 
 /// Dónde está `soffice` y de dónde sale: el de `<aplicaciones>` (en la app, `/Applications`) y, si no, el que
 /// NCS PDF bajó a `<datos>/libreoffice/`. Origen: `"aplicaciones"` o `"descargado"`.
+#[cfg(not(target_os = "macos"))]
+pub fn ubicar(_datos: &Path, _aplicaciones: &Path) -> Option<(PathBuf, &'static str)> {
+    None
+}
+
+#[cfg(target_os = "macos")]
 pub fn ubicar(datos: &Path, aplicaciones: &Path) -> Option<(PathBuf, &'static str)> {
     let global = aplicaciones.join(RUTA_SOFFICE);
     if global.is_file() {

@@ -37,12 +37,10 @@ pub enum ErrorConversion {
     LibreOffice(String),
     TiempoAgotado,
     /// La función no existe en este sistema operativo.
-    #[cfg_attr(target_os = "macos", allow(dead_code))]
     NoDisponible,
-    // Las usa la descarga de LibreOffice (tarea siguiente).
-    #[allow(dead_code)]
+    /// Falló la descarga de LibreOffice.
     Descarga(String),
-    #[allow(dead_code)]
+    /// Lo bajado no es lo esperado (tamaño, suma o firma) y se descartó.
     Verificacion(String),
     Motor(EngineError),
 }
@@ -151,7 +149,7 @@ pub fn clasificar(rutas: &[PathBuf]) -> Result<Origen, ErrorConversion> {
 pub fn a_pdf_desde(rutas: &[PathBuf], destino: &Path, datos: &Path, aplicaciones: &Path, cancelar: &AtomicBool, enviar: &mut dyn FnMut(Avance)) -> Result<(), ErrorConversion> {
     match clasificar(rutas)? {
         Origen::Oficina => {
-            let (soffice, _) = libreoffice::ubicar(datos, aplicaciones).ok_or(ErrorConversion::SinLibreOffice)?;
+            let (soffice, _) = libreoffice::ubicar(datos, aplicaciones).ok_or(if cfg!(target_os = "macos") { ErrorConversion::SinLibreOffice } else { ErrorConversion::NoDisponible })?;
             enviar(Avance { hecho: 0, total: 1 });
             libreoffice::a_pdf(&soffice, &datos.join("libreoffice-perfil"), &rutas[0], destino, LIMITE_LIBREOFFICE, cancelar)?;
             enviar(Avance { hecho: 1, total: 1 });
@@ -191,6 +189,14 @@ pub struct EstadoLibreOffice {
     pub origen: Option<String>,
     pub puede_descargar: bool,
     pub tamano_mb: u32,
+}
+
+/// Dónde mira la app si hay un LibreOffice instalado por el usuario.
+fn aplicaciones() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    return PathBuf::from("/Applications");
+    #[cfg(not(target_os = "macos"))]
+    PathBuf::new()
 }
 
 fn datos_app(app: &AppHandle) -> Result<PathBuf, ErrorConversion> {
@@ -257,7 +263,7 @@ pub async fn convertir_a_pdf(app: AppHandle, estado: State<'_, Conversion>, ruta
     let datos = datos_app(&app)?;
     let rutas: Vec<PathBuf> = rutas.into_iter().map(PathBuf::from).collect();
     en_bloqueo(move || {
-        a_pdf_desde(&rutas, Path::new(&destino), &datos, Path::new("/Applications"), guardia.cancelar(), &mut |a| {
+        a_pdf_desde(&rutas, Path::new(&destino), &datos, &aplicaciones(), guardia.cancelar(), &mut |a| {
             let _ = avance.send(a);
         })
     })
@@ -271,8 +277,34 @@ pub fn cancelar_conversion(estado: State<'_, Conversion>) {
 
 #[tauri::command]
 pub fn estado_libreoffice(app: AppHandle) -> Result<EstadoLibreOffice, ErrorConversion> {
-    let u = libreoffice::ubicar(&datos_app(&app)?, Path::new("/Applications"));
-    Ok(EstadoLibreOffice { disponible: u.is_some(), origen: u.map(|(_, o)| o.to_string()), puede_descargar: false, tamano_mb: 0 })
+    let u = libreoffice::ubicar(&datos_app(&app)?, &aplicaciones());
+    let paquete = libreoffice::descarga::paquete();
+    Ok(EstadoLibreOffice {
+        disponible: u.is_some(),
+        origen: u.map(|(_, o)| o.to_string()),
+        puede_descargar: paquete.is_some(),
+        tamano_mb: paquete.map_or(0, |p| p.tamano.div_ceil(1_000_000) as u32),
+    })
+}
+
+/// Baja e instala LibreOffice. Avance en bytes (`hecho`, `total` = tamaño del paquete); `cancelar_conversion` la corta.
+#[tauri::command]
+pub async fn descargar_libreoffice(app: AppHandle, estado: State<'_, Conversion>, avance: Channel<Avance>) -> Result<(), ErrorConversion> {
+    let guardia = estado.iniciar()?;
+    let paquete = libreoffice::descarga::paquete().ok_or(ErrorConversion::NoDisponible)?;
+    let datos = datos_app(&app)?;
+    en_bloqueo(move || {
+        std::fs::create_dir_all(&datos).map_err(|e| ErrorConversion::Descarga(e.to_string()))?;
+        let dmg = datos.join(format!("LibreOffice-{}.dmg", paquete.version));
+        let cancelar = guardia.cancelar();
+        libreoffice::descarga::bajar(paquete.url, paquete.tamano, paquete.sha256, &dmg, &mut |hecho, total| {
+            let _ = avance.send(Avance { hecho, total });
+            !cancelar.load(Ordering::SeqCst)
+        })?;
+        libreoffice::descarga::instalar(&dmg, &datos, libreoffice::descarga::EQUIPO_TDF)?;
+        Ok(())
+    })
+    .await
 }
 
 #[cfg(test)]
