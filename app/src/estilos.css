@@ -357,3 +357,5 @@ button.biblioteca-firma { width: 100%; padding: 0; border: none; background: tra
 .insignia.advertencia { background: #9a6a08; }
 .insignia.invalida { background: var(--acento-fondo); }
 .enlace { background: none; border: none; padding: 0; color: var(--foco); text-decoration: underline; cursor: pointer; font: inherit; }
+.dialogo-digital label.casilla input { min-height: 0; }
+.dialogo-digital fieldset.opciones { gap: 2px; }
