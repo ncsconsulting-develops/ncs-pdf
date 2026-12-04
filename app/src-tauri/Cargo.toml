@@ -16,6 +16,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 ncs-pdf-core.workspace = true
+ncs-pdf-firma.workspace = true
+zeroize = "1"
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
@@ -30,3 +32,4 @@ objc2-pdf-kit = { version = "0.3", features = ["PDFDocument", "objc2-app-kit"] }
 
 [dev-dependencies]
 mupdf.workspace = true
+tempfile = "3"

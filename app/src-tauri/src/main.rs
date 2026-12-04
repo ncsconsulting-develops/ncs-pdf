@@ -3,6 +3,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod comandos;
+mod firma_digital;
 mod firmas;
 mod imprimir;
 mod protocolo;
@@ -24,6 +25,8 @@ fn main() {
             // La biblioteca de firmas vive en «~/Library/Application Support/NCS PDF/firmas/» (spec §6.4).
             let dir = app.path().data_dir()?.join("NCS PDF").join("firmas");
             app.manage(firmas::Biblioteca::new(dir));
+            let ajustes = app.path().data_dir()?.join("NCS PDF").join("ajustes-firma.json");
+            app.manage(firma_digital::Ajustes::new(ajustes));
             Ok(())
         })
         .register_asynchronous_uri_scheme_protocol("ncspdf", |ctx, pedido, responder| {
@@ -57,6 +60,14 @@ fn main() {
             comandos::firmas_renombrar,
             comandos::firmas_borrar,
             comandos::firmar,
+            firma_digital::firma_ajustes,
+            firma_digital::firma_guardar_ajustes,
+            firma_digital::certificado_p12,
+            firma_digital::llavero_identidades,
+            firma_digital::pkcs11_bibliotecas,
+            firma_digital::pkcs11_certificados,
+            firma_digital::firmar_digital,
+            firma_digital::verificar_firmas,
         ])
         .build(tauri::generate_context!())
         .expect("no se pudo iniciar NCS PDF");

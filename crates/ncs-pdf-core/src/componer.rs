@@ -673,7 +673,7 @@ fn escribir(pdf: &PdfDocument, conservar_cifrado: bool) -> Result<Vec<u8>, Engin
 /// Escribe en un temporal de la misma carpeta y lo renombra sobre `destino`. Si algo falla, borra el temporal
 /// y el destino queda como estaba. Si `destino` es un enlace simbólico, escribe en el archivo real; si ya
 /// existe, el nuevo conserva sus permisos.
-pub(crate) fn escribir_atomico(destino: &Path, bytes: &[u8]) -> Result<(), EngineError> {
+pub fn escribir_atomico(destino: &Path, bytes: &[u8]) -> Result<(), EngineError> {
     let destino: PathBuf = match std::fs::symlink_metadata(destino) {
         Ok(m) if m.file_type().is_symlink() => std::fs::canonicalize(destino).map_err(|e| EngineError::Escritura(e.to_string()))?,
         _ => destino.to_path_buf(),
