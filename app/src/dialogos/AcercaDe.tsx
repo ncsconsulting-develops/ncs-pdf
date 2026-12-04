@@ -14,9 +14,11 @@ interface Props {
   automatica: boolean;
   onAutomatica: (si: boolean) => void;
   onBuscar: () => void;
+  /** Hay una búsqueda de actualizaciones en curso. */
+  buscando?: boolean;
 }
 
-export function AcercaDe({ onCerrar, automatica, onAutomatica, onBuscar }: Props) {
+export function AcercaDe({ onCerrar, automatica, onAutomatica, onBuscar, buscando = false }: Props) {
   const [version, setVersion] = useState("");
   const [verTerceros, setVerTerceros] = useState(false);
   const cerrarRef = useRef<HTMLButtonElement>(null);
@@ -49,7 +51,9 @@ export function AcercaDe({ onCerrar, automatica, onAutomatica, onBuscar }: Props
           </button>
         </p>
         <p>
-          <button onClick={onBuscar}>{t("acerca.buscar")}</button>
+          <button onClick={onBuscar} disabled={buscando} aria-busy={buscando}>
+            {buscando ? t("actualizar.buscando") : t("acerca.buscar")}
+          </button>
         </p>
         <label className="casilla">
           <input type="checkbox" checked={automatica} onChange={(e) => onAutomatica(e.target.checked)} />

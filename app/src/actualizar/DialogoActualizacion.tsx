@@ -17,11 +17,33 @@ function fechaLegible(iso?: string): string | null {
   return Number.isNaN(d.getTime()) ? null : new Intl.DateTimeFormat(idioma, { dateStyle: "long" }).format(d);
 }
 
-/** Versión nueva (con avance al bajarla) o el resultado de una búsqueda a mano. */
+/** Versión nueva (con avance al bajarla), una búsqueda a mano en curso o su resultado. */
 export function DialogoActualizacion({ vista, onInstalar, onMasTarde, onCerrarMensaje }: Props) {
   const botonRef = useRef<HTMLButtonElement>(null);
   const bajando = vista.tipo === "nueva" && vista.fase === "bajando";
   useEffect(() => botonRef.current?.focus(), [vista.tipo]);
+
+  if (vista.tipo === "buscando") {
+    return (
+      <div className="fondo-dialogo">
+        <div
+          className="dialogo"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="titulo-actualizar"
+          onKeyDown={(e) => e.key === "Escape" && onCerrarMensaje()}
+        >
+          <h2 id="titulo-actualizar">{t("actualizar.tituloBuscar")}</h2>
+          <p role="status">{t("actualizar.buscando")}</p>
+          <div className="botones">
+            <button ref={botonRef} onClick={onCerrarMensaje}>
+              {t("actualizar.cerrar")}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (vista.tipo === "mensaje") {
     return (

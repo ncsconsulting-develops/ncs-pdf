@@ -7,7 +7,7 @@ import { aplanar, t } from "../i18n";
 import { inicial, reducir } from "../pestanas/estado";
 import { hayCambiosSinGuardar, registrarReinicio } from "../reinicio";
 import type { PrefActualizar } from "./estado";
-import { buscarActualizacion, instalarActualizacion, type DepsBuscar } from "./usarActualizar";
+import { alBuscarAMano, buscarActualizacion, instalarActualizacion, type DepsBuscar } from "./usarActualizar";
 
 const H = 3600_000;
 const AHORA = Date.UTC(2026, 11, 4, 12);
@@ -76,6 +76,33 @@ test("manual: con versión nueva la ofrece (aunque la automática esté apagada)
   await buscarActualizacion("manual", d);
   expect(d.ofrecer).toHaveBeenCalledWith({ version: "0.2.0" });
   expect(d.guardarPref).toHaveBeenCalledWith({ automatica: false, ultima: AHORA });
+});
+
+test("buscar a mano mientras ya se busca: espera esa búsqueda (no la repite ni calla)", () => {
+  const nada = { instalada: false, ofrecida: false, buscando: false };
+  expect(alBuscarAMano(nada)).toBe("buscar");
+  expect(alBuscarAMano({ ...nada, buscando: true })).toBe("esperar");
+  expect(alBuscarAMano({ ...nada, ofrecida: true })).toBe("verOfrecida");
+  expect(alBuscarAMano({ instalada: true, ofrecida: false, buscando: true })).toBe("alSalir");
+});
+
+test("una búsqueda automática en curso informa si mientras tanto se pidió a mano", async () => {
+  const conError = deps(async () => Promise.reject(new Error("sin red")));
+  await buscarActualizacion("automatica", { ...conError, aMano: () => true });
+  expect(conError.informar).toHaveBeenCalledWith(t("actualizar.error", { motivo: "sin red" }));
+
+  const alDia = deps(async () => null);
+  await buscarActualizacion("automatica", { ...alDia, aMano: () => true });
+  expect(alDia.informar).toHaveBeenCalledWith(t("actualizar.alDia", { version: "0.1.0" }));
+
+  const sinPedir = deps(async () => null);
+  await buscarActualizacion("automatica", { ...sinPedir, aMano: () => false });
+  expect(sinPedir.informar).not.toHaveBeenCalled();
+});
+
+test("texto de «buscando» en es y en", () => {
+  expect(aplanar(es)["actualizar.buscando"]).toBe("Buscando actualizaciones…");
+  expect(aplanar(en)["actualizar.buscando"]).toBe("Checking for updates…");
 });
 
 test("textos del actualizador en es y en", () => {

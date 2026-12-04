@@ -19,6 +19,8 @@ export interface DepsBuscar<U> {
   ofrecer: (u: U) => void;
   /** Resultado de una búsqueda a mano (al día o error). */
   informar: (texto: string) => void;
+  /** Se pidió buscar a mano mientras esta búsqueda (automática) estaba en curso: se informa como una manual. */
+  aMano?: () => boolean;
 }
 
 const motivo = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -32,16 +34,31 @@ export async function buscarActualizacion<U>(modo: "automatica" | "manual", d: D
   const ahora = d.ahora();
   if (modo === "automatica" && !tocaBuscar(d.pref(), ahora)) return;
   let nueva: U | null;
+  const informa = () => modo === "manual" || d.aMano?.() === true;
   try {
     nueva = await d.check();
   } catch (e) {
     d.guardarPref({ ...d.pref(), ultima: ahora });
-    if (modo === "manual") d.informar(t("actualizar.error", { motivo: motivo(e) }));
+    if (informa()) d.informar(t("actualizar.error", { motivo: motivo(e) }));
     return;
   }
   d.guardarPref({ ...d.pref(), ultima: ahora });
   if (nueva) d.ofrecer(nueva);
-  else if (modo === "manual") d.informar(t("actualizar.alDia", { version: await d.versionActual().catch(() => "?") }));
+  else if (informa()) d.informar(t("actualizar.alDia", { version: await d.versionActual().catch(() => "?") }));
+}
+
+/**
+ * Qué hacer cuando el usuario pide buscar a mano: si ya hay una búsqueda en curso no se repite, pero tampoco se calla
+ * (se muestra «Buscando actualizaciones…» y se informa cuando termine).
+ */
+export function alBuscarAMano(e: { instalada: boolean; ofrecida: boolean; buscando: boolean }):
+  | "alSalir"
+  | "verOfrecida"
+  | "esperar"
+  | "buscar" {
+  if (e.instalada) return "alSalir";
+  if (e.ofrecida) return "verOfrecida";
+  return e.buscando ? "esperar" : "buscar";
 }
 
 /**
@@ -80,7 +97,8 @@ export type VistaActualizacion =
       total?: number;
       error?: string;
     }
-  | { tipo: "mensaje"; texto: string };
+  | { tipo: "mensaje"; texto: string }
+  | { tipo: "buscando" };
 
 const UNA_HORA = 3600_000;
 
@@ -95,18 +113,37 @@ export function usarActualizar() {
   }, []);
   const [vista, setVista] = useState<VistaActualizacion | null>(null);
   const ofrecida = useRef<Update | null>(null);
-  const ocupado = useRef(false);
+  /** Hay una búsqueda en curso (automática o manual). */
+  const buscando = useRef(false);
+  /** Se pidió buscar a mano durante una búsqueda automática: su resultado se informa. */
+  const pedidaAMano = useRef(false);
   /** Ya se instaló una versión nueva en esta sesión (se usa al volver a abrir). */
   const instalada = useRef(false);
 
   const buscar = useCallback(
     async (modo: "automatica" | "manual") => {
-      if (ocupado.current) return;
-      if (instalada.current) {
-        if (modo === "manual") setVista({ tipo: "mensaje", texto: t("actualizar.alSalir") });
+      if (modo === "manual") {
+        const accion = alBuscarAMano({
+          instalada: instalada.current,
+          ofrecida: ofrecida.current !== null,
+          buscando: buscando.current,
+        });
+        if (accion === "alSalir") {
+          setVista({ tipo: "mensaje", texto: t("actualizar.alSalir") });
+          return;
+        }
+        // Con una versión ofrecida, su diálogo ya está a la vista hasta que el usuario responda.
+        if (accion === "verOfrecida") return;
+        setVista({ tipo: "buscando" });
+        if (accion === "esperar") {
+          pedidaAMano.current = true;
+          return;
+        }
+      } else if (buscando.current || instalada.current || ofrecida.current) {
         return;
       }
-      ocupado.current = true;
+      buscando.current = true;
+      pedidaAMano.current = modo === "manual";
       try {
         await buscarActualizacion(modo, {
           check: () => check({ timeout: 30_000 }),
@@ -120,10 +157,13 @@ export function usarActualizar() {
             setVista({ tipo: "nueva", version: u.version, fecha: u.date, notas: u.body, fase: "ofrecida", bajado: 0 });
           },
           informar: (texto) => setVista({ tipo: "mensaje", texto }),
+          aMano: () => pedidaAMano.current,
         });
       } finally {
-        // Con una versión ofrecida no se vuelve a buscar hasta que el usuario responda.
-        ocupado.current = ofrecida.current !== null;
+        buscando.current = false;
+        pedidaAMano.current = false;
+        // Si nadie la esperaba, una búsqueda automática termina sin mostrar nada: se quita un «buscando» que quedara.
+        setVista((v) => (v?.tipo === "buscando" ? null : v));
       }
     },
     [guardarPref],
@@ -138,7 +178,6 @@ export function usarActualizar() {
   const masTarde = useCallback(() => {
     ofrecida.current?.close().catch(() => {});
     ofrecida.current = null;
-    ocupado.current = false;
     setVista(null);
   }, []);
 
@@ -152,7 +191,6 @@ export function usarActualizar() {
       );
       instalada.current = true;
       ofrecida.current = null;
-      ocupado.current = false;
       setVista(r === "alSalir" ? { tipo: "mensaje", texto: t("actualizar.alSalir") } : null);
     } catch (e) {
       const error = t("actualizar.errorInstalar", { motivo: motivo(e) });
@@ -164,11 +202,12 @@ export function usarActualizar() {
 
   return {
     vista,
+    buscando: vista?.tipo === "buscando",
     automatica: pref.automatica,
     setAutomatica,
     buscarAMano: () => buscar("manual"),
     instalar,
     masTarde,
-    cerrarMensaje: () => setVista((v) => (v?.tipo === "mensaje" ? null : v)),
+    cerrarMensaje: () => setVista((v) => (v?.tipo === "mensaje" || v?.tipo === "buscando" ? null : v)),
   };
 }

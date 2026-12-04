@@ -881,6 +881,8 @@
     "error": "No se pudo buscar actualizaciones: {motivo}",
     "errorInstalar": "No se pudo instalar la actualización: {motivo}",
     "alSalir": "La versión nueva ya está instalada. Se usa la próxima vez que abra NCS PDF.",
-    "aceptar": "Aceptar"
+    "aceptar": "Aceptar",
+    "buscando": "Buscando actualizaciones…",
+    "cerrar": "Cerrar"
   }
 }

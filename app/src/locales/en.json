@@ -881,6 +881,8 @@
     "error": "Couldn't check for updates: {motivo}",
     "errorInstalar": "Couldn't install the update: {motivo}",
     "alSalir": "The new version is already installed. It'll be used the next time you open NCS PDF.",
-    "aceptar": "OK"
+    "aceptar": "OK",
+    "buscando": "Checking for updates…",
+    "cerrar": "Close"
   }
 }

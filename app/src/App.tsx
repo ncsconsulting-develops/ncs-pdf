@@ -1945,6 +1945,7 @@ export function App() {
           automatica={actualizar.automatica}
           onAutomatica={actualizar.setAutomatica}
           onBuscar={actualizar.buscarAMano}
+          buscando={actualizar.buscando}
         />
       )}
       {separando && estado.pestanas.find((p) => p.clave === separando)?.organizar && (
