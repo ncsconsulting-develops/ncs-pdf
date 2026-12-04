@@ -615,3 +615,105 @@ fn bloque_cambiado_es_error() {
         assert!(!salida.exists());
     }
 }
+
+/// Un objeto flujo con su `/Length` calculado.
+fn flujo_obj(dic: &str, datos: &str) -> String {
+    format!("<< {dic} /Length {} >>\nstream\n{datos}\nendstream", datos.len())
+}
+
+/// Página con un campo de texto lleno (vista x 72..222, y 122..142), una nota confidencial (vista x 300..320,
+/// y 122..142), una nota pública lejos (y 722..742) y una miniatura (`/Thumb`).
+fn pdf_con_anotaciones_bajo_tapa() -> Vec<u8> {
+    let ap = flujo_obj("/Type /XObject /Subtype /Form /BBox [0 0 150 20] /Resources << /Font << /F1 3 0 R >> >>", "BT /F1 10 Tf 2 5 Td (12.345.678-5 secreto) Tj ET");
+    pdf_una_pagina(
+        "BT /F1 12 Tf 72 600 Td (Texto visible) Tj ET",
+        "/Annots [6 0 R 8 0 R 9 0 R] /Thumb 10 0 R",
+        "/AcroForm << /Fields [6 0 R] /DA (/F1 10 Tf 0 g) >> ",
+        &[
+            "<< /FT /Tx /T (rut) /V (12.345.678-5 secreto) /Type /Annot /Subtype /Widget /Rect [72 700 222 720] /P 4 0 R /F 4 /DA (/F1 10 Tf 0 g) /AP << /N 7 0 R >> >>",
+            &ap,
+            "<< /Type /Annot /Subtype /Text /Rect [300 700 320 720] /Contents (nota confidencial) /F 4 /P 4 0 R >>",
+            "<< /Type /Annot /Subtype /Text /Rect [300 100 320 120] /Contents (nota publica) /F 4 /P 4 0 R >>",
+            "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 9 >>\nstream\n00000000>\nendstream",
+        ],
+    )
+}
+
+#[test]
+fn tapar_borra_anotaciones_y_miniatura() {
+    let bytes = pdf_con_anotaciones_bajo_tapa();
+    assert!(contar(&bytes, b"secreto") > 0 && contar(&bytes, b"confidencial") > 0);
+    let ed = Ediciones { tapas: vec![Tapa { pagina: 0, rect: rect(60.0, 115.0, 340.0, 150.0), color: [0, 0, 0], borrar: true }], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto visible"], &["secreto", "confidencial"]);
+    let salida_bytes = std::fs::read(&salida).unwrap();
+    assert_eq!(contar(&salida_bytes, b"secreto"), 0, "el valor del campo no queda en el archivo");
+    assert_eq!(contar(&salida_bytes, b"confidencial"), 0, "la nota tapada no queda en el archivo");
+    assert!(contar(&salida_bytes, b"nota publica") > 0, "la nota de afuera sigue");
+    let (doc, anots) = anotaciones(&salida_bytes);
+    assert_eq!(anots.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["Text"]);
+    // El campo tapado tampoco está en el formulario, y la página no tiene miniatura (mostraría lo tapado).
+    let campos = doc.catalog().unwrap().get_dict("AcroForm").unwrap().and_then(|f| f.get_dict("Fields").unwrap());
+    assert_eq!(campos.map(|c| c.len().unwrap()).unwrap_or(0), 0);
+    assert!(doc.find_page(0).unwrap().get_dict("Thumb").unwrap().is_none());
+}
+
+#[test]
+fn editar_bloque_conserva_vinculos() {
+    let bytes = pdf_una_pagina(
+        "BT /F1 12 Tf 72 730 Td (Texto con un enlace encima) Tj ET",
+        "/Annots [6 0 R 7 0 R]",
+        "",
+        &[
+            "<< /Type /Annot /Subtype /Link /Rect [72 725 200 742] /Border [0 0 0] /A << /S /URI /URI (https://ejemplo.cl) >> >>",
+            "<< /Type /Annot /Subtype /FreeText /Rect [72 728 180 740] /Contents (comentario libre) /DA (/Helv 10 Tf 0 g) /P 4 0 R >>",
+        ],
+    );
+    let b = bloque(&bloques(&bytes), "Texto con");
+    let ed = Ediciones {
+        bloques: vec![reescribir(&b, "Texto nuevo")],
+        marcas: vec![Marca::Resaltado { pagina: 0, quads: vec![[72.0, 300.0, 200.0, 300.0, 72.0, 316.0, 200.0, 316.0]], color: [255, 230, 0], opacidad: 0.4 }],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto nuevo"], &["enlace encima"]);
+    let (_doc, anots) = anotaciones(&std::fs::read(&salida).unwrap());
+    let tipos: Vec<&str> = anots.iter().map(|(t, _)| t.as_str()).collect();
+    for t in ["Link", "FreeText", "Highlight"] {
+        assert!(tipos.contains(&t), "falta {t}: {tipos:?}");
+    }
+    assert!(!tipos.contains(&"Redact"), "{tipos:?}");
+}
+
+#[test]
+fn una_letra_incluida_una_sola_vez() {
+    let caja = |y: f32| TextoNuevo { pagina: 0, rect: rect(72.0, y, 400.0, y + 30.0), texto: format!("Cuadro en {y}"), estilo: estilo(Familia::NotoSans, 12.0) };
+    let ed = Ediciones { textos: vec![caja(100.0), caja(200.0), caja(300.0)], ..Default::default() };
+    let (_d, salida, r) = editar(&pdf_con_texto(&["Hoja"]), ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Cuadro en 100", "Cuadro en 300"], &[]);
+    assert_eq!(contar(&std::fs::read(&salida).unwrap(), b"/FontFile2"), 1, "Noto Sans incrustada una sola vez");
+}
+
+#[test]
+fn cifrado_conserva_contrasena() {
+    let (d, ruta) = escribir_tmp("cifrado.pdf", &pdf_cifrado("Texto cifrado", "clave"));
+    let m = Engine::start();
+    let id = m.open(&ruta).unwrap().id;
+    assert!(m.unlock(id, "clave").unwrap());
+    let salida = d.path().join("cifrado-editado.pdf");
+    let ed = Ediciones {
+        textos: vec![TextoNuevo { pagina: 0, rect: rect(72.0, 300.0, 400.0, 340.0), texto: "Agregado".into(), estilo: estilo(Familia::Helvetica, 12.0) }],
+        ..Default::default()
+    };
+    m.editar(id, ed, salida.clone()).unwrap();
+    let bytes = std::fs::read(&salida).unwrap();
+    let mut doc = mupdf::pdf::PdfDocument::from_bytes(&bytes).unwrap();
+    assert!(doc.needs_password().unwrap(), "la copia sigue pidiendo la contraseña");
+    assert!(!doc.authenticate("otra").unwrap());
+    assert!(doc.authenticate("clave").unwrap());
+    let texto = doc.load_page(0).unwrap().to_text_page(mupdf::TextPageFlags::empty()).unwrap().to_text().unwrap();
+    assert!(texto.contains("Agregado") && texto.contains("Texto cifrado"), "{texto}");
+}

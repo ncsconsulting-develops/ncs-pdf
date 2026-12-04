@@ -35,7 +35,7 @@ use crate::{
 };
 use mupdf::pdf::{PdfDocument, PdfObject, PdfRedactImageMethod, PdfRedactLineArtMethod, PdfRedactOptions, PdfRedactTextMethod, PdfWriteOptions};
 use mupdf::{Font, Point, Quad, SimpleFontEncoding};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
 
 /// Primera línea base de un cuadro nuevo: a `ASCENSO × tamaño` del borde de arriba de su rectángulo.
@@ -114,13 +114,14 @@ pub(crate) fn editar(estado: &mut Estado, id: DocId, ed: &Ediciones, destino: &P
 
     let modo = if firmado { ModoFirma::Incremental } else { ModoFirma::Contenido };
     let mut res = ResultadoEdicion { modo, sustituidas: 0, sin_letra: false };
+    let mut letras = LetrasAgregadas::new();
     let paginas: BTreeSet<u32> =
         ed.textos.iter().map(|t| t.pagina).chain(ed.bloques.iter().map(|b| b.pagina)).chain(ed.tapas.iter().map(|t| t.pagina)).collect();
     for p in paginas {
         let tapas: Vec<&Tapa> = ed.tapas.iter().filter(|t| t.pagina == p).collect();
         let bloques: Vec<&Editado> = editados.iter().filter(|e| e.pedido.pagina == p).collect();
         let textos: Vec<&TextoNuevo> = ed.textos.iter().filter(|t| t.pagina == p).collect();
-        escribir_pagina(&mut pdf, p, &tapas, &bloques, &textos, &mut res)?;
+        escribir_pagina(&mut pdf, p, &tapas, &bloques, &textos, &mut letras, &mut res)?;
     }
     marcas::agregar(&pdf, &ed.marcas)?;
 
@@ -162,9 +163,16 @@ fn mismo_rect(a: &RectPt, b: &RectPt) -> bool {
 enum Letra {
     /// La del PDF (su objeto, tal cual) con su codificación.
     Original { objeto: PdfObject, cod: Codificador },
-    /// Una base 14 o una Noto, en WinAnsi.
-    Incluida(Font),
+    /// Una base 14 o una Noto, en WinAnsi, con su clave (familia, negrita, cursiva).
+    Incluida(Font, ClaveLetra),
 }
+
+/// Familia, negrita y cursiva de una letra incluida.
+type ClaveLetra = (Familia, bool, bool);
+
+/// Las letras incluidas ya agregadas al documento en esta edición: cada una se agrega (y la Noto se incrusta) una
+/// sola vez.
+type LetrasAgregadas = HashMap<ClaveLetra, PdfObject>;
 
 /// Un texto listo para dibujar: letra, estilo y dónde va.
 struct Escrito {
@@ -201,7 +209,7 @@ fn limpiar(t: &str) -> String {
 /// La letra incluida del estilo (`Original` en un cuadro nuevo: Helvetica).
 fn incluida(familia: Familia, e: &EstiloTexto) -> Result<Letra, EngineError> {
     let familia = if familia == Familia::Original { Familia::Helvetica } else { familia };
-    Ok(Letra::Incluida(fuentes::letra(familia, e.negrita, e.cursiva)?))
+    Ok(Letra::Incluida(fuentes::letra(familia, e.negrita, e.cursiva)?, (familia, e.negrita, e.cursiva)))
 }
 
 fn escrito_nuevo(t: &TextoNuevo) -> Result<Escrito, EngineError> {
@@ -280,6 +288,111 @@ fn franjas(b: &BloqueTexto) -> Vec<Quad> {
         .collect()
 }
 
+/// Tope de niveles al subir por los padres de un campo de formulario.
+const MAX_NIVELES_CAMPO: u32 = 32;
+
+/// `/Rect` de una anotación (espacio PDF).
+fn rect_de(a: &PdfObject) -> Option<RectPt> {
+    let r = a.get_dict("Rect").ok()??;
+    let v: Vec<f32> = (0..4).map(|i| r.get_array(i).ok().flatten().and_then(|x| x.as_float().ok())).collect::<Option<_>>()?;
+    Some(RectPt { x0: v[0].min(v[2]), y0: v[1].min(v[3]), x1: v[0].max(v[2]), y1: v[1].max(v[3]) })
+}
+
+fn subtipo(a: &PdfObject) -> Vec<u8> {
+    a.get_dict("Subtype").ok().flatten().and_then(|s| s.as_name().ok()).unwrap_or_default()
+}
+
+/// Número de objeto de una referencia indirecta (0 si no lo es).
+fn numero(o: &PdfObject) -> i32 {
+    if o.is_indirect().unwrap_or(false) { o.as_indirect().unwrap_or(0) } else { 0 }
+}
+
+/// Quita de `arreglo` las referencias al objeto `num`. Devuelve cuántas quedan.
+fn quitar_de(arreglo: &mut PdfObject, num: i32) -> Result<usize, EngineError> {
+    for i in (0..arreglo.len()? as i32).rev() {
+        if arreglo.get_array(i)?.is_some_and(|x| numero(&x) == num) {
+            arreglo.array_delete(i)?;
+        }
+    }
+    Ok(arreglo.len()?)
+}
+
+/// Quita un campo (o el widget de un campo) del formulario: de los `/Kids` de su padre, o de `/Fields` si no tiene;
+/// un padre que queda sin hijos se quita también. Y del orden de cálculo (`/CO`).
+fn quitar_campo(pdf: &PdfDocument, campo: &PdfObject, nivel: u32) -> Result<(), EngineError> {
+    let num = numero(campo);
+    if num == 0 || nivel > MAX_NIVELES_CAMPO {
+        return Ok(());
+    }
+    let formulario = pdf.catalog()?.get_dict("AcroForm")?;
+    if let Some(mut co) = formulario.as_ref().map(|f| f.get_dict("CO")).transpose()?.flatten() {
+        quitar_de(&mut co, num)?;
+    }
+    match campo.get_dict("Parent")? {
+        Some(padre) => {
+            if let Some(mut kids) = padre.get_dict("Kids")?
+                && quitar_de(&mut kids, num)? == 0
+            {
+                quitar_campo(pdf, &padre, nivel + 1)?;
+            }
+        }
+        None => {
+            if let Some(mut campos) = formulario.map(|f| f.get_dict("Fields")).transpose()?.flatten() {
+                quitar_de(&mut campos, num)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Quita de la página `p` las anotaciones cuyo `/Rect` toca alguna de las `zonas` (vista), con sus ventanas
+/// emergentes (`/Popup`). Un campo de formulario tapado sale también del formulario: tapar es borrar de verdad.
+fn borrar_anotaciones(pdf: &PdfDocument, p: u32, zonas: &[Quad]) -> Result<(), EngineError> {
+    let ctm = Mat::from(pdf.load_pdf_page(p as i32)?.ctm()?);
+    let pagina = pdf.find_page(p as i32)?;
+    let Some(mut annots) = pagina.get_dict("Annots")? else { return Ok(()) };
+    if !annots.is_array()? {
+        return Ok(());
+    }
+    let toca = |a: &PdfObject| {
+        rect_de(a).map(|r| ctm.rect(&r)).is_some_and(|v| {
+            zonas.iter().any(|q| v.x0 < q.lr.x && v.x1 > q.ul.x && v.y0 < q.lr.y && v.y1 > q.ul.y)
+        })
+    };
+    let n = annots.len()? as i32;
+    let todas: Vec<PdfObject> = (0..n).filter_map(|i| annots.get_array(i).ok().flatten()).collect();
+    if todas.len() as i32 != n {
+        return Err(EngineError::Corrupt("lista de anotaciones ilegible".into()));
+    }
+    let mut quitar: Vec<bool> = todas.iter().map(toca).collect();
+    // Las ventanas emergentes de las que se quitan, y las que cuelgan de ellas.
+    let quitadas: BTreeSet<i32> = todas.iter().zip(&quitar).filter(|(_, q)| **q).map(|(a, _)| numero(a)).filter(|n| *n != 0).collect();
+    let emergentes: BTreeSet<i32> = todas
+        .iter()
+        .zip(&quitar)
+        .filter(|(_, q)| **q)
+        .filter_map(|(a, _)| a.get_dict("Popup").ok().flatten().map(|x| numero(&x)))
+        .filter(|n| *n != 0)
+        .collect();
+    for (a, q) in todas.iter().zip(quitar.iter_mut()) {
+        let padre = a.get_dict("Parent").ok().flatten().map(|x| numero(&x)).unwrap_or(0);
+        if emergentes.contains(&numero(a)) || (subtipo(a) == b"Popup" && quitadas.contains(&padre)) {
+            *q = true;
+        }
+    }
+    for i in (0..n).rev() {
+        if quitar[i as usize] {
+            annots.array_delete(i)?;
+        }
+    }
+    for (a, q) in todas.iter().zip(&quitar) {
+        if *q && subtipo(a) == b"Widget" {
+            quitar_campo(pdf, a, 0)?;
+        }
+    }
+    Ok(())
+}
+
 /// Aplica una redacción de MuPDF con `opciones` en las zonas `zonas` (vista) de la página `p`. Solo esa
 /// anotación de redacción: otras que el PDF ya tuviera sin aplicar no se tocan.
 fn redactar(pdf: &PdfDocument, p: u32, zonas: Vec<Quad>, opciones: PdfRedactOptions) -> Result<(), EngineError> {
@@ -298,6 +411,7 @@ fn escribir_pagina(
     tapas: &[&Tapa],
     bloques: &[&Editado],
     textos: &[&TextoNuevo],
+    letras: &mut LetrasAgregadas,
     res: &mut ResultadoEdicion,
 ) -> Result<(), EngineError> {
     let pagina = pdf.find_page(p as i32)?;
@@ -309,8 +423,14 @@ fn escribir_pagina(
         escritos.push(escrito_nuevo(t)?);
     }
 
-    // 1. Tapas que borran: texto, píxeles de imágenes y trazos cubiertos.
+    // 1. Tapas que borran: texto, píxeles de imágenes y trazos cubiertos; también las anotaciones que tocan (la
+    //    redacción de MuPDF solo quita vínculos y FreeText; un campo o una nota seguirían encima, con su texto) y la
+    //    miniatura de la página (mostraría lo tapado).
     let borrar: Vec<Quad> = tapas.iter().filter(|t| t.borrar).map(|t| quad(t.rect.x0, t.rect.y0, t.rect.x1, t.rect.y1)).filter(valido).collect();
+    if !borrar.is_empty() {
+        borrar_anotaciones(pdf, p, &borrar)?;
+        pdf.find_page(p as i32)?.dict_delete("Thumb")?;
+    }
     let todo = PdfRedactOptions {
         black_boxes: false,
         image_method: PdfRedactImageMethod::Pixels,
@@ -325,7 +445,29 @@ fn escribir_pagina(
         line_art: PdfRedactLineArtMethod::None,
         text: PdfRedactTextMethod::Remove,
     };
-    redactar(pdf, p, bloques.iter().flat_map(|b| franjas(&b.leido)).collect(), solo_texto)?;
+    // La redacción también quita los vínculos y los FreeText que tocan las franjas: se vuelven a poner (siguen
+    // sobre el texto nuevo).
+    let franjas: Vec<Quad> = bloques.iter().flat_map(|b| franjas(&b.leido)).collect();
+    if !franjas.is_empty() {
+        let antes = match pdf.find_page(p as i32)?.get_dict("Annots")? {
+            Some(a) if a.is_array()? => {
+                let mut copia = pdf.new_array()?;
+                for i in 0..a.len()? as i32 {
+                    if let Some(x) = a.get_array(i)? {
+                        copia.array_push(x)?;
+                    }
+                }
+                Some(copia)
+            }
+            _ => None,
+        };
+        redactar(pdf, p, franjas, solo_texto)?;
+        let mut pagina = pdf.find_page(p as i32)?;
+        match antes {
+            Some(a) => pagina.dict_put("Annots", a)?,
+            None => pagina.dict_delete("Annots")?,
+        }
+    }
 
     // 3. El flujo nuevo, en coordenadas de vista.
     let inv = Mat::from(pdf.load_pdf_page(p as i32)?.ctm()?).inv().ok_or_else(|| EngineError::Corrupt("página sin tamaño".into()))?;
@@ -348,7 +490,14 @@ fn escribir_pagina(
     for e in &escritos {
         let objeto = match &e.letra {
             Letra::Original { objeto, .. } => objeto.try_clone()?,
-            Letra::Incluida(f) => pdf.add_simple_font(f, SimpleFontEncoding::Latin)?,
+            Letra::Incluida(f, clave) => match letras.get(clave) {
+                Some(o) => o.try_clone()?,
+                None => {
+                    let o = pdf.add_simple_font(f, SimpleFontEncoding::Latin)?;
+                    letras.insert(*clave, o.try_clone()?);
+                    o
+                }
+            },
         };
         let nombre = agregar_recurso(pdf, &mut recursos, "Font", PREFIJO_LETRA, &objeto)?;
         ops.push_str(&operadores_texto(e, &nombre, &mut res.sin_letra));
@@ -393,7 +542,7 @@ impl<'a> Medidor<'a> {
                 espacio: cod.espacio().unwrap_or(ESPACIO_SIN_LETRA) / 1000.0 * tam,
                 codigo_espacio: cod.espacio().and_then(|_| cod.codigos(" ")),
             },
-            Letra::Incluida(f) => Medidor { letra, tam, espacio: fuentes::ancho(f, " ", tam), codigo_espacio: Some(vec![b' ']) },
+            Letra::Incluida(f, _) => Medidor { letra, tam, espacio: fuentes::ancho(f, " ", tam), codigo_espacio: Some(vec![b' ']) },
         }
     }
 
@@ -404,7 +553,7 @@ impl<'a> Medidor<'a> {
         espacios
             + match self.letra {
                 Letra::Original { cod, .. } => cod.ancho(&resto, self.tam),
-                Letra::Incluida(f) => fuentes::ancho(f, &resto, self.tam),
+                Letra::Incluida(f, _) => fuentes::ancho(f, &resto, self.tam),
             }
     }
 
@@ -412,7 +561,7 @@ impl<'a> Medidor<'a> {
     fn codigos(&self, palabra: &str, sin_letra: &mut bool) -> Vec<u8> {
         match self.letra {
             Letra::Original { cod, .. } => cod.codigos(palabra).unwrap_or_default(),
-            Letra::Incluida(_) => {
+            Letra::Incluida(..) => {
                 let (b, faltan) = fuentes::a_winansi(palabra);
                 *sin_letra |= faltan;
                 b
@@ -468,7 +617,7 @@ mod tests {
 
     fn escrito(texto: &str, alineacion: Alineacion) -> Escrito {
         Escrito {
-            letra: Letra::Incluida(fuentes::letra(Familia::Courier, false, false).unwrap()),
+            letra: Letra::Incluida(fuentes::letra(Familia::Courier, false, false).unwrap(), (Familia::Courier, false, false)),
             texto: texto.into(),
             tamano: 10.0,
             color: [255, 0, 0],
