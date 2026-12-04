@@ -23,6 +23,10 @@ pub enum EngineError {
     SinPaginas,
     #[error("no se pudo escribir el archivo: {0}")]
     Escritura(String),
+    #[error("el PDF está certificado y no admite cambios")]
+    Certificado,
+    #[error("la imagen es demasiado grande")]
+    ImagenGrande,
     #[error("error interno: {0}")]
     Internal(String),
 }

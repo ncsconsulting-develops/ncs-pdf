@@ -87,3 +87,17 @@ fn importar_no_imagen_es_error() {
     }
     assert!(matches!(m.preparar_imagen(blanca, true), Err(EngineError::Corrupt(_))));
 }
+
+#[test]
+fn imagen_gigante_se_rechaza_antes_de_decodificarla() {
+    // 10 000 × 6 000 px (60 MP): más que el tope; se rechaza por sus medidas, sin decodificarla entera.
+    let (w, h) = (10_000u32, 6_000u32);
+    let mut bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut bytes, w, h);
+        enc.set_color(png::ColorType::Grayscale);
+        enc.set_depth(png::BitDepth::One);
+        enc.write_header().unwrap().write_image_data(&vec![0u8; (w as usize / 8) * h as usize]).unwrap();
+    }
+    assert!(matches!(Engine::start().preparar_imagen(bytes, false), Err(EngineError::ImagenGrande)));
+}

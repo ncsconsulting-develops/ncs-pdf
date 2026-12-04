@@ -29,6 +29,11 @@ export function BarraPropiedades(p: Props) {
   // Si el tamaño cambia desde la página (arrastrando la esquina), el campo lo sigue.
   useEffect(() => setTexto(String(mm)), [mm]);
   const hoy = new Date();
+  const aplicar = () => {
+    const v = Number(texto);
+    if (v >= 10 && v <= 200 && v !== mm) p.onAncho(v * PT_POR_MM);
+    else setTexto(String(mm));
+  };
   return (
     <div className="propiedades" role="toolbar" aria-label={t("firmar.propiedades")}>
       <strong className="propiedades-titulo">{p.seleccionada ? t("firmar.seleccionada") : t("firmar.proxima")}</strong>
@@ -41,12 +46,10 @@ export function BarraPropiedades(p: Props) {
           step={1}
           value={texto}
           className="campo-numero"
-          onChange={(e) => {
-            setTexto(e.currentTarget.value);
-            const v = Number(e.currentTarget.value);
-            if (v >= 10 && v <= 200) p.onAncho(v * PT_POR_MM);
-          }}
-          onBlur={() => setTexto(String(mm))}
+          onChange={(e) => setTexto(e.currentTarget.value)}
+          // Se aplica al confirmar (↩ o al salir del campo), no a cada tecla: así no salta mientras se escribe.
+          onKeyDown={(e) => e.key === "Enter" && aplicar()}
+          onBlur={aplicar}
         />
         {t("firmar.mm")}
       </label>

@@ -56,6 +56,10 @@ pub(crate) fn estampar(
         pdf.authenticate(c)?;
     }
     let (_, firmas_digitales) = campos_de_firma(&pdf);
+    // Un PDF certificado que no admite anotaciones (DocMDP P=1 o P=2) quedaría con la certificación rota.
+    if matches!(permiso_docmdp(&pdf), Some(1 | 2)) {
+        return Err(EngineError::Certificado);
+    }
 
     // Cada imagen usada se incrusta una sola vez.
     let usadas: BTreeSet<usize> = estampas.iter().map(|e| e.imagen).collect();
@@ -89,6 +93,9 @@ pub(crate) fn estampar(
     let mut opciones = PdfWriteOptions::default();
     match modo {
         ModoFirma::Contenido => {
+            // Los derechos extendidos de Reader (/Perms /UR3) dejan de valer al cambiar el contenido, y Adobe Reader
+            // mostraría un error: se quitan (como al organizar).
+            pdf.catalog()?.dict_delete("Perms")?;
             opciones.set_garbage_level(1);
         }
         ModoFirma::Incremental => {
@@ -102,6 +109,21 @@ pub(crate) fn estampar(
     pdf.write_to_with_options(&mut bytes, opciones)?;
     escribir_atomico(destino, &bytes)?;
     Ok(modo)
+}
+
+/// `/P` de la firma de certificación (DocMDP) del documento, si tiene una. Sin `/P` vale 2 (PDF 32000-1 §12.8.2.2).
+fn permiso_docmdp(pdf: &PdfDocument) -> Option<i32> {
+    let sig = pdf.catalog().ok()?.get_dict("Perms").ok()??.get_dict("DocMDP").ok()??;
+    let refs = sig.get_dict("Reference").ok()??;
+    for i in 0..refs.len().ok()? as i32 {
+        let r = refs.get_array(i).ok()??;
+        let metodo = r.get_dict("TransformMethod").ok()?.and_then(|m| m.as_name().ok());
+        if metodo.as_deref() == Some(b"DocMDP".as_slice()) {
+            let p = r.get_dict("TransformParams").ok()?.and_then(|t| t.get_dict("P").ok().flatten()).and_then(|p| p.as_int().ok());
+            return Some(p.unwrap_or(2));
+        }
+    }
+    Some(2)
 }
 
 /// Matriz que dibuja la imagen (cuadrado unidad) en `r` (vista), derecha, en el espacio PDF.

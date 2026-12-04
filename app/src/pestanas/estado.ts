@@ -146,7 +146,14 @@ export const existe = (e: Estado, clave: string) => e.pestanas.some((p) => p.cla
 
 /** ¿La pestaña tiene cambios sin guardar (páginas organizadas o firmas colocadas)? */
 export function conCambios(p: Pestana): boolean {
-  if ((p.firmar?.colocadas.length ?? 0) > 0) return true;
+  return cambiosFirmar(p) || cambiosOrganizar(p);
+}
+
+/** ¿Hay firmas colocadas sin guardar? */
+export const cambiosFirmar = (p: Pestana) => (p.firmar?.colocadas.length ?? 0) > 0;
+
+/** ¿La receta del organizador cambió y no se guardó? */
+export function cambiosOrganizar(p: Pestana): boolean {
   if (!p.organizar) return false;
   const original = p.id != null && p.info ? desdeDocumento(p.id, p.info.page_count).paginas : [];
   return hayCambios(p.organizar, original);

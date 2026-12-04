@@ -257,3 +257,38 @@ fn recursos_heredados_indirectos_y_compartidos() {
     assert_eq!(m2.search(id2, "uno").unwrap().len(), 1);
     assert_eq!(m2.search(id2, "dos").unwrap().len(), 1);
 }
+
+/// PDF certificado (firma de certificación DocMDP con `/P p`), con su campo firmado.
+fn pdf_certificado(p: i32) -> Vec<u8> {
+    let sig = format!(
+        "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 10 20 30] /Contents <3082> \
+         /Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P {p} /V /1.2 >> >>] >>"
+    );
+    pdf_una_pagina(
+        "BT /F1 12 Tf 72 720 Td (Certificado) Tj ET",
+        "/Annots [6 0 R]",
+        "/AcroForm << /Fields [6 0 R] /SigFlags 3 >> /Perms << /DocMDP 7 0 R >> ",
+        &["<< /FT /Sig /T (Cert) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 4 0 R /F 132 /V 7 0 R >>", &sig],
+    )
+}
+
+#[test]
+fn certificado_sin_cambios_permitidos_es_error() {
+    for p in [1, 2] {
+        let (_d, salida, r) = firmar_simple(&pdf_certificado(p));
+        assert_eq!(r, Err(EngineError::Certificado), "P={p}");
+        assert!(!salida.exists());
+    }
+    // P=3 permite anotaciones: se firma como sello incremental.
+    let (_d, _s, r) = firmar_simple(&pdf_certificado(3));
+    assert_eq!(r.unwrap(), ModoFirma::Incremental);
+}
+
+#[test]
+fn contenido_quita_derechos_de_reader() {
+    // /Perms /UR3 (funciones extendidas de Reader) deja de valer si cambia el contenido: Adobe avisa un error.
+    let bytes = pdf_una_pagina("BT /F1 12 Tf 72 720 Td (formulario) Tj ET", "", "/Perms << /UR3 6 0 R >> ", &["<< /Type /Sig /Filter /Adobe.PPKLite /Reference [] >>"]);
+    let (_d, salida, r) = firmar_simple(&bytes);
+    assert_eq!(r.unwrap(), ModoFirma::Contenido);
+    assert_eq!(contar(&std::fs::read(&salida).unwrap(), b"UR3"), 0);
+}

@@ -46,7 +46,9 @@
     "Internal": "Ocurrió un error inesperado. Cierre la pestaña e inténtelo de nuevo.",
     "cerrar": "Cerrar pestaña",
     "SinPaginas": "No hay páginas para guardar.",
-    "Escritura": "No se pudo escribir el archivo. Revise que la carpeta exista y que tenga permiso."
+    "Escritura": "No se pudo escribir el archivo. Revise que la carpeta exista y que tenga permiso.",
+    "Certificado": "El PDF está certificado y su autor no permite agregarle firmas visuales: se invalidaría la certificación.",
+    "ImagenGrande": "La imagen es demasiado grande. Use una de menos de 50 megapíxeles."
   },
   "lateral": {
     "miniaturas": "Páginas",
@@ -400,6 +402,8 @@
     "lados": {
       "derecha": "A la derecha",
       "debajo": "Debajo"
-    }
+    },
+    "perderFirmas": "Las firmas colocadas en este documento todavía no se guardaron y se perderán al reemplazar el archivo.",
+    "perderOrganizar": "Los cambios de páginas de este documento todavía no se guardaron y se perderán al reemplazar el archivo."
   }
 }

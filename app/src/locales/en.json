@@ -46,7 +46,9 @@
     "Internal": "Something unexpected went wrong. Close the tab and try again.",
     "cerrar": "Close tab",
     "SinPaginas": "There are no pages to save.",
-    "Escritura": "Could not write the file. Check that the folder exists and that you have permission."
+    "Escritura": "Could not write the file. Check that the folder exists and that you have permission.",
+    "Certificado": "The PDF is certified and its author does not allow adding visual signatures: the certification would become invalid.",
+    "ImagenGrande": "The image is too large. Use one under 50 megapixels."
   },
   "lateral": {
     "miniaturas": "Pages",
@@ -400,6 +402,8 @@
     "lados": {
       "derecha": "To the right",
       "debajo": "Below"
-    }
+    },
+    "perderFirmas": "The signatures placed on this document have not been saved yet and will be lost when the file is replaced.",
+    "perderOrganizar": "The page changes in this document have not been saved yet and will be lost when the file is replaced."
   }
 }

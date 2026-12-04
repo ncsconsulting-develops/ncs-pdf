@@ -14,7 +14,7 @@ export interface PaginaRef { doc: DocId; page: number; rotacion: number }
 export interface RectPt { x0: number; y0: number; x1: number; y1: number }
 export interface SearchHit { page: number; rects: RectPt[] }
 export interface OutlineItem { title: string; page: number | null; children: OutlineItem[] }
-export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Internal";
+export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Certificado" | "ImagenGrande" | "Internal";
 export interface EngineError { tipo: TipoError; detalle?: unknown }
 
 export const abrirDocumento = (ruta: string) => invoke<OpenOutcome>("abrir_documento", { ruta });

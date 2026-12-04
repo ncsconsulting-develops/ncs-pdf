@@ -7,6 +7,8 @@
 use crate::{EngineError, ImagenFirma};
 use mupdf::{Colorspace, Image, ImageFormat, Pixmap};
 
+/// Tope de píxeles de una imagen a importar (antes de decodificarla): evita quedarse sin memoria.
+pub const MAX_PIXELES_ENTRADA: u64 = 50_000_000;
 /// Lado mayor máximo de una imagen de firma, en píxeles.
 pub const MAX_LADO: u32 = 2000;
 /// Desde esta luminancia el píxel es fondo (transparente); entre `CLARO` y `BLANCO`, se aclara de a poco.
@@ -23,6 +25,9 @@ pub(crate) struct Rgba {
 
 pub(crate) fn preparar(bytes: &[u8], quitar_fondo: bool) -> Result<ImagenFirma, EngineError> {
     let img = Image::from_bytes(bytes).map_err(|e| EngineError::Corrupt(format!("imagen: {e}")))?;
+    if img.width() as u64 * img.height() as u64 > MAX_PIXELES_ENTRADA {
+        return Err(EngineError::ImagenGrande);
+    }
     let pix = img.to_pixmap().map_err(|e| EngineError::Corrupt(format!("imagen: {e}")))?;
     let mut rgba = a_rgba(&pix)?;
     rgba = reducir(rgba, MAX_LADO);

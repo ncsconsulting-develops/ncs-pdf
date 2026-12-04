@@ -2,7 +2,7 @@
 // Copyright (C) 2026 NCS Developer
 import { describe, expect, test } from "vitest";
 import { borrar, desdeDocumento, seleccionar } from "../organizador/receta";
-import { conCambios, existe, inicial, otrasConCambios, reducir, type Estado } from "./estado";
+import { cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
 
 const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false, cifrado: false, firmas_digitales: false };
@@ -227,4 +227,14 @@ describe("firmar", () => {
     e = reducir(e, { tipo: "guardado", clave: "a" });
     expect(e.pestanas[0].firmar?.colocadas).toHaveLength(1);
   });
+});
+
+test("cambios de cada tipo por separado (para no perder unos al guardar los otros)", () => {
+  let e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "lista", clave: "a", id: 1, info }, { tipo: "organizar", clave: "a" });
+  expect([cambiosOrganizar(e.pestanas[0]), cambiosFirmar(e.pestanas[0])]).toEqual([false, false]);
+  e = reducir(e, { tipo: "receta", clave: "a", organizar: borrar(seleccionar(e.pestanas[0].organizar!, 0, "solo")) });
+  e = reducir(e, { tipo: "firmar", clave: "a" });
+  expect([cambiosOrganizar(e.pestanas[0]), cambiosFirmar(e.pestanas[0])]).toEqual([true, false]);
+  e = reducir(e, { tipo: "firmas", clave: "a", firmar: { colocadas: [{ clave: "c", firma: "f", pagina: 0, caja: { x: 0, y: 0, ancho: 1, alto: 1 }, fecha: false }], seleccion: null } });
+  expect([cambiosOrganizar(e.pestanas[0]), cambiosFirmar(e.pestanas[0])]).toEqual([true, true]);
 });

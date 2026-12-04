@@ -11,7 +11,7 @@ import * as api from "./api";
 import { DialogoContrasena } from "./dialogos/DialogoContrasena";
 import { t } from "./i18n";
 import { BarraPestanas } from "./pestanas/BarraPestanas";
-import { conCambios, existe, inicial, otrasConCambios, reducir, type Pestana } from "./pestanas/estado";
+import { cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Pestana } from "./pestanas/estado";
 import { avisosAntesDeCopiar } from "./organizador/avisos";
 import { Miniaturas } from "./visor/Miniaturas";
 import { Visor } from "./visor/Visor";
@@ -292,6 +292,19 @@ export function App() {
     [confirmar],
   );
 
+  /** Guardar encima del archivo de esta pestaña perdería otros cambios suyos (`texto`): pregunta. */
+  const confirmarPerder = useCallback(
+    (texto: string) =>
+      confirmar({
+        titulo: t("organizar.descartarTitulo"),
+        texto: t(texto),
+        confirmar: t("organizar.descartar"),
+        cancelar: t("organizar.cancelar"),
+        peligro: true,
+      }),
+    [confirmar],
+  );
+
   /**
    * Diálogo de guardar del sistema (que confirma si se reemplaza un archivo). Devuelve el destino con `.pdf`,
    * o null si se canceló.
@@ -345,6 +358,8 @@ export function App() {
       }
       const destino = await pedirDestino(carpeta, nombre);
       if (!destino) return;
+      // Guardar encima del propio archivo recarga la pestaña: las firmas colocadas sin guardar se perderían.
+      if (destino === p.ruta && !soloSeleccion && !copiaDirecta && cambiosFirmar(p) && !(await confirmarPerder("firmar.perderFirmas"))) return;
       // Guardar la receta completa encima del propio archivo no pierde nada de esta pestaña; el resto sí.
       if (!(await confirmarSobrescribir(destino, !soloSeleccion && !copiaDirecta ? clave : undefined))) return;
       try {
@@ -375,7 +390,7 @@ export function App() {
       }
       await recargarRuta(destino);
     },
-    [confirmarAvisos, confirmarSobrescribir, pedirDestino, liberar, liberarIds, recargarRuta, abrirRuta],
+    [confirmarAvisos, confirmarSobrescribir, confirmarPerder, pedirDestino, liberar, liberarIds, recargarRuta, abrirRuta],
   );
 
   /** Abre un PDF solo para usar sus páginas (juntar o insertar). Pide la contraseña si hace falta. */
@@ -589,6 +604,7 @@ export function App() {
         return;
       const destino = await pedirDestino(await dirname(p.ruta), `${sinExtension(p.titulo)}-${t("firmar.sufijo")}.pdf`);
       if (!destino) return;
+      if (destino === p.ruta && cambiosOrganizar(p) && !(await confirmarPerder("firmar.perderOrganizar"))) return;
       if (!(await confirmarSobrescribir(destino, destino === p.ruta ? clave : undefined))) return;
       const { estampas, textos } = firmas.paraGuardar(
         f,
@@ -609,7 +625,7 @@ export function App() {
       await recargarRuta(destino);
       if (destino !== p.ruta) await abrirRuta(destino);
     },
-    [confirmar, pedirDestino, confirmarSobrescribir, prefFirma.formato, prefFirma.lado, recargarRuta, abrirRuta],
+    [confirmar, confirmarPerder, pedirDestino, confirmarSobrescribir, prefFirma.formato, prefFirma.lado, recargarRuta, abrirRuta],
   );
 
   // Cerrar la ventana con cambios sin guardar: preguntar antes.
@@ -783,7 +799,7 @@ export function App() {
     guardarComo: () => {
       const p = pestanaActiva();
       if (p?.estado !== "lista") return;
-      if (p.modo === "firmar" && p.firmar?.colocadas.length) guardarFirmado(p.clave);
+      if (p.modo === "firmar") guardarFirmado(p.clave);
       else guardar(p.clave, false);
     },
     // Pestañas de la cinta. Organizar y Firmar alternan con Inicio (como el ⌥⌘O de la etapa 2).
