@@ -355,3 +355,58 @@ docs/etapa6-verificacion.md, README.md, docs/ideas-1.1.md, THIRD-PARTY-NOTICES.m
   LibreOffice). README: la sección de conversiones y LibreOffice bajo demanda. `ideas-1.1.md`: lo que se haya
   diferido. Instalar en `/Applications` con `ditto` y comprobar que abre.
 - [ ] **Step 4: Commit** `docs: verificación de la etapa 6`
+
+### Task 7: Motor — escritor de Word propio (enmienda del 2026-12-04)
+
+Motivo: en la verificación (Task 6) el escritor DOCX de MuPDF dio archivos que LibreOffice no abre (reparados con
+`docx.rs`), **pierde las imágenes y el texto que sigue a una imagen** en la misma página. El spec (§8) pide «texto e
+imágenes, maquetación aproximada»: perder texto es inaceptable. Se reemplaza por un escritor propio a partir del texto
+estructurado de MuPDF, que ya es confiable (es el que usan la búsqueda y la edición).
+
+**Files:**
+- Modify: `crates/ncs-pdf-core/src/docx.rs` (pasa de reparar a escribir), `crates/ncs-pdf-core/src/convertir.rs`
+  (`a_word` usa el escritor propio; misma firma, avance, cancelación, permisos y escritura atómica),
+  `crates/ncs-pdf-core/tests/convertir.rs`, `Cargo.toml` (quitar el rasgo `docx-output` de `mupdf`: ya no se usa y
+  achica el programa), `THIRD-PARTY-NOTICES.md` (regenerar), `docs/etapa6-verificacion.md`, `README.md`, `docs/ideas-1.1.md`.
+
+**Interfaces:**
+- Consumes: `a_word(f, destino, avance)` de Task 1 (no cambia la firma); `escribir_atomico`.
+- Produces: `docx.rs` con `pub(crate) struct Documento` armado página por página y `fn escribir(&self) -> Vec<u8>`
+  (los nombres internos quedan a criterio; solo `a_word` es público).
+
+**Qué se escribe** (por página, `to_text_page(PRESERVE_IMAGES | PRESERVE_WHITESPACE)`, bloques en el orden de MuPDF):
+- Bloque de texto → un párrafo (`w:p`); sus líneas unidas con un espacio (si la línea termina en guion, sin espacio y
+  sin el guion solo si la siguiente empieza en minúscula); corridas (`w:r`) por tramos de igual letra, tamaño (en
+  medios puntos, redondeado a entero), color (`argb` → `w:color` RRGGBB, se omite si es negro), negrita y cursiva
+  (`Font::is_bold`/`is_italic` o el nombre con «Bold»/«Italic»/«Oblique»). Nombre de letra sin el prefijo de subconjunto
+  `ABCDEF+` ni el sufijo de estilo (`-Bold`, `,Italic`…) → `w:rFonts` ascii/hAnsi/cs.
+- Bloque de imagen → PNG (`Image::to_pixmap`, a RGB/escala de grises si trae alfa o CMYK, PNG con `write_to`) en
+  `word/media/imagenN.png`, en línea (`wp:inline`) con su tamaño en EMU (1 pt = 12700 EMU) según el `bounds` del bloque,
+  achicado proporcionalmente al ancho útil de la página.
+- Entre páginas, `<w:br w:type="page"/>`. Sección (`w:sectPr`) con el tamaño de la primera página (`w:pgSz` en
+  vigésimos de punto, orientación apaisada si corresponde) y márgenes de 720 (½ pulgada).
+- Texto con escape XML y sin caracteres no válidos en XML 1.0 (controles salvo tab, etc.); tabulación como `w:tab`.
+- ZIP propio (como el reempaquetado de `docx.rs`, con `flate2` deflate): `[Content_Types].xml` (png, rels, xml),
+  `_rels/.rels`, `word/document.xml`, `word/_rels/document.xml.rels`, `word/media/*`, `docProps/core.xml` con el título
+  (`Metadata` del PDF si hay). Cabeceras locales y directorio central coherentes, sin descriptor de datos.
+
+- [ ] **Step 1: Pruebas que fallan** (reemplazan las de reparación de Task 6 que ya no apliquen):
+  - `word_no_pierde_texto`: PDF de 2 páginas con párrafo, **imagen en medio** y párrafos después → todas las palabras
+    de `pdftotext` del original están en `word/document.xml` (texto de `w:t` concatenado), en el mismo orden.
+  - `word_lleva_las_imagenes`: ese PDF → un `word/media/imagen1.png` que empieza con la firma PNG, referenciado desde
+    `document.xml.rels` y con un `wp:inline` cuyo `wp:extent` es el tamaño de la imagen en la página (± 1 %).
+  - `word_estilos`: palabra en Helvetica-Bold 18 pt roja → `w:b`, `w:sz w:val="36"`, `w:color w:val="FF0000"`; en
+    Times-Italic → `w:i` y `w:rFonts` con «Times».
+  - `word_saltos_de_pagina`: 3 páginas → 2 `w:br w:type="page"`; `w:pgSz` A4 = 11906 × 16838 (± 2).
+  - `word_es_un_ooxml_bien_formado` (de Task 6, adaptada): ZIP coherente y XML bien formado.
+  - `word_abre_en_libreoffice` (se salta con aviso si no hay `/Applications/LibreOffice.app`): `soffice --headless
+    --convert-to pdf` del .docx da un PDF cuyo `pdftotext` contiene todas las palabras del original.
+  - Las de Task 1 (`word_tiene_el_texto`, cancelar, cifrado, sin permiso de copiar) siguen en verde.
+- [ ] **Step 2:** `cargo test -p ncs-pdf-core --test convertir` → las nuevas fallan.
+- [ ] **Step 3: Implementar**; quitar `docx-output` de `mupdf` en el `Cargo.toml` del workspace y lo que quede sin uso de
+  la reparación.
+- [ ] **Step 4:** `cargo test --workspace`, `cargo clippy --workspace --all-targets` (sin avisos nuevos en estos
+  archivos), `cargo deny check`; regenerar `THIRD-PARTY-NOTICES.md`; repetir la muestra real de Task 6 (PDF con tablas e
+  imágenes → Word → LibreOffice → `pdftotext`, palabras completas) y actualizar `docs/etapa6-verificacion.md`, el
+  límite en `README.md` y la fila de `ideas-1.1.md`. Volver a empaquetar e instalar en `/Applications`.
+- [ ] **Step 5: Commit** `feat(core): escritor de Word propio, sin perder texto ni imágenes`
