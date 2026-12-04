@@ -9,7 +9,12 @@
 pub mod cms;
 mod error;
 pub mod firmante;
+pub mod ltv;
 pub mod p12;
+pub mod plataforma;
+pub mod red;
+pub mod tsa;
+pub mod verificar;
 
 pub use error::ErrorFirma;
 pub use firmante::{info_certificado, AlgoritmoClave, Firmante, InfoCertificado};
