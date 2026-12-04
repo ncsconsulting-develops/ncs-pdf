@@ -15,3 +15,8 @@ unused-allowed-license = "allow"
 crate = "ncs-pdf-core"
 expression = "AGPL-3.0-or-later"
 license-files = []
+
+[[licenses.clarify]]
+crate = "ncs-pdf-firma"
+expression = "AGPL-3.0-or-later"
+license-files = []

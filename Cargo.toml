@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ncs-pdf-core", "app/src-tauri"]
+members = ["crates/ncs-pdf-core", "crates/ncs-pdf-firma", "app/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -11,8 +11,15 @@ repository = "https://github.com/ncsconsulting-develops/ncs-pdf"
 
 [workspace.dependencies]
 ncs-pdf-core = { path = "crates/ncs-pdf-core" }
+ncs-pdf-firma = { path = "crates/ncs-pdf-firma" }
 mupdf = { version = "0.8.0", default-features = false, features = ["img", "svg", "html", "docx-output", "base14-fonts"] }
 thiserror = "2"
 lru = "0.12"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# La criptografía de RSA en modo de desarrollo es muy lenta sin optimizar (pruebas de firma digital).
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+[profile.dev.package.rsa]
+opt-level = 3
