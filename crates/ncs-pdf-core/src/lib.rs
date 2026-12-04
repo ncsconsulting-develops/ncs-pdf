@@ -24,7 +24,7 @@ pub use engine::{Engine, MAX_PIXELES};
 pub use error::EngineError;
 pub use cache::CACHE_MAX_BYTES;
 pub use componer::escribir_atomico;
-pub use convertir::{a_imagenes, a_texto, a_word, nombres_imagenes, Avance};
+pub use convertir::{a_imagenes, a_texto, a_word, imagenes_a_pdf, nombres_imagenes, Avance};
 pub use firma_digital::completar_firma;
 pub use types::{
     Fuente, FormatoImagen, OpcionesImagenes, Alineacion, BloqueEditado, BloqueTexto, Ediciones, EstiloTexto, Familia, LineaTexto, Marca, ResultadoEdicion, Tapa, TextoNuevo,

@@ -7,7 +7,7 @@ mod common;
 
 use common::*;
 use ncs_pdf_core::{
-    a_imagenes, a_texto, a_word, nombres_imagenes, Engine, EngineError, Fuente, FormatoImagen, OpcionesImagenes,
+    a_imagenes, a_texto, a_word, imagenes_a_pdf, nombres_imagenes, Engine, EngineError, Fuente, FormatoImagen, OpcionesImagenes,
     MAX_PIXELES,
 };
 use std::path::{Path, PathBuf};
@@ -249,4 +249,192 @@ fn fuente_bloqueada_da_locked() {
     assert!(matches!(m.fuente(id), Err(EngineError::Locked)));
     assert!(m.unlock(id, "secreta").unwrap());
     assert_eq!(m.fuente(id).unwrap().contrasena.as_deref(), Some("secreta"));
+}
+
+// ---- Imágenes a PDF ----
+
+fn guardar(dir: &Path, nombre: &str, bytes: &[u8]) -> PathBuf {
+    let ruta = dir.join(nombre);
+    std::fs::write(&ruta, bytes).unwrap();
+    ruta
+}
+
+/// Tamaños (ancho, alto) en puntos de las páginas del PDF escrito.
+fn tamanos(ruta: &Path) -> Vec<(f32, f32)> {
+    let doc = mupdf::pdf::PdfDocument::open(ruta.to_str().unwrap()).unwrap();
+    (0..doc.page_count().unwrap())
+        .map(|i| {
+            let b = doc.load_page(i).unwrap().bounds().unwrap();
+            (b.x1 - b.x0, b.y1 - b.y0)
+        })
+        .collect()
+}
+
+/// Pixmap RGB (ancho, alto, muestras) de la página `i`, a escala 1.
+fn dibujar(ruta: &Path, i: i32) -> (u32, u32, Vec<u8>) {
+    let doc = mupdf::pdf::PdfDocument::open(ruta.to_str().unwrap()).unwrap();
+    let pix = doc
+        .load_page(i)
+        .unwrap()
+        .to_pixmap(&mupdf::Matrix::IDENTITY, &mupdf::Colorspace::device_rgb(), false, true)
+        .unwrap();
+    let (w, h, n) = (pix.width(), pix.height(), pix.n() as usize);
+    let mut rgb = Vec::new();
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let k = y * pix.stride() as usize + x * n;
+            rgb.extend_from_slice(&pix.samples()[k..k + 3]);
+        }
+    }
+    (w, h, rgb)
+}
+
+fn es_rojo(img: &(u32, u32, Vec<u8>), x: u32, y: u32) -> bool {
+    let i = ((y * img.0 + x) * 3) as usize;
+    img.2[i] > 200 && img.2[i + 1] < 90 && img.2[i + 2] < 90
+}
+
+#[test]
+fn tres_imagenes_tres_paginas() {
+    let dir = tempfile::tempdir().unwrap();
+    let rutas = vec![
+        guardar(dir.path(), "a.png", &png(200, 100)),
+        guardar(dir.path(), "b.jpg", &jpg(100, 200)),
+        guardar(dir.path(), "c.png", &png(50, 50)),
+    ];
+    let destino = dir.path().join("salida.pdf");
+    let mut vistas = Vec::new();
+    let mut av = |h: u32, t: u32| {
+        vistas.push((h, t));
+        true
+    };
+    assert_eq!(imagenes_a_pdf(&rutas, &destino, &mut av), Ok(3));
+    assert_eq!(vistas, vec![(0, 3), (1, 3), (2, 3), (3, 3)]);
+    let t = tamanos(&destino);
+    assert_eq!(t.len(), 3);
+    assert!(t[0].0 > t[0].1, "la 1.ª apaisada: {t:?}");
+    assert!(t[1].1 > t[1].0, "la 2.ª vertical: {t:?}");
+    if let Some((ok, txt)) = qpdf_check(&destino) {
+        assert!(ok, "{txt}");
+    }
+    assert_eq!(nombres_en(dir.path()), vec!["a.png", "b.jpg", "c.png", "salida.pdf"]);
+}
+
+#[test]
+fn tamano_segun_resolucion() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = guardar(dir.path(), "a.png", &png_con_resolucion(300, 300, Some(300)));
+    let destino = dir.path().join("s.pdf");
+    imagenes_a_pdf(&[r], &destino, &mut sin_avance()).unwrap();
+    let (w, h) = tamanos(&destino)[0];
+    assert!((w - 72.0).abs() <= 0.5 && (h - 72.0).abs() <= 0.5, "{w}x{h}");
+}
+
+#[test]
+fn jpg_con_orientacion_exif_sale_derecho() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = guardar(dir.path(), "foto.jpg", &jpg_con_orientacion(200, 100, 6));
+    let destino = dir.path().join("s.pdf");
+    imagenes_a_pdf(&[r], &destino, &mut sin_avance()).unwrap();
+    let (w, h) = tamanos(&destino)[0];
+    assert!(h > w, "debe quedar vertical: {w}x{h}");
+    let img = dibujar(&destino, 0);
+    // La izquierda del JPG (roja) queda arriba al girar 90° a la derecha.
+    assert!(es_rojo(&img, img.0 / 2, img.1 / 4), "arriba debe ser rojo");
+    assert!(!es_rojo(&img, img.0 / 2, img.1 * 3 / 4), "abajo no debe ser rojo");
+}
+
+#[test]
+fn tiff_de_varias_paginas() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = guardar(dir.path(), "doc.tif", &tiff_de_dos_paginas());
+    let destino = dir.path().join("s.pdf");
+    assert_eq!(imagenes_a_pdf(&[r], &destino, &mut sin_avance()), Ok(2));
+    assert_eq!(tamanos(&destino).len(), 2);
+}
+
+#[test]
+fn imagen_gigante_cabe() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = guardar(dir.path(), "a.png", &png(20000, 100));
+    let destino = dir.path().join("s.pdf");
+    imagenes_a_pdf(&[r], &destino, &mut sin_avance()).unwrap();
+    let (w, h) = tamanos(&destino)[0];
+    assert!(w <= 14400.0 + 0.5 && h <= 14400.0, "{w}x{h}");
+    assert!((w / h - 200.0).abs() < 2.0, "proporción: {w}x{h}");
+}
+
+#[test]
+fn no_es_imagen() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = guardar(dir.path(), "foto.png", b"esto es solo texto, no una imagen");
+    let destino = dir.path().join("s.pdf");
+    assert_eq!(
+        imagenes_a_pdf(&[r], &destino, &mut sin_avance()),
+        Err(EngineError::FormatoNoAdmitido("foto.png".into()))
+    );
+    assert!(nombres_en(dir.path()) == vec!["foto.png"]);
+}
+
+#[test]
+fn extension_no_manda() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = guardar(dir.path(), "x.jpg", &png(10, 10));
+    let destino = dir.path().join("s.pdf");
+    assert_eq!(imagenes_a_pdf(&[r], &destino, &mut sin_avance()), Ok(1));
+}
+
+#[test]
+fn cancelar_imagenes() {
+    let dir = tempfile::tempdir().unwrap();
+    let rutas = vec![guardar(dir.path(), "a.png", &png(10, 10)), guardar(dir.path(), "b.png", &png(10, 10))];
+    let destino = dir.path().join("s.pdf");
+    let mut corta = |hecho: u32, _t: u32| hecho < 1;
+    assert_eq!(imagenes_a_pdf(&rutas, &destino, &mut corta), Err(EngineError::Cancelado));
+    assert_eq!(nombres_en(dir.path()), vec!["a.png", "b.png"]);
+}
+
+#[test]
+fn las_ocho_orientaciones_exif() {
+    // Dónde queda la mitad que en el JPG era la izquierda (roja): (vertical?, lado del rojo).
+    // 1 izquierda, 2 derecha, 3 derecha, 4 izquierda, 5 arriba, 6 arriba, 7 abajo, 8 abajo.
+    let dir = tempfile::tempdir().unwrap();
+    for (o, vertical, rojo) in [
+        (1u16, false, "izq"),
+        (2, false, "der"),
+        (3, false, "der"),
+        (4, false, "izq"),
+        (5, true, "arr"),
+        (6, true, "arr"),
+        (7, true, "aba"),
+        (8, true, "aba"),
+    ] {
+        let r = guardar(dir.path(), "f.jpg", &jpg_con_orientacion(200, 100, o));
+        let destino = dir.path().join(format!("s{o}.pdf"));
+        imagenes_a_pdf(&[r], &destino, &mut sin_avance()).unwrap();
+        let (w, h) = tamanos(&destino)[0];
+        assert_eq!(h > w, vertical, "orientación {o}: {w}x{h}");
+        let img = dibujar(&destino, 0);
+        let (iw, ih) = (img.0, img.1);
+        let (izq, der, arr, aba) =
+            (es_rojo(&img, iw / 4, ih / 2), es_rojo(&img, iw * 3 / 4, ih / 2), es_rojo(&img, iw / 2, ih / 4), es_rojo(&img, iw / 2, ih * 3 / 4));
+        let esperado = match rojo {
+            "izq" => (true, false, false, false),
+            "der" => (false, true, false, false),
+            "arr" => (false, false, true, false),
+            _ => (false, false, false, true),
+        };
+        // En horizontal solo importan izquierda y derecha; en vertical, arriba y abajo.
+        let visto = if vertical { (false, false, arr, aba) } else { (izq, der, false, false) };
+        assert_eq!(visto, esperado, "orientación {o}");
+    }
+}
+
+#[test]
+fn imagen_corrupta_con_firma_valida() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = guardar(dir.path(), "rota.png", b"\x89PNG\r\n\x1a\nbasura");
+    let destino = dir.path().join("s.pdf");
+    assert_eq!(imagenes_a_pdf(&[r], &destino, &mut sin_avance()), Err(EngineError::FormatoNoAdmitido("rota.png".into())));
+    assert!(!destino.exists());
 }

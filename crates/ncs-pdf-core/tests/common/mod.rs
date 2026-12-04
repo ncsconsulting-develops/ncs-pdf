@@ -618,3 +618,108 @@ pub fn pdf_etiquetado() -> Vec<u8> {
     ];
     armar_pdf(&objs, 1, "")
 }
+
+/// Imagen RGB de `w`×`h`: mitad izquierda roja y mitad derecha blanca (para ver hacia dónde queda cada lado).
+fn rgb_mitad_roja(w: u32, h: u32) -> Vec<u8> {
+    let mut v = Vec::with_capacity((w * h * 3) as usize);
+    for _ in 0..h {
+        for x in 0..w {
+            v.extend_from_slice(if x < w / 2 { &[255, 0, 0] } else { &[255, 255, 255] });
+        }
+    }
+    v
+}
+
+/// PNG RGB de `w`×`h` (izquierda roja), sin resolución declarada.
+pub fn png(w: u32, h: u32) -> Vec<u8> {
+    png_con_resolucion(w, h, None)
+}
+
+/// PNG RGB de `w`×`h` (izquierda roja) con `pHYs` de `ppp` puntos por pulgada.
+pub fn png_con_resolucion(w: u32, h: u32, ppp: Option<u32>) -> Vec<u8> {
+    let mut salida = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut salida, w, h);
+        enc.set_color(png::ColorType::Rgb);
+        enc.set_depth(png::BitDepth::Eight);
+        if let Some(ppp) = ppp {
+            let ppm = (ppp as f64 / 0.0254).round() as u32;
+            enc.set_pixel_dims(Some(png::PixelDimensions { xppu: ppm, yppu: ppm, unit: png::Unit::Meter }));
+        }
+        enc.write_header().unwrap().write_image_data(&rgb_mitad_roja(w, h)).unwrap();
+    }
+    salida
+}
+
+/// JPG de `w`×`h` (izquierda roja), sin EXIF.
+pub fn jpg(w: u32, h: u32) -> Vec<u8> {
+    let mut salida = Vec::new();
+    jpeg_encoder::Encoder::new(&mut salida, 95)
+        .encode(&rgb_mitad_roja(w, h), w as u16, h as u16, jpeg_encoder::ColorType::Rgb)
+        .unwrap();
+    salida
+}
+
+/// JPG de `w`×`h` (izquierda roja) con un segmento APP1 `Exif` que declara la orientación `o` (1–8).
+pub fn jpg_con_orientacion(w: u32, h: u32, o: u16) -> Vec<u8> {
+    let base = jpg(w, h);
+    let mut exif = b"Exif\0\0MM\0\x2a\0\0\0\x08".to_vec();
+    exif.extend_from_slice(&1u16.to_be_bytes()); // una etiqueta
+    exif.extend_from_slice(&0x0112u16.to_be_bytes()); // Orientation
+    exif.extend_from_slice(&3u16.to_be_bytes()); // SHORT
+    exif.extend_from_slice(&1u32.to_be_bytes());
+    exif.extend_from_slice(&o.to_be_bytes());
+    exif.extend_from_slice(&[0, 0]);
+    exif.extend_from_slice(&0u32.to_be_bytes()); // sin más IFD
+    let mut salida = base[..2].to_vec();
+    salida.extend_from_slice(&[0xFF, 0xE1]);
+    salida.extend_from_slice(&((exif.len() + 2) as u16).to_be_bytes());
+    salida.extend_from_slice(&exif);
+    salida.extend_from_slice(&base[2..]);
+    salida
+}
+
+/// TIFF sin comprimir de dos páginas (dos IFD): 8×4 y 4×8, RGB de 8 bits, grises distintos.
+pub fn tiff_de_dos_paginas() -> Vec<u8> {
+    fn entrada(sal: &mut Vec<u8>, etiqueta: u16, tipo: u16, valor: u32) {
+        sal.extend_from_slice(&etiqueta.to_le_bytes());
+        sal.extend_from_slice(&tipo.to_le_bytes());
+        sal.extend_from_slice(&1u32.to_le_bytes());
+        if tipo == 3 {
+            sal.extend_from_slice(&(valor as u16).to_le_bytes());
+            sal.extend_from_slice(&[0, 0]);
+        } else {
+            sal.extend_from_slice(&valor.to_le_bytes());
+        }
+    }
+    let mut t = b"II\x2a\0\x08\0\0\0".to_vec();
+    let paginas = [(8u32, 4u32, 0x40u8), (4, 8, 0xC0)];
+    for (k, (w, h, gris)) in paginas.iter().enumerate() {
+        let inicio = t.len() as u32;
+        let n_etiquetas = 10u16;
+        let fin_ifd = inicio + 2 + n_etiquetas as u32 * 12 + 4;
+        let bits = fin_ifd; // 3 SHORT (6 bytes)
+        let pixeles = bits + 6;
+        let siguiente = pixeles + w * h * 3;
+        t.extend_from_slice(&n_etiquetas.to_le_bytes());
+        entrada(&mut t, 256, 4, *w); // ImageWidth
+        entrada(&mut t, 257, 4, *h); // ImageLength
+        entrada(&mut t, 258, 3, bits); // BitsPerSample: desplazamiento (3 valores)
+        let n = t.len();
+        t[n - 8..n - 4].copy_from_slice(&3u32.to_le_bytes()); // count = 3
+        t[n - 4..].copy_from_slice(&bits.to_le_bytes());
+        entrada(&mut t, 259, 3, 1); // Compression: ninguna
+        entrada(&mut t, 262, 3, 2); // Photometric: RGB
+        entrada(&mut t, 273, 4, pixeles); // StripOffsets
+        entrada(&mut t, 277, 3, 3); // SamplesPerPixel
+        entrada(&mut t, 278, 4, *h); // RowsPerStrip
+        entrada(&mut t, 279, 4, w * h * 3); // StripByteCounts
+        entrada(&mut t, 284, 3, 1); // PlanarConfiguration: contigua
+        t.extend_from_slice(&(if k == 0 { siguiente } else { 0 }).to_le_bytes());
+        for _ in 0..3 {
+            t.extend_from_slice(&8u16.to_le_bytes());
+        }
+        t.extend(std::iter::repeat_n(*gris, (w * h * 3) as usize));
+    }
+    t
+}
