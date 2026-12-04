@@ -8,7 +8,7 @@ Mac Apple Silicon con macOS 27.2. Versión 0.1.0 (sin cambio de número). Fecha:
 |---|---|
 | Licencias de Rust (`cargo deny check licenses`) y de npm | OK. Sin dependencias nuevas en esta etapa (ni de Rust ni de npm). Lo nuevo son datos: Noto Sans y Noto Serif (8 archivos, 176 KB, recortados a WinAnsi), bajo la SIL Open Font License 1.1. `THIRD-PARTY-NOTICES.md` regenerado (575 de Rust, 6 de npm) y ahora con una sección «Letras incluidas» con el texto completo de la OFL (`scripts/avisos-terceros.mjs` la arma desde `crates/ncs-pdf-core/fuentes/OFL.txt`) |
 | `cargo deny check advisories` | OK |
-| Pruebas de Rust (motor, firma y app) | 263 OK (y 8 ignoradas a propósito: rendimiento, muestras, la PKI para revisar a mano y `archivo_externo` de edición). En la etapa 4 eran 185: 78 nuevas, sobre todo `editar` (33: cuadros, bloques, tapas que borran texto, imágenes, trazos, anotaciones, campos, miniaturas y estructura; texto alternativo de PDF etiquetados; firmas y restricciones; cifrado; caja con origen y recorte), `editar_lectura` (bloques, letra original, selección, color de fondo), maquetado y letras incluidas |
+| Pruebas de Rust (motor, firma y app) | 269 OK (y 8 ignoradas a propósito: rendimiento, muestras, la PKI para revisar a mano y `archivo_externo` de edición). En la etapa 4 eran 185: 84 nuevas, sobre todo `editar` (35: cuadros, bloques, tapas que borran texto, imágenes, trazos, anotaciones, campos, miniaturas y estructura; texto alternativo de PDF etiquetados; firmas y restricciones; cifrado; caja con origen y recorte), `editar_lectura` (bloques, letra original, selección, color de fondo), maquetado y letras incluidas |
 | Pruebas de interfaz (vitest) | 185 OK (eran 122). Nuevas: estado de Editar (deshacer, grupos, tapas, marcas, permisos, lo que se guarda), texto y letras, cinta, menú e inicio |
 | `.app` y `.dmg` (8,7 MB) con firma ad hoc; `codesign --verify --deep --strict` | OK |
 | `cargo clippy --workspace --all-targets` | Sin avisos en los archivos de esta etapa (`editar/`, `fuente_original.rs`). Corregidos también dos de la etapa 4 (`Red` sin usar en una prueba y `as_slice` obsoleto en `ltv.rs`). Quedan avisos de estilo anteriores (en `componer.rs`, `firma_digital.rs`, `imagen.rs`, `lugares.rs`) |
@@ -56,13 +56,18 @@ contenido (`BDC`/`DP`, con un lector del contenido que respeta cadenas, comentar
 limpio va en un flujo nuevo), de `/Properties` y de los elementos de estructura con contenido en ella (por
 `/StructParents` y por el `/StructParent` de sus anotaciones) y sus ancestros. Saber qué parte del contenido marcado
 cae bajo la tapa pediría seguir cada carácter; por eso se quita de toda la página: **se pierde el texto alternativo de
-esa página** (accesibilidad) a cambio de no filtrar lo borrado. Las otras páginas conservan el suyo. Pruebas:
+esa página** (accesibilidad) a cambio de no filtrar lo borrado. Las otras páginas conservan el suyo, salvo lo que
+compartan con la tocada: un diccionario de `/Properties` en recursos compartidos o un elemento de estructura ancestro
+(una sección o una tabla que sigue en otra página) también lo pierde. Si el contenido de la página no se puede leer y
+contiene algo que podría ser texto alternativo, **la edición falla** con «el PDF está dañado: no se pudo leer el
+contenido…» en vez de guardar una copia que quizá lo repita (falla cerrado). Pruebas:
 `tapar_borra_texto_alternativo_de_pdf_etiquetado`, `tapar_parte_borra_texto_alternativo_de_pdf_etiquetado` (el caso
 del error de MuPDF) y `editar_bloque_borra_texto_alternativo_de_pdf_etiquetado`, con un PDF etiquetado de dos páginas:
 el número y los textos alternativos de la página tocada no están ni en `pdftotext` ni en los bytes descomprimidos, y
 los de la otra página siguen. Con las variantes de LibreOffice: `qpdf --check` OK; en la copia editada, 0 apariciones de
 «0042», `/ActualText` y `/Alt` (descomprimida) y `pdftotext` sin el número. Queda fuera: texto alternativo dentro de
-un XObject de formulario de la página (raro; anotado en las ideas).
+un XObject de formulario de la página y diccionarios anidados dentro de un diccionario de propiedades (raros;
+anotados en las ideas).
 
 ### App empaquetada
 
@@ -99,6 +104,14 @@ activó la ventana): sirven para ver la interfaz, no para juzgar el arrastre. Es
 2. **Lo tapado o editado seguía en el texto alternativo de PDF etiquetados** (ver arriba). Las pruebas de la tapa
    fallaron antes de la corrección («0042» y «SECRETO-…» en el texto extraído); la del párrafo editado ya pasaba
    (MuPDF quitaba ese `/Alt`) y queda como resguardo.
+3. **Revisión de la corrección 2**: el lector del contenido fallaba abierto (si no entendía algo, dejaba la página
+   como estaba, con su `/ActualText`) y leía un nombre `/ID` (p. ej. un estado gráfico `/ID gs`) como el comienzo de
+   una imagen en línea. Ahora distingue «nada que quitar» de «no se pudo leer» y en ese caso falla cerrado; los
+   nombres se leen enteros y con escapes `#xx`. El árbol de números de la estructura se recorría sin recordar los
+   nodos vistos: un `/Kids [yo yo]` hacía unos 2^32 recorridos; ahora cada nodo se visita una vez y se usan los
+   `/Limits`. Pruebas (fallaron antes): `tapar_con_recurso_llamado_id`, `arbol_de_estructura_circular` (antes no
+   terminaba), y unitarias de `etiquetas.rs` (cadena sin cerrar, `{` como valor, imagen en línea sin `EI`, `/ID`,
+   claves con `#`). `copia_editada_comprimida` ahora mira el `/Filter` de los flujos de contenido.
 
 ## Falta probar a mano
 
@@ -151,8 +164,9 @@ activó la ventana): sirven para ver la interfaz, no para juzgar el arrastre. Es
   con foco.
 - **Copia comprimida** (corrección de esta verificación).
 - **PDF etiquetados**: en una página tapada o con un párrafo editado se quita todo su texto alternativo (`/ActualText`,
-  `/Alt`, `/E`) del contenido, de `/Properties` y de la estructura; las demás páginas lo conservan (corrección de esta
-  verificación; se pierde accesibilidad en esa página).
+  `/Alt`, `/E`) del contenido, de `/Properties` y de la estructura (corrección de esta verificación; se pierde
+  accesibilidad en esa página y en lo que otras compartan con ella); si el contenido no se puede leer, la edición
+  falla.
 - **TDD**: en el motor las pruebas se escribieron primero y fallaron; en la interfaz, prueba y código en el mismo paso
   en varios casos.
 

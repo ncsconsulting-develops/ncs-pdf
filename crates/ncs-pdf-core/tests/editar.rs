@@ -725,7 +725,17 @@ fn copia_editada_comprimida() {
     comprobar_texto(&salida, &["Comprimido"], &[]);
     let bytes = std::fs::read(&salida).unwrap();
     assert_eq!(contar(&bytes, b"glyf"), 0, "la letra incluida quedó sin comprimir");
-    assert_eq!(contar(&bytes, b"BT"), 0, "el contenido de la página quedó sin comprimir");
+    let doc = mupdf::pdf::PdfDocument::from_bytes(&bytes).unwrap();
+    let contenido = doc.find_page(0).unwrap().get_dict("Contents").unwrap().unwrap();
+    let flujos: Vec<_> = if contenido.is_array().unwrap() {
+        (0..contenido.len().unwrap() as i32).filter_map(|i| contenido.get_array(i).unwrap()).collect()
+    } else {
+        vec![contenido]
+    };
+    for f in flujos {
+        let filtro = f.get_dict("Filter").unwrap().map(|x| x.as_name().unwrap());
+        assert_eq!(filtro.as_deref(), Some(b"FlateDecode".as_slice()), "el contenido de la página quedó sin comprimir");
+    }
 }
 
 #[test]
@@ -852,6 +862,39 @@ fn tapar_parte_borra_texto_alternativo_de_pdf_etiquetado() {
     comprobar_texto(&salida, &["Cuenta", "Texto publico"], &["0042", "SECRETO"]);
     sin_rastro(&salida, &SECRETOS_ETIQUETADO);
     control_etiquetado(&salida);
+}
+
+/// Un recurso llamado `/ID` (operador de imagen en línea si no fuera un nombre) no impide limpiar la página.
+#[test]
+fn tapar_con_recurso_llamado_id() {
+    let bytes = pdf_una_pagina_recursos(
+        "/Span <</MCID 0 /ActualText (Cuenta SECRETO-CON-ID)>> BDC /ID gs BT /F1 12 Tf 72 730 Td (Cuenta 0042) Tj ET EMC BT /F1 12 Tf 72 600 Td (Texto visible) Tj ET",
+        "/Font << /F1 3 0 R >> /ExtGState << /ID << /CA 1 >> >>",
+        "",
+        &[],
+    );
+    let tapa = Tapa { pagina: 0, rect: rect(60.0, 95.0, 300.0, 120.0), color: [255, 255, 255], borrar: true };
+    let (_d, salida, r) = editar(&bytes, Ediciones { tapas: vec![tapa], ..Default::default() });
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto visible"], &["0042", "SECRETO"]);
+    sin_rastro(&salida, &["SECRETO-CON-ID"]);
+}
+
+/// Un árbol de números que se apunta a sí mismo (`/Kids [yo yo]`) no se recorre para siempre.
+#[test]
+fn arbol_de_estructura_circular() {
+    let bytes = pdf_una_pagina(
+        "BT /F1 12 Tf 72 730 Td (Cuenta 0042) Tj ET BT /F1 12 Tf 72 600 Td (Texto visible) Tj ET",
+        "/StructParents 0",
+        "/StructTreeRoot 6 0 R /MarkInfo << /Marked true >> ",
+        &["<< /Type /StructTreeRoot /ParentTree 7 0 R >>", "<< /Kids [7 0 R 7 0 R] >>"],
+    );
+    let tapa = Tapa { pagina: 0, rect: rect(60.0, 95.0, 300.0, 120.0), color: [255, 255, 255], borrar: true };
+    let inicio = std::time::Instant::now();
+    let (_d, salida, r) = editar(&bytes, Ediciones { tapas: vec![tapa], ..Default::default() });
+    r.unwrap();
+    assert!(inicio.elapsed().as_secs() < 5, "tardó {:?}", inicio.elapsed());
+    comprobar_texto(&salida, &["Texto visible"], &["0042"]);
 }
 
 /// El texto alternativo del párrafo editado (aquí `/Alt` de su elemento de estructura) tampoco queda.

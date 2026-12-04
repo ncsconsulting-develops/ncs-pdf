@@ -8,8 +8,10 @@
 //! el árbol de estructura y con un error (escribe el `/ActualText` recortado en `/Alt` y deja el original), y no toca
 //! el que está escrito en el contenido. Saber qué parte del contenido marcado cae bajo una tapa pide seguir la
 //! posición de cada carácter; en cambio se quita de **toda** la página: del contenido (diccionarios de `BDC`/`DP`),
-//! de `/Properties` y de los elementos de estructura con contenido en ella (y sus ancestros). Las otras páginas
-//! conservan el suyo. Es una pérdida de accesibilidad en la página modificada, a cambio de no filtrar lo borrado.
+//! de `/Properties` y de los elementos de estructura con contenido en ella (y sus ancestros). Es una pérdida de
+//! accesibilidad en la página modificada, a cambio de no filtrar lo borrado; también puede alcanzar a otras páginas
+//! si comparten esas propiedades o un elemento ancestro (una sección, una tabla). Si el contenido no se puede leer y
+//! podría tener texto alternativo, la edición falla (no se guarda una copia que quizá lo repita).
 
 use crate::error::EngineError;
 use mupdf::pdf::{PdfDocument, PdfObject};
@@ -63,7 +65,12 @@ fn limpiar_contenido_de(pdf: &mut PdfDocument, pagina: &mut PdfObject) -> Result
     } else if c.is_stream()? {
         todo = c.read_stream()?;
     }
-    if let Some(limpio) = limpiar_contenido(&todo) {
+    let limpio = limpiar_contenido(&todo).map_err(|()| {
+        EngineError::Corrupt(
+            "no se pudo leer el contenido de una página tapada o editada para quitarle el texto alternativo (podría repetir lo borrado)".into(),
+        )
+    })?;
+    if let Some(limpio) = limpio {
         let nuevo = pdf.add_stream(&Buffer::from_bytes(&limpio)?, None, false)?;
         pagina.dict_put("Contents", nuevo)?;
     }
@@ -93,7 +100,7 @@ fn limpiar_estructura(pdf: &PdfDocument, pagina: &PdfObject) -> Result<(), Engin
     }
     let mut vistos = HashSet::new();
     for k in claves {
-        let Some(v) = buscar_numero(&arbol, k, 0)? else { continue };
+        let Some(v) = buscar_numero(&arbol, k, 0, &mut HashSet::new())? else { continue };
         if v.is_array()? {
             for i in 0..v.len()? as i32 {
                 if let Some(e) = v.get_array(i)? {
@@ -127,9 +134,21 @@ fn limpiar_con_ancestros(mut e: PdfObject, vistos: &mut HashSet<i32>) -> Result<
     Ok(())
 }
 
-/// El valor de la clave `n` en un árbol de números (`/Nums` y `/Kids`).
-fn buscar_numero(nodo: &PdfObject, n: i32, prof: u32) -> Result<Option<PdfObject>, EngineError> {
+/// El valor de la clave `n` en un árbol de números (`/Nums` y `/Kids`). Cada nodo se visita una vez (un árbol
+/// dañado o malicioso puede apuntar a sí mismo) y se saltan las ramas cuyos `/Limits` no incluyen `n`.
+fn buscar_numero(nodo: &PdfObject, n: i32, prof: u32, vistos: &mut HashSet<i32>) -> Result<Option<PdfObject>, EngineError> {
     if prof > 32 || !nodo.is_dict()? {
+        return Ok(None);
+    }
+    if nodo.is_indirect()? && !vistos.insert(nodo.as_indirect()?) {
+        return Ok(None);
+    }
+    if let Some(lim) = nodo.get_dict("Limits")?
+        && lim.is_array()?
+        && lim.len()? == 2
+        && let (Some(a), Some(b)) = (lim.get_array(0)?, lim.get_array(1)?)
+        && (n < a.as_int()? || n > b.as_int()?)
+    {
         return Ok(None);
     }
     if let Some(nums) = nodo.get_dict("Nums")?
@@ -151,7 +170,7 @@ fn buscar_numero(nodo: &PdfObject, n: i32, prof: u32) -> Result<Option<PdfObject
     {
         for i in 0..hijos.len()? as i32 {
             if let Some(h) = hijos.get_array(i)?
-                && let Some(v) = buscar_numero(&h, n, prof + 1)?
+                && let Some(v) = buscar_numero(&h, n, prof + 1, vistos)?
             {
                 return Ok(Some(v));
             }
@@ -170,9 +189,24 @@ fn delimitador(b: u8) -> bool {
     matches!(b, b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
 }
 
-/// El contenido sin texto alternativo en los diccionarios de propiedades (`<< … >> BDC` y `DP`), o `None` si no
-/// había nada que quitar (o el contenido no se pudo leer: queda como está).
-pub(crate) fn limpiar_contenido(c: &[u8]) -> Option<Vec<u8>> {
+/// El contenido sin texto alternativo en los diccionarios de propiedades (`<< … >> BDC` y `DP`): `Ok(None)` si no
+/// había nada que quitar; `Err` si no se pudo leer y podría tener texto alternativo (falla cerrado: no se guarda una
+/// copia que quizá repita lo borrado).
+pub(crate) fn limpiar_contenido(c: &[u8]) -> Result<Option<Vec<u8>>, ()> {
+    match limpiar(c) {
+        Some(r) => Ok(r),
+        // Sin ninguna de las claves (ni nombres con `#`, que podrían escribirlas escapadas) no hay nada que filtrar.
+        None if !contiene(c, b"ActualText") && !contiene(c, b"Alt") && !contiene(c, b"/E") && !c.contains(&b'#') => Ok(None),
+        None => Err(()),
+    }
+}
+
+fn contiene(c: &[u8], aguja: &[u8]) -> bool {
+    c.windows(aguja.len()).any(|w| w == aguja)
+}
+
+/// `limpiar_contenido`, con `None` si el contenido no se pudo leer.
+fn limpiar(c: &[u8]) -> Option<Option<Vec<u8>>> {
     let mut out = Vec::with_capacity(c.len());
     let mut cambio = false;
     let mut i = 0;
@@ -193,6 +227,10 @@ pub(crate) fn limpiar_contenido(c: &[u8]) -> Option<Vec<u8>> {
             i = fin;
         } else if b == b'<' {
             let fin = c[i..].iter().position(|&x| x == b'>')? + i + 1;
+            out.extend_from_slice(&c[i..fin]);
+            i = fin;
+        } else if b == b'/' {
+            let fin = fin_nombre(c, i);
             out.extend_from_slice(&c[i..fin]);
             i = fin;
         } else if espacio(b) || delimitador(b) {
@@ -221,7 +259,31 @@ pub(crate) fn limpiar_contenido(c: &[u8]) -> Option<Vec<u8>> {
             }
         }
     }
-    cambio.then_some(out)
+    Some(cambio.then_some(out))
+}
+
+/// Fin (exclusivo) del nombre que empieza en `i` (`/`); puede ser vacío.
+fn fin_nombre(c: &[u8], i: usize) -> usize {
+    c[i + 1..].iter().position(|&x| espacio(x) || delimitador(x)).map_or(c.len(), |p| i + 1 + p)
+}
+
+/// Los bytes de un nombre (sin `/`) con los escapes `#xx` resueltos.
+fn nombre(n: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(n.len());
+    let mut i = 0;
+    while i < n.len() {
+        if n[i] == b'#'
+            && let Some(h) = n.get(i + 1..i + 3)
+            && let Ok(v) = u8::from_str_radix(std::str::from_utf8(h).unwrap_or("zz"), 16)
+        {
+            out.push(v);
+            i += 3;
+        } else {
+            out.push(n[i]);
+            i += 1;
+        }
+    }
+    out
 }
 
 fn fin_de_linea(c: &[u8], i: usize) -> usize {
@@ -269,7 +331,7 @@ fn fin_objeto(c: &[u8], i: usize) -> Option<usize> {
                 }
             }
         }
-        b'/' => Some(fin_palabra(c, i + 1)),
+        b'/' => Some(fin_nombre(c, i)),
         b if delimitador(b) => None,
         _ => Some(fin_palabra(c, i)),
     }
@@ -304,8 +366,8 @@ fn diccionario(c: &[u8], i: usize) -> Option<(usize, Vec<u8>, bool)> {
         if c[j] != b'/' {
             return None;
         }
-        let fin_clave = fin_palabra(c, j + 1);
-        let clave = &c[j + 1..fin_clave];
+        let fin_clave = fin_nombre(c, j);
+        let clave = nombre(&c[j + 1..fin_clave]);
         let v = saltar_espacios(c, fin_clave);
         let fin_valor = fin_objeto(c, v)?;
         if CLAVES.iter().any(|k| k.as_bytes() == clave) {
@@ -323,7 +385,7 @@ mod pruebas {
     use super::limpiar_contenido;
 
     fn limpio(c: &str) -> String {
-        String::from_utf8(limpiar_contenido(c.as_bytes()).expect("cambia")).unwrap()
+        String::from_utf8(limpiar_contenido(c.as_bytes()).expect("se lee").expect("cambia")).unwrap()
     }
 
     #[test]
@@ -336,14 +398,38 @@ mod pruebas {
 
     #[test]
     fn sin_texto_alternativo_no_cambia() {
-        assert!(limpiar_contenido(b"/P <</MCID 1>> BDC BT (<</Alt (no)>>) Tj ET EMC % <</Alt (c)>>\n").is_none());
+        assert_eq!(limpiar_contenido(b"/P <</MCID 1>> BDC BT (<</Alt (no)>>) Tj ET EMC % <</Alt (c)>>\n"), Ok(None));
     }
 
     #[test]
     fn imagen_en_linea_no_se_lee_como_contenido() {
         let c = b"BI /W 2 /H 1 /BPC 8 /CS /G ID <<\x01 EI /Span <</ActualText (s)>> BDC EMC";
-        let l = limpiar_contenido(c).unwrap();
+        let l = limpiar_contenido(c).unwrap().unwrap();
         assert!(l.starts_with(b"BI /W 2 /H 1 /BPC 8 /CS /G ID <<\x01 EI"));
         assert!(!l.windows(10).any(|w| w == b"ActualText"));
+    }
+
+    #[test]
+    fn nombre_id_no_es_imagen_en_linea() {
+        let l = limpio("/Span <</ActualText (s)>> BDC /ID gs EMC");
+        assert_eq!(l, "/Span << >> BDC /ID gs EMC");
+    }
+
+    #[test]
+    fn claves_escritas_con_escapes() {
+        let l = limpio("/Span <</Actual#54ext (s) /MCID 2>> BDC EMC");
+        assert!(!l.contains("Actual") && l.contains("/MCID 2"), "{l}");
+    }
+
+    #[test]
+    fn ilegible_con_texto_alternativo_falla_cerrado() {
+        assert_eq!(limpiar_contenido(b"/Span <</ActualText (s>> BDC EMC"), Err(()));
+        assert_eq!(limpiar_contenido(b"/Span <</ActualText {x}>> BDC EMC"), Err(()));
+        assert_eq!(limpiar_contenido(b"/P <</Alt (s)>> BDC BI /W 1 ID xx"), Err(()));
+    }
+
+    #[test]
+    fn ilegible_sin_texto_alternativo_no_cambia() {
+        assert_eq!(limpiar_contenido(b"BT (abc Tj ET"), Ok(None));
     }
 }

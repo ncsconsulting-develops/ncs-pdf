@@ -32,3 +32,5 @@ Se revisan al cerrar cada etapa; Nico decide si alguna sube.
 | 2026-12-04 | ⌘Z mientras se escribe en un cuadro o párrafo: hoy depende de `execCommand` de WebKit y puede no deshacer letra por letra. | Pendiente |
 | 2026-12-04 | Tapar una anotación con respuestas en otras páginas: las respuestas conservan su propio texto (la principal sí se vacía). | Pendiente |
 | 2026-12-04 | Lugar de firma en «Firma del cliente: ____ Fecha: ____» (guiones bajos de texto con dos etiquetas en la misma línea, como lo escribe LibreOffice): hoy no se detecta. | Pendiente |
+| 2026-12-04 | Quitar el texto alternativo también de diccionarios anidados dentro de un diccionario de propiedades del contenido (`<< /MCID 1 /X << /ActualText (…) >> >> BDC`); hoy se copian tal cual. | Pendiente |
+| 2026-12-04 | No quitar el texto alternativo de otras páginas: hoy se quita de `/Properties` compartidos y de los elementos de estructura ancestros (sección, tabla) de la página tocada, que pueden abarcar otras páginas (pérdida de accesibilidad allí). | Pendiente |
