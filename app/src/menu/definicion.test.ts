@@ -160,7 +160,7 @@ test("predefinidos del sistema: etiquetas de macOS en español", () => {
     Paste: "Pegar",
     SelectAll: "Seleccionar todo",
     Minimize: "Minimizar",
-    Fullscreen: "Entrar en pantalla completa",
+    Fullscreen: "Pantalla completa",
     CloseWindow: "Cerrar ventana",
   });
 });
