@@ -24,6 +24,7 @@ import { instalarMenu } from "./menu/construir";
 import type { IdMenu } from "./menu/definicion";
 import { acercar, ajustarAncho, alejar } from "./visor/zoom";
 import { DialogoConfirmar, type Confirmacion } from "./dialogos/DialogoConfirmar";
+import { reemplazarConfirmacion } from "./confirmacion";
 import { Organizador, type Fuente } from "./organizador/Organizador";
 import { borrar, deshacer, desdeDocumento, insertar, rehacer, rotar, type Organizar } from "./organizador/receta";
 import { DialogoSeparar } from "./dialogos/DialogoSeparar";
@@ -111,7 +112,8 @@ export function App() {
   const [pideClave, setPideClave] = useState<{ nombre: string; id: api.DocId; resolver: (c: string | null) => void } | null>(null);
   const [confirmacion, setConfirmacion] = useState<(Confirmacion & { resolver: (si: boolean) => void }) | null>(null);
   const confirmar = useCallback(
-    (c: Confirmacion) => new Promise<boolean>((resolver) => setConfirmacion({ ...c, resolver })),
+    (c: Confirmacion) =>
+      new Promise<boolean>((resolver) => setConfirmacion((anterior) => reemplazarConfirmacion(anterior, c, resolver))),
     [],
   );
   const estadoRef = useRef(estado);
