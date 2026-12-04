@@ -42,7 +42,6 @@ pub(crate) fn lineas(texto: &str, ancho_max: f32, medir: &dyn Fn(&str) -> f32) -
             }
             if !actual.is_empty() {
                 out.push(Linea { palabras: std::mem::take(&mut actual), ancho, fin_parrafo: false });
-                ancho = 0.0;
             }
             if w <= ancho_max + 0.01 {
                 actual.push(palabra.to_string());

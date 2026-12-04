@@ -1,0 +1,305 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 NCS Developer
+
+//! Editar texto: lectura de la página. Bloques de texto (párrafos) con su estilo dominante, el color de fondo
+//! alrededor de un rectángulo y la selección de texto entre dos puntos. Todo en coordenadas de vista (la página
+//! como se ve, origen arriba a la izquierda): el texto estructurado de MuPDF ya viene así.
+
+use crate::fuente_original::{self, Codificador};
+use crate::fuentes::parecida;
+use crate::{Alineacion, BloqueTexto, EngineError, LineaTexto, RectPt};
+use mupdf::pdf::PdfDocument;
+use mupdf::text_page::TextBlockType;
+use mupdf::{Colorspace, Matrix, Pixmap, Point, Quad, TextPageFlags};
+use std::collections::HashMap;
+
+/// Píxeles por punto del dibujo con que se mira el fondo.
+const ESCALA_FONDO: f32 = 1.0;
+/// Distancia (pt) del borde de afuera que se mira alrededor del rectángulo.
+const MARGEN_FONDO: f32 = 3.0;
+/// Tope de cuadriláteros de una selección.
+const MAX_CUADRILATEROS: usize = 4096;
+
+/// Un carácter del texto estructurado, ya leído.
+struct Car {
+    c: char,
+    r: RectPt,
+    base: f32,
+    tam: f32,
+    color: [u8; 3],
+    fuente: String,
+    negrita: bool,
+    cursiva: bool,
+}
+
+/// Una línea horizontal (como se ve) de un bloque.
+struct Lin {
+    cars: Vec<Car>,
+    rect: RectPt,
+    base: f32,
+    texto: String,
+}
+
+fn union(a: &RectPt, b: &RectPt) -> RectPt {
+    RectPt { x0: a.x0.min(b.x0), y0: a.y0.min(b.y0), x1: a.x1.max(b.x1), y1: a.y1.max(b.y1) }
+}
+
+fn caja(q: &Quad) -> RectPt {
+    RectPt {
+        x0: q.ul.x.min(q.ll.x).min(q.ur.x).min(q.lr.x),
+        y0: q.ul.y.min(q.ur.y).min(q.ll.y).min(q.lr.y),
+        x1: q.ul.x.max(q.ll.x).max(q.ur.x).max(q.lr.x),
+        y1: q.ul.y.max(q.ur.y).max(q.ll.y).max(q.lr.y),
+    }
+}
+
+/// ¿Se lee de izquierda a derecha en la vista? (La dirección del carácter: de arriba izquierda a arriba derecha.)
+fn horizontal(q: &Quad) -> bool {
+    let (dx, dy) = (q.ur.x - q.ul.x, q.ur.y - q.ul.y);
+    dx > 0.0 && dy.abs() <= 0.1 * dx
+}
+
+/// Bloques de texto de la página `pagina` (base 0), solo con las líneas que se ven horizontales.
+pub(crate) fn bloques(pdf: &PdfDocument, pagina: u32) -> Result<Vec<BloqueTexto>, EngineError> {
+    let page = pdf.load_page(pagina as i32)?;
+    let tp = page.to_text_page(TextPageFlags::empty())?;
+    let mut grupos: Vec<Vec<Lin>> = Vec::new();
+    for b in tp.blocks() {
+        if b.r#type() != TextBlockType::Text {
+            continue;
+        }
+        let mut lineas = Vec::new();
+        for l in b.lines() {
+            let mut cars = Vec::new();
+            for c in l.chars() {
+                let Some(ch) = c.char() else { continue };
+                let q = c.quad();
+                if !ch.is_whitespace() && !horizontal(&q) {
+                    cars.clear();
+                    break;
+                }
+                let f = c.font();
+                let argb = c.argb();
+                cars.push(Car {
+                    c: ch,
+                    r: caja(&q),
+                    base: c.origin().y,
+                    tam: c.size(),
+                    color: [(argb >> 16) as u8, (argb >> 8) as u8, argb as u8],
+                    fuente: f.as_ref().map(|f| f.name().to_string()).unwrap_or_default(),
+                    negrita: f.as_ref().is_some_and(|f| f.is_bold()),
+                    cursiva: f.as_ref().is_some_and(|f| f.is_italic()),
+                });
+            }
+            // Sin los espacios de los extremos.
+            let Some(i) = cars.iter().position(|c| !c.c.is_whitespace()) else { continue };
+            let j = cars.iter().rposition(|c| !c.c.is_whitespace()).unwrap_or(i);
+            let cars: Vec<Car> = cars.into_iter().skip(i).take(j + 1 - i).collect();
+            let rect = cars.iter().skip(1).fold(cars[0].r, |r, c| union(&r, &c.r));
+            let texto = cars.iter().map(|c| c.c).collect();
+            let base = cars[0].base;
+            lineas.push(Lin { cars, rect, base, texto });
+        }
+        if !lineas.is_empty() {
+            grupos.push(lineas);
+        }
+    }
+    drop(tp);
+    if grupos.is_empty() {
+        return Ok(Vec::new());
+    }
+    let lienzo = Lienzo::nuevo(pdf, pagina)?;
+    let pagina_obj = pdf.find_page(pagina as i32)?;
+    let mut letras: HashMap<String, (String, Option<String>)> = HashMap::new();
+    let mut out = Vec::with_capacity(grupos.len());
+    for (indice, lineas) in grupos.into_iter().enumerate() {
+        let rect = lineas.iter().skip(1).fold(lineas[0].rect, |r, l| union(&r, &l.rect));
+        let estilo = dominante(&lineas);
+        let (fuente, disponibles) = letras
+            .entry(estilo.fuente.clone())
+            .or_insert_with(|| match fuente_original::buscar(&pagina_obj, &estilo.fuente) {
+                Some(f) => (
+                    fuente_original::sin_prefijo(&f.base).to_string(),
+                    Codificador::desde_objeto(&f.objeto).map(|c| c.disponibles()),
+                ),
+                None => (fuente_original::sin_prefijo(&estilo.fuente).to_string(), None),
+            })
+            .clone();
+        let (familia, negrita, cursiva) = parecida(&fuente);
+        let texto = unir(&lineas, &rect, estilo.tam);
+        out.push(BloqueTexto {
+            pagina,
+            indice: indice as u32,
+            rect,
+            texto,
+            fuente,
+            familia,
+            negrita: negrita || estilo.negrita,
+            cursiva: cursiva || estilo.cursiva,
+            tamano: estilo.tam,
+            color: estilo.color,
+            interlineado: interlineado(&lineas, estilo.tam),
+            alineacion: alineacion(&lineas, estilo.tam),
+            disponibles,
+            fondo: lienzo.fondo(&rect),
+            lineas: lineas.iter().map(|l| LineaTexto { rect: l.rect, base: l.base, texto: l.texto.clone() }).collect(),
+        });
+    }
+    Ok(out)
+}
+
+/// El estilo de la mayoría de los caracteres (sin contar espacios).
+struct Estilo {
+    fuente: String,
+    tam: f32,
+    color: [u8; 3],
+    negrita: bool,
+    cursiva: bool,
+}
+
+fn dominante(lineas: &[Lin]) -> Estilo {
+    // (fuente, tamaño en décimas, color) → (cuántos, primer carácter con ese estilo); en orden de aparición.
+    let mut cuentas: Vec<((&str, i32, [u8; 3]), usize, &Car)> = Vec::new();
+    for c in lineas.iter().flat_map(|l| &l.cars).filter(|c| !c.c.is_whitespace()) {
+        let k = (c.fuente.as_str(), (c.tam * 10.0).round() as i32, c.color);
+        match cuentas.iter_mut().find(|(kk, _, _)| *kk == k) {
+            Some(e) => e.1 += 1,
+            None => cuentas.push((k, 1, c)),
+        }
+    }
+    let mut mejor = &cuentas[0];
+    for e in &cuentas[1..] {
+        if e.1 > mejor.1 {
+            mejor = e;
+        }
+    }
+    let c = mejor.2;
+    Estilo { fuente: c.fuente.clone(), tam: (c.tam * 10.0).round() / 10.0, color: c.color, negrita: c.negrita, cursiva: c.cursiva }
+}
+
+/// El texto del bloque: una línea que llega al borde derecho (la primera palabra de la siguiente no cabía en lo
+/// que sobra) se cortó sola y se une con un espacio; las demás, con `\n`.
+fn unir(lineas: &[Lin], rect: &RectPt, tam: f32) -> String {
+    let mut texto = lineas[0].texto.clone();
+    for par in lineas.windows(2) {
+        let (l, sig) = (&par[0], &par[1]);
+        let palabra = sig.cars.iter().take_while(|c| !c.c.is_whitespace()).map(|c| c.r.x1).fold(sig.rect.x0, f32::max)
+            - sig.rect.x0;
+        let sobra = rect.x1 - l.rect.x1;
+        let misma_linea = (sig.base - l.base).abs() < 0.5 * tam;
+        texto.push(if misma_linea || sobra < palabra + 0.25 * tam { ' ' } else { '\n' });
+        texto.push_str(&sig.texto);
+    }
+    texto
+}
+
+/// Distancia entre líneas base (la mediana); con una sola línea, 1,2 × tamaño.
+fn interlineado(lineas: &[Lin], tam: f32) -> f32 {
+    let mut d: Vec<f32> = lineas.windows(2).map(|p| p[1].base - p[0].base).filter(|d| *d > 0.5 * tam).collect();
+    if d.is_empty() {
+        return tam * 1.2;
+    }
+    d.sort_by(|a, b| a.total_cmp(b));
+    d[d.len() / 2]
+}
+
+fn alineacion(lineas: &[Lin], tam: f32) -> Alineacion {
+    let n = lineas.len();
+    if n < 2 {
+        return Alineacion::Izquierda;
+    }
+    let tol = (0.5 * tam).max(2.0);
+    let rango = |v: &mut dyn Iterator<Item = f32>| {
+        let v: Vec<f32> = v.collect();
+        v.iter().cloned().fold(f32::MIN, f32::max) - v.iter().cloned().fold(f32::MAX, f32::min)
+    };
+    let izq = rango(&mut lineas.iter().map(|l| l.rect.x0)) <= tol;
+    let der = rango(&mut lineas.iter().map(|l| l.rect.x1)) <= tol;
+    let der_salvo_ultima = rango(&mut lineas[..n - 1].iter().map(|l| l.rect.x1)) <= tol;
+    let centro = rango(&mut lineas.iter().map(|l| (l.rect.x0 + l.rect.x1) / 2.0)) <= tol;
+    if izq {
+        if n >= 3 && der_salvo_ultima { Alineacion::Justificada } else { Alineacion::Izquierda }
+    } else if der {
+        Alineacion::Derecha
+    } else if centro {
+        Alineacion::Centro
+    } else {
+        Alineacion::Izquierda
+    }
+}
+
+/// La página dibujada (vista, `ESCALA_FONDO` píxeles por punto) para mirar colores.
+struct Lienzo {
+    pix: Pixmap,
+}
+
+impl Lienzo {
+    fn nuevo(pdf: &PdfDocument, pagina: u32) -> Result<Lienzo, EngineError> {
+        let page = pdf.load_page(pagina as i32)?;
+        let pix = page.to_pixmap(&Matrix::new_scale(ESCALA_FONDO, ESCALA_FONDO), &Colorspace::device_rgb(), false, true)?;
+        Ok(Lienzo { pix })
+    }
+
+    fn color(&self, x: f32, y: f32) -> Option<[u8; 3]> {
+        let px = (x * ESCALA_FONDO).floor() as i64 - self.pix.x() as i64;
+        let py = (y * ESCALA_FONDO).floor() as i64 - self.pix.y() as i64;
+        if px < 0 || py < 0 || px >= self.pix.width() as i64 || py >= self.pix.height() as i64 {
+            return None;
+        }
+        let n = self.pix.n() as usize;
+        let i = py as usize * self.pix.stride() as usize + px as usize * n;
+        let s = self.pix.samples().get(i..i + 3)?;
+        Some([s[0], s[1], s[2]])
+    }
+
+    /// El color más común en el borde de afuera de `r` (a `MARGEN_FONDO` puntos); blanco si cae fuera de la página.
+    fn fondo(&self, r: &RectPt) -> [u8; 3] {
+        let (x0, y0, x1, y1) = (r.x0 - MARGEN_FONDO, r.y0 - MARGEN_FONDO, r.x1 + MARGEN_FONDO, r.y1 + MARGEN_FONDO);
+        let paso = 1.0 / ESCALA_FONDO;
+        let mut cuentas: HashMap<[u8; 3], u32> = HashMap::new();
+        let mut contar = |x: f32, y: f32| {
+            if let Some(c) = self.color(x, y) {
+                *cuentas.entry(c).or_default() += 1;
+            }
+        };
+        let mut x = x0;
+        while x <= x1 {
+            contar(x, y0);
+            contar(x, y1);
+            x += paso;
+        }
+        let mut y = y0;
+        while y <= y1 {
+            contar(x0, y);
+            contar(x1, y);
+            y += paso;
+        }
+        // El más común; a igual cantidad, el más claro (estable).
+        cuentas
+            .into_iter()
+            .max_by_key(|(c, n)| (*n, c.iter().map(|v| *v as u32).sum::<u32>(), *c))
+            .map(|(c, _)| c)
+            .unwrap_or([255, 255, 255])
+    }
+}
+
+/// Color de fondo alrededor de `rect` (vista) en la página `pagina`.
+pub(crate) fn color_fondo(pdf: &PdfDocument, pagina: u32, rect: &RectPt) -> Result<[u8; 3], EngineError> {
+    Ok(Lienzo::nuevo(pdf, pagina)?.fondo(rect))
+}
+
+/// Cuadriláteros (vista) del texto seleccionado entre `a` y `b`, como `[ul, ur, ll, lr]` aplanados.
+pub(crate) fn seleccion(pdf: &PdfDocument, pagina: u32, a: (f32, f32), b: (f32, f32)) -> Result<Vec<[f32; 8]>, EngineError> {
+    let page = pdf.load_page(pagina as i32)?;
+    let mut tp = page.to_text_page(TextPageFlags::empty())?;
+    let cero = Point { x: 0.0, y: 0.0 };
+    // MuPDF escribe en `buf` aunque el envoltorio lo pide como `&[Quad]`: con `black_box` el compilador no da por
+    // sabido su contenido y lo lee de la memoria después de la llamada.
+    let buf = std::hint::black_box(vec![Quad::new(cero, cero, cero, cero); MAX_CUADRILATEROS]);
+    let n = tp.highlight_selection(Point { x: a.0, y: a.1 }, Point { x: b.0, y: b.1 }, &buf)?;
+    Ok(buf
+        .iter()
+        .take((n.max(0) as usize).min(MAX_CUADRILATEROS))
+        .map(|q| [q.ul.x, q.ul.y, q.ur.x, q.ur.y, q.ll.x, q.ll.y, q.lr.x, q.lr.y])
+        .collect())
+}

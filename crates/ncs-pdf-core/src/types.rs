@@ -38,6 +38,12 @@ pub struct DocInfo {
     pub cifrado: bool,
     /// `true` si algún campo de firma digital ya está firmado (tiene `/V`): no se toca el contenido.
     pub firmas_digitales: bool,
+    /// Restricciones del autor: ¿deja modificar el contenido? (`false` solo en un PDF cifrado que no lo permite).
+    pub permite_editar: bool,
+    /// ¿Deja agregar anotaciones (marcas)?
+    pub permite_anotar: bool,
+    /// Certificación DocMDP (`/Perms /DocMDP`): `P` = 1 (sin cambios), 2 (formularios y firmas) o 3 (y anotaciones).
+    pub docmdp: Option<i32>,
 }
 
 /// Una página de una receta: qué documento, qué página (base 0) y cuánto la rotó el usuario.

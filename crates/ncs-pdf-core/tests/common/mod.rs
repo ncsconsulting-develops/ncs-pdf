@@ -298,6 +298,21 @@ pub fn pdf_una_pagina(contenido: &str, pagina_extra: &str, catalogo_extra: &str,
     armar_pdf(&objs, 1, "")
 }
 
+/// Como `pdf_una_pagina`, con `fuentes` como contenido del diccionario `/Font` de la página (p. ej.
+/// `/F1 3 0 R /F2 6 0 R`; el objeto 3 es Helvetica WinAnsi) y objetos extra desde el número 6.
+pub fn pdf_una_pagina_fuentes(contenido: &str, fuentes: &str, pagina_extra: &str, extra: &[&str]) -> Vec<u8> {
+    let mut objs = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [4 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << {fuentes} >> >> /Contents 5 0 R {pagina_extra}>>")
+            .into_bytes(),
+        flujo(contenido),
+    ];
+    objs.extend(extra.iter().map(|o| o.as_bytes().to_vec()));
+    armar_pdf(&objs, 1, "")
+}
+
 /// Contenido de un contrato con lugares de firma de todo tipo (coordenadas PDF, A4):
 /// - línea de guiones en (72, 642) con «Firma del trabajador» y un RUT debajo;
 /// - «Firma: ____________» en (330, 642);
