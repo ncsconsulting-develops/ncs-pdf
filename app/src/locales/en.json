@@ -538,6 +538,8 @@
     "ninguna": "Place at least one signature before saving.",
     "avisoDigitalTitulo": "This PDF has digital signatures",
     "avisoDigitalTexto": "To keep those signatures valid, the visual signature is added as a stamp in an incremental update to the file, without changing the page content. Some PDF readers may show that the document changed after it was digitally signed.",
+    "avisoRestringidoTitulo": "This document is restricted",
+    "avisoRestringidoTexto": "This document doesn't allow changes. The signature will still be added, but other apps may flag it as unauthorized. Continue?",
     "guardado": "Signed copy saved to {ruta}.",
     "guardadoIncremental": "Signed copy saved to {ruta}. The existing digital signatures are preserved.",
     "error": "Couldn't save the signed copy: {motivo}",

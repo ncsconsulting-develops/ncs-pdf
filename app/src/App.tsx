@@ -748,16 +748,20 @@ export function App() {
         setAviso(t("firmar.ninguna"));
         return;
       }
-      if (
-        p.info.firmas_digitales &&
-        !(await confirmar({
-          titulo: t("firmar.avisoDigitalTitulo"),
-          texto: t("firmar.avisoDigitalTexto"),
+      const textosAviso = {
+        digital: ["firmar.avisoDigitalTitulo", "firmar.avisoDigitalTexto"],
+        restringido: ["firmar.avisoRestringidoTitulo", "firmar.avisoRestringidoTexto"],
+      } as const;
+      for (const a of firmas.avisosAlFirmar(p.info)) {
+        const [titulo, texto] = textosAviso[a];
+        const si = await confirmar({
+          titulo: t(titulo),
+          texto: t(texto),
           confirmar: t("organizar.continuar"),
           cancelar: t("organizar.cancelar"),
-        }))
-      )
-        return;
+        });
+        if (!si) return;
+      }
       const destino = await pedirDestino(await dirname(p.ruta), `${sinExtension(p.titulo)}-${t("firmar.sufijo")}.pdf`);
       if (!destino) return;
       if (

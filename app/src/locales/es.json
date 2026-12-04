@@ -538,6 +538,8 @@
     "ninguna": "Coloque al menos una firma antes de guardar.",
     "avisoDigitalTitulo": "Este PDF tiene firmas digitales",
     "avisoDigitalTexto": "Para que esas firmas sigan siendo válidas, la firma visual se agregará como un sello en una actualización del archivo, sin modificar el contenido de las páginas. Algunos lectores pueden indicar que hubo cambios después de la firma digital.",
+    "avisoRestringidoTitulo": "Este documento tiene restricciones",
+    "avisoRestringidoTexto": "Este documento no permite modificaciones. La firma se agrega igual, pero otros programas pueden marcarla como no autorizada. ¿Continuar?",
     "guardado": "Copia firmada guardada en {ruta}.",
     "guardadoIncremental": "Copia firmada guardada en {ruta}. Las firmas digitales anteriores se conservan.",
     "error": "No se pudo guardar la copia firmada: {motivo}",

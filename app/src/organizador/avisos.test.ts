@@ -23,3 +23,11 @@ test("firmas: siempre se avisa que dejan de valer", () => {
   expect(avisosAntesDeCopiar([f(true, false)])).toEqual(["firmas"]);
   expect(avisosAntesDeCopiar([f(true, true), f(false, false)])).toEqual(["firmas", "contrasena"]);
 });
+
+test("juntar con un origen restringido (aunque no figure como cifrado): el resultado sale sin restricciones", () => {
+  const restringido = { info: { ...info(false), permite_editar: false }, titulo: "r", cifrado: false };
+  const sinAnotar = { info: { ...info(false), permite_anotar: false }, titulo: "a", cifrado: false };
+  expect(avisosAntesDeCopiar([restringido, f(false, false)])).toEqual(["contrasena"]);
+  expect(avisosAntesDeCopiar([f(false, false), sinAnotar])).toEqual(["contrasena"]);
+  expect(avisosAntesDeCopiar([restringido])).toEqual([]);
+});
