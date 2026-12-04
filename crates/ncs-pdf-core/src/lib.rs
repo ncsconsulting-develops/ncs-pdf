@@ -9,6 +9,8 @@ mod doc;
 mod engine;
 mod estampar;
 mod firma_digital;
+mod fuentes;
+mod maquetar;
 mod geometria;
 mod imagen;
 mod lugares;
@@ -21,6 +23,7 @@ pub use cache::CACHE_MAX_BYTES;
 pub use componer::escribir_atomico;
 pub use firma_digital::completar_firma;
 pub use types::{
+    Alineacion, BloqueEditado, BloqueTexto, Ediciones, EstiloTexto, Familia, LineaTexto, Marca, ResultadoEdicion, Tapa, TextoNuevo,
     AparienciaFirma, CampoDigital, DocId, FirmaCruda, FirmaPreparada, DocInfo, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PageSize, PaginaRef, RectPt,
     RenderedPage, SearchHit, TextoFecha, TipoLugar,
 };

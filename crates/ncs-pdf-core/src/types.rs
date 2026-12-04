@@ -211,3 +211,167 @@ pub struct FirmaCruda {
     /// `/Type /DocTimeStamp` (sello de tiempo del documento, no una firma de persona).
     pub sello_documento: bool,
 }
+
+// ── Escribir y editar (etapa 5) ─────────────────────────────────────────────────────────────────────────
+
+/// Familia de letra para escribir. `Original`: la del bloque que se edita (si sirve; si no, la más parecida).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Familia {
+    Original,
+    Helvetica,
+    Times,
+    Courier,
+    #[serde(rename = "notosans")]
+    NotoSans,
+    #[serde(rename = "notoserif")]
+    NotoSerif,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Alineacion {
+    Izquierda,
+    Centro,
+    Derecha,
+    Justificada,
+}
+
+/// Estilo de un texto escrito. `tamano` en puntos; `interlineado` (distancia entre líneas base) en puntos, o 1,2 ×
+/// tamaño si no viene.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct EstiloTexto {
+    pub familia: Familia,
+    #[serde(default)]
+    pub negrita: bool,
+    #[serde(default)]
+    pub cursiva: bool,
+    pub tamano: f32,
+    pub color: [u8; 3],
+    pub alineacion: Alineacion,
+    #[serde(default)]
+    pub interlineado: Option<f32>,
+}
+
+/// Una línea de un bloque de texto: su caja y su línea base (vista).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LineaTexto {
+    pub rect: RectPt,
+    /// `y` de la línea base.
+    pub base: f32,
+    pub texto: String,
+}
+
+/// Un bloque de texto (párrafo) de una página, para editarlo. Coordenadas de vista; solo texto horizontal.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BloqueTexto {
+    pub pagina: u32,
+    /// Posición del bloque en la página (para encontrarlo al guardar).
+    pub indice: u32,
+    pub rect: RectPt,
+    pub lineas: Vec<LineaTexto>,
+    /// Texto para editar: las líneas cortadas solas se unen con un espacio; las demás, con `\n`.
+    pub texto: String,
+    /// Nombre de la letra original (sin el prefijo de subconjunto `ABCDEF+`).
+    pub fuente: String,
+    /// La familia incluida más parecida (si la original no sirve).
+    pub familia: Familia,
+    pub negrita: bool,
+    pub cursiva: bool,
+    pub tamano: f32,
+    pub color: [u8; 3],
+    pub interlineado: f32,
+    pub alineacion: Alineacion,
+    /// Caracteres que la letra original puede escribir; `None` si no se puede reutilizar.
+    pub disponibles: Option<String>,
+    /// Color de fondo detectado alrededor del bloque.
+    pub fondo: [u8; 3],
+}
+
+/// Un cuadro de texto nuevo: `rect` en vista (se usa el ancho y el borde de arriba; el texto se corta al ancho).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TextoNuevo {
+    pub pagina: u32,
+    pub rect: RectPt,
+    pub texto: String,
+    pub estilo: EstiloTexto,
+}
+
+/// Un bloque de texto existente con su texto nuevo. `rect` es el del bloque al leerlo (comprueba que es el mismo).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BloqueEditado {
+    pub pagina: u32,
+    pub indice: u32,
+    pub rect: RectPt,
+    pub texto: String,
+    pub estilo: EstiloTexto,
+}
+
+/// Un rectángulo que tapa. Con `borrar`, lo de abajo se quita del archivo (texto, imágenes, trazos cubiertos).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Tapa {
+    pub pagina: u32,
+    pub rect: RectPt,
+    pub color: [u8; 3],
+    pub borrar: bool,
+}
+
+/// Una marca: anotación estándar (resaltado, subrayado, tachado, rectángulo, línea o flecha, trazo, nota).
+/// Puntos y cuadriláteros en vista; los cuadriláteros como `[x0,y0, x1,y1, x2,y2, x3,y3]` (arriba izq., arriba der.,
+/// abajo izq., abajo der.).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "tipo", rename_all = "lowercase")]
+pub enum Marca {
+    Resaltado { pagina: u32, quads: Vec<[f32; 8]>, color: [u8; 3], opacidad: f32 },
+    Subrayado { pagina: u32, quads: Vec<[f32; 8]>, color: [u8; 3], opacidad: f32 },
+    Tachado { pagina: u32, quads: Vec<[f32; 8]>, color: [u8; 3], opacidad: f32 },
+    Rectangulo { pagina: u32, rect: RectPt, color: [u8; 3], grosor: f32, opacidad: f32 },
+    Linea { pagina: u32, a: [f32; 2], b: [f32; 2], flecha: bool, color: [u8; 3], grosor: f32, opacidad: f32 },
+    Trazo { pagina: u32, trazos: Vec<Vec<[f32; 2]>>, color: [u8; 3], grosor: f32, opacidad: f32 },
+    Nota { pagina: u32, x: f32, y: f32, texto: String, color: [u8; 3] },
+}
+
+impl Marca {
+    pub fn pagina(&self) -> u32 {
+        match self {
+            Marca::Resaltado { pagina, .. }
+            | Marca::Subrayado { pagina, .. }
+            | Marca::Tachado { pagina, .. }
+            | Marca::Rectangulo { pagina, .. }
+            | Marca::Linea { pagina, .. }
+            | Marca::Trazo { pagina, .. }
+            | Marca::Nota { pagina, .. } => *pagina,
+        }
+    }
+}
+
+/// Todo lo que se escribe y edita en una copia.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ediciones {
+    #[serde(default)]
+    pub textos: Vec<TextoNuevo>,
+    #[serde(default)]
+    pub bloques: Vec<BloqueEditado>,
+    #[serde(default)]
+    pub tapas: Vec<Tapa>,
+    #[serde(default)]
+    pub marcas: Vec<Marca>,
+}
+
+impl Ediciones {
+    /// ¿Cambia el contenido de las páginas (y no solo agrega marcas)?
+    pub fn toca_contenido(&self) -> bool {
+        !(self.textos.is_empty() && self.bloques.is_empty() && self.tapas.is_empty())
+    }
+}
+
+/// Cómo quedó la copia editada.
+#[derive(Debug, Clone, Serialize)]
+pub struct ResultadoEdicion {
+    /// `Contenido`: copia completa; `Incremental`: solo marcas agregadas a un PDF firmado.
+    pub modo: ModoFirma,
+    /// Bloques escritos con una letra parecida porque la original no tenía todos los caracteres.
+    pub sustituidas: u32,
+    /// Algún carácter no se pudo escribir y salió como «?».
+    pub sin_letra: bool,
+}
