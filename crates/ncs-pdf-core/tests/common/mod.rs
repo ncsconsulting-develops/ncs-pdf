@@ -281,3 +281,61 @@ pub fn pdf_solo_propietario() -> Vec<u8> {
     doc.write_to_with_options(&mut salida, o).expect("cifrar");
     salida
 }
+
+/// PDF de una página A4 con `contenido` como flujo (fuente Helvetica WinAnsi en `/F1`), `pagina_extra` en el
+/// diccionario de la página, `catalogo_extra` en el catálogo y objetos extra desde el número 6
+/// (1 catálogo, 2 páginas, 3 fuente, 4 página, 5 contenido).
+pub fn pdf_una_pagina(contenido: &str, pagina_extra: &str, catalogo_extra: &str, extra: &[&str]) -> Vec<u8> {
+    let mut objs = vec![
+        format!("<< /Type /Catalog /Pages 2 0 R {catalogo_extra}>>").into_bytes(),
+        b"<< /Type /Pages /Count 1 /Kids [4 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R {pagina_extra}>>").into_bytes(),
+        flujo(contenido),
+    ];
+    objs.extend(extra.iter().map(|o| o.as_bytes().to_vec()));
+    armar_pdf(&objs, 1, "")
+}
+
+/// Contenido de un contrato con lugares de firma de todo tipo (coordenadas PDF, A4):
+/// - línea de guiones en (72, 642) con «Firma del trabajador» y un RUT debajo;
+/// - «Firma: ____________» en (330, 642);
+/// - «p.p. Empresa Ltda.» sola en (330, 400);
+/// - un párrafo que dice «La firma de este contrato…» en (72, 300) (no es un lugar);
+/// - «Observaciones: ______________» en (72, 200) (no identifica a nadie: no es un lugar).
+pub const CONTENIDO_CONTRATO: &str = "BT /F1 16 Tf 72 780 Td (Contrato de trabajo) Tj ET \
+BT /F1 12 Tf 72 642 Td (______________________) Tj ET \
+BT /F1 10 Tf 72 628 Td (Firma del trabajador) Tj ET \
+BT /F1 10 Tf 72 614 Td (RUT: 12.345.678-9) Tj ET \
+BT /F1 12 Tf 330 642 Td (Firma: ____________) Tj ET \
+BT /F1 10 Tf 330 400 Td (p.p. Empresa Ltda.) Tj ET \
+BT /F1 10 Tf 72 300 Td (La firma de este contrato obliga a las partes a cumplir todas sus clausulas.) Tj ET \
+BT /F1 12 Tf 72 200 Td (Observaciones: ______________) Tj ET";
+
+/// Contrato de una página con lugares de firma (ver `CONTENIDO_CONTRATO`).
+pub fn pdf_para_firmar() -> Vec<u8> {
+    pdf_una_pagina(CONTENIDO_CONTRATO, "", "", &[])
+}
+
+/// Diccionario de firma digital de prueba (no criptográfica: alcanza para que el PDF «esté firmado»).
+const SIG_FALSA: &str = "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 10 20 30] /Contents <3082000000> /M (D:20261204120000Z) >>";
+
+/// Una página con dos campos de firma: uno vacío en [300 100 500 150] y otro ya firmado en [50 100 250 150].
+/// `pagina_extra` permite rotarla (`/Rotate 90`).
+pub fn pdf_con_campos_de_firma(pagina_extra: &str) -> Vec<u8> {
+    pdf_una_pagina(
+        "BT /F1 12 Tf 72 720 Td (Acuerdo) Tj ET",
+        &format!("/Annots [6 0 R 7 0 R] {pagina_extra}"),
+        "/AcroForm << /Fields [6 0 R 7 0 R] /SigFlags 3 >> ",
+        &[
+            "<< /FT /Sig /T (Firma cliente) /Type /Annot /Subtype /Widget /Rect [300 100 500 150] /P 4 0 R /F 4 >>",
+            "<< /FT /Sig /T (Firma empresa) /Type /Annot /Subtype /Widget /Rect [50 100 250 150] /P 4 0 R /F 4 /V 8 0 R >>",
+            SIG_FALSA,
+        ],
+    )
+}
+
+/// Contrato de 3 páginas (texto «hoja 1», «hoja 2», «hoja 3») sin firmas digitales.
+pub fn pdf_tres_hojas() -> Vec<u8> {
+    pdf_con_texto(&["hoja 1", "hoja 2", "hoja 3"])
+}

@@ -18,6 +18,7 @@ pub(crate) struct Doc {
     /// Contraseña con la que se abrió (solo en memoria): hace falta para rehacer copias del original cifrado.
     pub(crate) contrasena: Option<String>,
     info: Option<DocInfo>,
+    lugares: Option<Vec<crate::LugarFirma>>,
 }
 
 /// ¿Parece un PDF? La cabecera `%PDF-` puede venir tras basura en los primeros 1024 bytes.
@@ -37,7 +38,7 @@ impl Doc {
         }
         let pdf = PdfDocument::from_bytes(&bytes).map_err(|e| EngineError::Corrupt(e.to_string()))?;
         let locked = pdf.needs_password().map_err(|e| EngineError::Corrupt(e.to_string()))?;
-        let mut doc = Doc { pdf, bytes: Arc::new(bytes), path: path.to_path_buf(), locked, contrasena: None, info: None };
+        let mut doc = Doc { pdf, bytes: Arc::new(bytes), path: path.to_path_buf(), locked, contrasena: None, info: None, lugares: None };
         if !locked {
             // Un PDF sin páginas legibles también cuenta como dañado.
             let info = doc.info()?;
@@ -78,9 +79,9 @@ impl Doc {
             pages.push(PageSize { width: r.x1 - r.x0, height: r.y1 - r.y0, rotacion });
         }
         let title = self.pdf.metadata(MetadataName::Title).ok().filter(|t| !t.trim().is_empty());
-        let firmado = tiene_campos_de_firma(&self.pdf);
+        let (firmado, firmas_digitales) = campos_de_firma(&self.pdf);
         let cifrado = self.pdf.trailer().ok().and_then(|t| t.get_dict("Encrypt").ok().flatten()).is_some();
-        let info = DocInfo { page_count: n, pages, title, path: self.path.clone(), firmado, anotaciones, cifrado };
+        let info = DocInfo { page_count: n, pages, title, path: self.path.clone(), firmado, anotaciones, cifrado, firmas_digitales };
         self.info = Some(info.clone());
         Ok(info)
     }
@@ -146,6 +147,17 @@ impl Doc {
         Ok(hits)
     }
 
+    /// Lugares de firma detectados (se calculan una vez).
+    pub(crate) fn lugares(&mut self) -> Result<Vec<crate::LugarFirma>, EngineError> {
+        if self.locked {
+            return Err(EngineError::Locked);
+        }
+        if self.lugares.is_none() {
+            self.lugares = Some(crate::lugares::detectar(&self.pdf)?);
+        }
+        Ok(self.lugares.clone().unwrap_or_default())
+    }
+
     pub(crate) fn indice(&mut self) -> Result<Vec<OutlineItem>, EngineError> {
         if self.locked {
             return Err(EngineError::Locked);
@@ -161,33 +173,46 @@ impl Doc {
     }
 }
 
-/// ¿El AcroForm tiene algún campo `/FT /Sig`? Recorre `/Kids` en profundidad. Ante cualquier error, `false`:
-/// es solo para avisar, no para bloquear.
-fn tiene_campos_de_firma(pdf: &PdfDocument) -> bool {
-    fn buscar(campo: &mupdf::pdf::PdfObject, prof: u32) -> bool {
+/// ¿El AcroForm tiene algún campo `/FT /Sig`, y alguno ya firmado (con `/V`)? Recorre `/Kids` en profundidad,
+/// con `/FT` y `/V` heredables. Ante cualquier error, `false`: es para avisar y elegir cómo guardar.
+pub(crate) fn campos_de_firma(pdf: &PdfDocument) -> (bool, bool) {
+    fn recorrer(campo: &mupdf::pdf::PdfObject, ft: bool, v: bool, prof: u32, out: &mut (bool, bool)) {
         if prof > 32 {
-            return false;
+            return;
         }
-        let es_firma = campo.get_dict("FT").ok().flatten().and_then(|ft| ft.as_name().ok().map(|n| n == b"Sig")).unwrap_or(false);
-        if es_firma {
-            return true;
+        let ft = match campo.get_dict("FT").ok().flatten() {
+            Some(x) => x.as_name().ok().is_some_and(|n| n == b"Sig"),
+            None => ft,
+        };
+        let v = v || campo.get_dict("V").ok().flatten().is_some_and(|x| x.is_dict().unwrap_or(false));
+        let kids = campo.get_dict("Kids").ok().flatten();
+        let n = kids.as_ref().map(|k| k.len().unwrap_or(0)).unwrap_or(0);
+        if ft {
+            out.0 = true;
+            out.1 |= v;
         }
-        match campo.get_dict("Kids").ok().flatten() {
-            Some(kids) => (0..kids.len().unwrap_or(0) as i32)
-                .any(|i| kids.get_array(i).ok().flatten().is_some_and(|k| buscar(&k, prof + 1))),
-            None => false,
+        if let Some(kids) = kids {
+            for i in 0..n as i32 {
+                if let Ok(Some(k)) = kids.get_array(i) {
+                    recorrer(&k, ft, v, prof + 1, out);
+                }
+            }
         }
     }
+    let mut out = (false, false);
     let campos = pdf
         .catalog()
         .ok()
         .and_then(|c| c.get_dict("AcroForm").ok().flatten())
         .and_then(|f| f.get_dict("Fields").ok().flatten());
-    match campos {
-        Some(campos) => (0..campos.len().unwrap_or(0) as i32)
-            .any(|i| campos.get_array(i).ok().flatten().is_some_and(|c| buscar(&c, 0))),
-        None => false,
+    if let Some(campos) = campos {
+        for i in 0..campos.len().unwrap_or(0) as i32 {
+            if let Ok(Some(c)) = campos.get_array(i) {
+                recorrer(&c, false, false, 0, &mut out);
+            }
+        }
     }
+    out
 }
 
 /// Tope de resultados de una búsqueda.

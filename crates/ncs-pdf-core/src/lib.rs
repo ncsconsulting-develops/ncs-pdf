@@ -7,10 +7,17 @@ mod cache;
 mod componer;
 mod doc;
 mod engine;
+mod estampar;
+mod geometria;
+mod imagen;
+mod lugares;
 mod error;
 mod types;
 
 pub use engine::{Engine, MAX_PIXELES};
 pub use error::EngineError;
 pub use cache::CACHE_MAX_BYTES;
-pub use types::{DocId, DocInfo, OpenOutcome, OutlineItem, PageSize, PaginaRef, RectPt, RenderedPage, SearchHit};
+pub use types::{
+    DocId, DocInfo, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PageSize, PaginaRef, RectPt,
+    RenderedPage, SearchHit, TextoFecha, TipoLugar,
+};

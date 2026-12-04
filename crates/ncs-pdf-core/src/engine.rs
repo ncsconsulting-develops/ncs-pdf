@@ -6,7 +6,10 @@
 
 use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
-use crate::{DocId, DocInfo, EngineError, OpenOutcome, OutlineItem, PaginaRef, RenderedPage, SearchHit};
+use crate::{
+    DocId, DocInfo, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RenderedPage,
+    SearchHit, TextoFecha,
+};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::collections::HashMap;
@@ -138,5 +141,10 @@ impl Engine {
     /// Bytes originales del archivo, tal como se abrió (sirve aunque el archivo se haya borrado).
     pub fn bytes(&self, id: DocId) -> Result<Arc<Vec<u8>>, EngineError> {
         self.ejecutar(move |e| Ok(e.doc(id)?.bytes.clone()))
+    }
+
+    /// Lugares donde parece que va una firma (campos vacíos, etiquetas y líneas), en coordenadas de vista.
+    pub fn lugares_firma(&self, id: DocId) -> Result<Vec<LugarFirma>, EngineError> {
+        self.ejecutar(move |e| e.doc(id)?.lugares())
     }
 }

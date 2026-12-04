@@ -36,6 +36,8 @@ pub struct DocInfo {
     pub anotaciones: bool,
     /// `true` si el PDF está cifrado (con contraseña de apertura o solo con restricciones de propietario).
     pub cifrado: bool,
+    /// `true` si algún campo de firma digital ya está firmado (tiene `/V`): no se toca el contenido.
+    pub firmas_digitales: bool,
 }
 
 /// Una página de una receta: qué documento, qué página (base 0) y cuánto la rotó el usuario.
@@ -56,7 +58,7 @@ pub struct RenderedPage {
 }
 
 /// Rectángulo en puntos PDF, con origen arriba a la izquierda.
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct RectPt {
     pub x0: f32,
     pub y0: f32,
@@ -77,4 +79,63 @@ pub struct OutlineItem {
     /// Página de destino, base 0 (`None` si es un enlace externo o no se pudo resolver).
     pub page: Option<u32>,
     pub children: Vec<OutlineItem>,
+}
+
+/// De dónde salió un lugar de firma detectado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TipoLugar {
+    /// Campo de firma del formulario, sin firmar.
+    Campo,
+    /// Texto como «Firma», «p.p.» o «Signature», sin línea para firmar.
+    Texto,
+    /// Línea de guiones bajos (`____`) junto a una etiqueta, un nombre o un RUT.
+    Linea,
+}
+
+/// Lugar donde parece que va una firma. `rect` en coordenadas de vista (como `SearchHit`).
+#[derive(Debug, Clone, Serialize)]
+pub struct LugarFirma {
+    pub pagina: u32,
+    pub rect: RectPt,
+    pub tipo: TipoLugar,
+    /// Texto que lo motivó (o el nombre del campo).
+    pub etiqueta: String,
+}
+
+/// Una imagen de firma colocada. `rect` en coordenadas de vista; la imagen se estira a ese rectángulo.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Estampa {
+    pub pagina: u32,
+    pub rect: RectPt,
+    /// Índice en la lista de imágenes (cada imagen se incrusta una sola vez).
+    pub imagen: usize,
+}
+
+/// Una línea de texto (la fecha junto a una firma). `x, y`: inicio de la línea base, en coordenadas de vista.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TextoFecha {
+    pub pagina: u32,
+    pub x: f32,
+    pub y: f32,
+    pub tamano: f32,
+    pub texto: String,
+}
+
+/// Cómo quedó la firma visual en la copia.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ModoFirma {
+    /// En el contenido de las páginas (PDF sin firmas digitales).
+    Contenido,
+    /// Como sellos en un guardado incremental (el PDF ya tenía firmas digitales, que siguen válidas).
+    Incremental,
+}
+
+/// Imagen de firma lista para guardar: PNG RGBA.
+#[derive(Debug, Clone)]
+pub struct ImagenFirma {
+    pub png: Vec<u8>,
+    pub ancho: u32,
+    pub alto: u32,
 }
