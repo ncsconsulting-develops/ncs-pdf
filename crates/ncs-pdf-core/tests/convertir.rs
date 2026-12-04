@@ -858,3 +858,37 @@ fn word_escaneo_no_explota() {
     }
     assert_eq!((jpgs, pngs), (paginas, paginas));
 }
+
+/// Una firma escaneada como máscara de esténcil (`/ImageMask`, 1 bit, sin espacio de color) entre dos párrafos, puesta
+/// a 150 × 60 pt y pintada en azul: tiene que llegar al Word (en línea, con su tamaño), con el trazo oscuro sobre
+/// blanco.
+#[test]
+fn word_lleva_las_mascaras_de_imagen() {
+    // 16 × 8 px, 2 bytes por fila: las 4 filas de arriba pintadas (bit 0 = se pinta), las de abajo no.
+    let firma = "<< /Type /XObject /Subtype /Image /Width 16 /Height 8 /ImageMask true /BitsPerComponent 1 \
+                 /Filter /ASCIIHexDecode /Length 33 >>\nstream\n0000000000000000FFFFFFFFFFFFFFFF>\nendstream";
+    let contenido = "BT /F1 12 Tf 72 760 Td (Antes de la firma.) Tj ET \
+                     0 0 1 rg q 150 0 0 60 72 600 cm /Im1 Do Q 0 g \
+                     BT /F1 12 Tf 72 500 Td (Despues de la firma.) Tj ET";
+    let pdf = pdf_paginas_recursos(&[contenido], "/Font << /F1 3 0 R >> /XObject << /Im1 6 0 R >>", 595.0, 842.0, &[firma]);
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("firma.docx");
+    a_word(&fuente(pdf), &destino, &mut sin_avance()).unwrap();
+    let xml = parte(&destino, "word/document.xml");
+    let rels = parte(&destino, "word/_rels/document.xml.rels");
+    let png = parte_bytes(&destino, "word/media/imagen1.png");
+    assert_eq!(tam_png(&png), (16, 8));
+    let (cx, cy) = extension_de(&xml, &rels, "imagen1.png");
+    assert!((cx / (150.0 * 12700.0) - 1.0).abs() <= 0.01 && (cy / (60.0 * 12700.0) - 1.0).abs() <= 0.01, "{cx}×{cy}");
+    // En el orden de la página: párrafo, firma, párrafo.
+    let (antes, dibujo, despues) = (xml.find("Antes de la firma").unwrap(), xml.find("<wp:inline").unwrap(), xml.find("Despues de la firma").unwrap());
+    assert!(antes < dibujo && dibujo < despues);
+    // Arriba, trazo oscuro; abajo, papel blanco.
+    let mut lector = png::Decoder::new(std::io::Cursor::new(&png)).read_info().unwrap();
+    let mut px = vec![0; lector.output_buffer_size().unwrap()];
+    let info = lector.next_frame(&mut px).unwrap();
+    let paso = info.line_size;
+    let n = paso / 16;
+    assert!(px[0] < 64, "arriba debe quedar oscuro: {:?}", &px[..paso]);
+    assert!(px[7 * paso + 8 * n] > 200, "abajo, blanco: {:?}", &px[7 * paso..]);
+}

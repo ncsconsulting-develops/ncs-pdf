@@ -19,8 +19,9 @@ use crate::EngineError;
 use flate2::write::DeflateEncoder;
 use flate2::{Compression, Crc};
 use mupdf::text_page::TextBlockType;
-use mupdf::{ColorParams, Colorspace, Device, Image, ImageFormat, Matrix, Page, Pixmap, TextBlock, TextChar, TextPageFlags};
+use mupdf::{ColorParams, Colorspace, Device, Font, Image, ImageFormat, Matrix, Page, Pixmap, TextBlock, TextChar, TextPageFlags};
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::io::Write;
 
@@ -54,6 +55,31 @@ pub(crate) struct Documento {
     paginas: u32,
     /// Tamaño de la hoja (la de la primera página), en vigésimos de punto.
     hoja: (i64, i64),
+    letras: Letras,
+}
+
+/// Nombre, negrita y cursiva de cada letra del documento, calculados una sola vez por letra (no por carácter).
+///
+/// La clave es la identidad de la letra en MuPDF (su puntero, que el `Debug` de `Font` muestra); el valor guarda
+/// también la `Font`, para que su referencia la mantenga viva y el puntero no se reutilice para otra letra.
+#[derive(Default)]
+struct Letras(HashMap<String, (Font, String, bool, bool)>);
+
+impl Letras {
+    fn de(&mut self, f: Font) -> (String, bool, bool) {
+        let clave = format!("{f:?}");
+        if let Some((_, nombre, negrita, cursiva)) = self.0.get(&clave) {
+            return (nombre.clone(), *negrita, *cursiva);
+        }
+        // `Font::name` entra en pánico si el nombre no es UTF-8 (puede pasar en un PDF raro): sin nombre, entonces.
+        // Al calcularse una vez por letra, el aviso del pánico sale a lo sumo una vez por letra.
+        let nombre = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f.name().to_string())).unwrap_or_default();
+        let negrita = f.is_bold() || nombre.contains("Bold");
+        let cursiva = f.is_italic() || nombre.contains("Italic") || nombre.contains("Oblique");
+        let corto = nombre_de_letra(&nombre);
+        self.0.insert(clave, (f, corto.clone(), negrita, cursiva));
+        (corto, negrita, cursiva)
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -68,7 +94,14 @@ struct Estilo {
 
 impl Documento {
     pub(crate) fn new(titulo: &str) -> Self {
-        Documento { titulo: titulo.to_string(), cuerpo: String::new(), imagenes: Vec::new(), paginas: 0, hoja: HOJAS[0] }
+        Documento {
+            titulo: titulo.to_string(),
+            cuerpo: String::new(),
+            imagenes: Vec::new(),
+            paginas: 0,
+            hoja: HOJAS[0],
+            letras: Letras::default(),
+        }
     }
 
     pub(crate) fn agregar_pagina(&mut self, pagina: &Page) -> Result<(), EngineError> {
@@ -93,7 +126,7 @@ impl Documento {
     fn parrafo(&mut self, bloque: &TextBlock) {
         let mut letras: Vec<(Estilo, char)> = Vec::new();
         for linea in bloque.lines() {
-            let mut l: Vec<(Estilo, char)> = linea.chars().filter_map(|c| c.char().map(|ch| (estilo(&c), ch))).collect();
+            let mut l: Vec<(Estilo, char)> = linea.chars().filter_map(|c| c.char().map(|ch| (estilo(&mut self.letras, &c), ch))).collect();
             let (Some(&(_, primera)), Some((e, ultima))) = (l.first(), letras.last()) else {
                 letras.append(&mut l);
                 continue;
@@ -216,15 +249,9 @@ fn hoja(w: f32, h: f32) -> (i64, i64) {
     (a.clamp(LADO_MIN, LADO_MAX), b.clamp(LADO_MIN, LADO_MAX))
 }
 
-fn estilo(c: &TextChar) -> Estilo {
+fn estilo(letras: &mut Letras, c: &TextChar) -> Estilo {
     let (fuente, negrita, cursiva) = match c.font() {
-        Some(f) => {
-            // `Font::name` entra en pánico si el nombre no es UTF-8 (puede pasar en un PDF raro): sin nombre, entonces.
-            let nombre = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f.name().to_string())).unwrap_or_default();
-            let negrita = f.is_bold() || nombre.contains("Bold");
-            let cursiva = f.is_italic() || nombre.contains("Italic") || nombre.contains("Oblique");
-            (nombre_de_letra(&nombre), negrita, cursiva)
-        }
+        Some(f) => letras.de(f),
         None => (String::new(), false, false),
     };
     let t = c.size() * 2.0;
@@ -292,19 +319,26 @@ fn escapar(t: &str) -> String {
 /// fondo blanco, en gris o RGB: así se resuelven de una vez la reducción, el CMYK y la transparencia, y un JPG grande
 /// se decodifica ya reducido.
 fn media_de(img: &Image, w: f64, h: f64) -> Option<(Vec<u8>, &'static str)> {
-    let cs_img = img.color_space()?; // sin espacio de color es una máscara (ImageMask): no se dibuja sola
     if img.width() as u64 * img.height() as u64 > MAX_PIXELES_ENTRADA {
         return None;
     }
     let tope = |pt: f64, px: u32| ((pt / 72.0 * PPP_IMAGEN).ceil().max(1.0) as u32).min(px.max(1));
     let (pw, ph) = (tope(w, img.width()), tope(h, img.height()));
-    let gris = cs_img.is_gray() && img.mask().is_none();
+    // Sin espacio de color es una máscara de esténcil (`/ImageMask`: firmas escaneadas, sellos, logos de 1 bit): se
+    // pinta en negro sobre blanco (el texto estructurado de MuPDF no guarda el color con que se rellenó).
+    let cs_img = img.color_space();
+    let gris = cs_img.as_ref().is_none_or(|c| c.is_gray() && img.mask().is_none());
     let cs = if gris { Colorspace::device_gray() } else { Colorspace::device_rgb() };
     let mut pix = Pixmap::new_with_w_h(&cs, pw as i32, ph as i32, false).ok()?;
     pix.clear_with(255).ok()?;
     {
         let dev = Device::from_pixmap(&pix).ok()?;
-        dev.fill_image(img, &Matrix::new_scale(pw as f32, ph as f32), 1.0, ColorParams::default()).ok()?;
+        let ctm = Matrix::new_scale(pw as f32, ph as f32);
+        if cs_img.is_some() {
+            dev.fill_image(img, &ctm, 1.0, ColorParams::default()).ok()?;
+        } else {
+            dev.fill_image_mask(img, &ctm, &Colorspace::device_gray(), &[0.0], 1.0, ColorParams::default()).ok()?;
+        }
     } // soltar el dispositivo lo cierra
     if pw as u64 * ph as u64 > PIXELES_JPG
         && let (Ok(w16), Ok(h16)) = (u16::try_from(pw), u16::try_from(ph))
@@ -402,6 +436,14 @@ mod pruebas {
         assert_eq!(nombre_de_letra("Times-Italic"), "Times");
         assert_eq!(nombre_de_letra("Abcdef+Letra"), "Abcdef+Letra");
         assert_eq!(nombre_de_letra(""), "");
+    }
+
+    #[test]
+    fn letras_una_vez_por_letra() {
+        let mut letras = Letras::default();
+        assert_eq!(letras.de(Font::new("Times-Bold").unwrap()), ("Times".to_string(), true, false));
+        assert_eq!(letras.de(Font::new("Courier-Oblique").unwrap()), ("Courier".to_string(), false, true));
+        assert_eq!(letras.0.len(), 2);
     }
 
     #[test]
