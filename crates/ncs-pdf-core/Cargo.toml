@@ -12,6 +12,7 @@ mupdf.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 lru.workspace = true
+flate2 = "1"
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 
 [dev-dependencies]

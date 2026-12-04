@@ -462,3 +462,73 @@ fn exif_danado_no_hace_caer() {
     let res = imagenes_a_pdf(&[r], &dir.path().join("t.pdf"), &mut sin_avance());
     assert!(matches!(res, Ok(_) | Err(EngineError::FormatoNoAdmitido(_))), "{res:?}");
 }
+
+/// Convierte un PDF real a Word, texto, PNG y JPG como lo hace la app, para revisar a mano:
+/// `NCS_ENTRADA=a.pdf NCS_SALIDA=carpeta cargo test -p ncs-pdf-core --test convertir -- --ignored muestras_reales --nocapture`.
+#[test]
+#[ignore]
+fn muestras_reales() {
+    let (Ok(entrada), Ok(salida)) = (std::env::var("NCS_ENTRADA"), std::env::var("NCS_SALIDA")) else { return };
+    let salida = PathBuf::from(salida);
+    std::fs::create_dir_all(&salida).unwrap();
+    let f = fuente(std::fs::read(&entrada).unwrap());
+    a_word(&f, &salida.join("muestra.docx"), &mut sin_avance()).unwrap();
+    let n = a_texto(&f, &salida.join("muestra.txt"), &mut sin_avance()).unwrap();
+    println!("texto: {n} caracteres");
+    let png = a_imagenes(&f, &opciones(&salida, FormatoImagen::Png, 150, &[]), &mut sin_avance()).unwrap();
+    let jpg = a_imagenes(&f, &OpcionesImagenes { base: "foto".into(), ..opciones(&salida, FormatoImagen::Jpg, 150, &[]) }, &mut sin_avance()).unwrap();
+    println!("png: {png:?}\njpg: {jpg:?}");
+}
+
+/// El .docx que escribe MuPDF no abre en LibreOffice 26.8 («source file could not be loaded»): el ZIP trae
+/// descriptores de datos en las cabeceras locales que el directorio central no declara. Además `w:sz` lleva
+/// decimales (`48.000000`, el esquema pide enteros) y hay `<w:br/>` dentro de `<w:t>`. Se rehace el ZIP y se corrige.
+#[test]
+fn word_es_un_ooxml_bien_formado() {
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("salida.docx");
+    let contenido = "BT /F1 18 Tf 72 700 Td (Titulo uno) Tj /F1 11 Tf 0 -14 Td (Linea dos del parrafo) Tj 0 -14 Td (Linea tres) Tj ET";
+    a_word(&fuente(pdf_una_pagina(contenido, "", "", &[])), &destino, &mut sin_avance()).unwrap();
+    let bytes = std::fs::read(&destino).unwrap();
+    // Cabeceras locales sin el bit 3 (descriptor de datos) y sin comentario del archivo.
+    assert_eq!(&bytes[..4], b"PK\x03\x04");
+    assert_eq!(u16::from_le_bytes([bytes[6], bytes[7]]) & 8, 0, "la cabecera local declara un descriptor de datos");
+    let info = std::process::Command::new("zipinfo").args(["-v", destino.to_str().unwrap()]).output().unwrap();
+    let info = String::from_utf8_lossy(&info.stdout).into_owned();
+    assert!(!info.contains("extra 16 bytes") && !info.contains("zipfile comment is"), "{info}");
+    let t = std::process::Command::new("unzip").args(["-t", destino.to_str().unwrap()]).output().unwrap();
+    assert!(t.status.success(), "{}", String::from_utf8_lossy(&t.stdout));
+    let xml = std::process::Command::new("unzip").args(["-p", destino.to_str().unwrap(), "word/document.xml"]).output().unwrap();
+    let xml = String::from_utf8_lossy(&xml.stdout).into_owned();
+    assert!(xml.contains("Linea dos del parrafo") && xml.contains("Linea tres"), "{xml}");
+    assert!(!xml.contains(".000000\""), "tamaño con decimales: {xml}");
+    // Ningún <w:br/> dentro de un <w:t>…</w:t>.
+    let mut resto = xml.as_str();
+    while let Some(i) = resto.find("<w:t>").or_else(|| resto.find("<w:t ")) {
+        let tras = &resto[i..];
+        let fin = tras.find("</w:t>").expect("w:t sin cerrar");
+        assert!(!tras[..fin].contains("<w:br"), "salto dentro de w:t: {}", &tras[..fin]);
+        resto = &tras[fin..];
+    }
+}
+
+/// MuPDF escribe las imágenes como muestras en bruto (`word/media/imageN.flate` o `.raw`, no son un formato de imagen)
+/// y dibujos sin tamaño (inválidos: Word se queja del archivo). Se quitan; el texto queda.
+#[test]
+fn word_no_lleva_imagenes_en_bruto_ni_dibujos_rotos() {
+    let dir = tempfile::tempdir().unwrap();
+    let destino = dir.path().join("con-imagen.docx");
+    let contenido = "BT /F1 14 Tf 72 700 Td (Texto antes) Tj ET q 200 0 0 200 72 400 cm /Im1 Do Q";
+    let pdf = pdf_una_pagina_recursos(contenido, "/Font << /F1 3 0 R >> /XObject << /Im1 6 0 R >>", "", &[IMAGEN_NEGRA]);
+    a_word(&fuente(pdf), &destino, &mut sin_avance()).unwrap();
+    let ver = |parte: &str| {
+        let o = std::process::Command::new("unzip").args(["-p", destino.to_str().unwrap(), parte]).output().unwrap();
+        String::from_utf8_lossy(&o.stdout).into_owned()
+    };
+    let lista = std::process::Command::new("unzip").args(["-l", destino.to_str().unwrap()]).output().unwrap();
+    let lista = String::from_utf8_lossy(&lista.stdout).into_owned();
+    assert!(!lista.contains("word/media/"), "{lista}");
+    assert!(!ver("word/document.xml").contains("<w:drawing"), "dibujo sin imagen");
+    assert!(!ver("word/_rels/document.xml.rels").contains("/image\""), "relación de imagen colgando");
+    assert!(ver("word/document.xml").contains("Texto antes"));
+}

@@ -81,7 +81,8 @@ fn escribir_word(pdf: &PdfDocument, total: u32, temporal: &Path, avance: Avance)
     }
     // El .docx se termina de escribir al soltar el escritor.
     drop(escritor);
-    Ok(())
+    let crudo = std::fs::read(temporal).map_err(|e| EngineError::Escritura(e.to_string()))?;
+    std::fs::write(temporal, crate::docx::reparar(&crudo)?).map_err(|e| EngineError::Escritura(e.to_string()))
 }
 
 /// Convierte a texto UTF-8, una página tras otra separadas por un salto de página (`\u{000C}`, como `pdftotext`).

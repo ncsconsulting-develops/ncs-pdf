@@ -7,6 +7,7 @@ mod cache;
 mod componer;
 mod convertir;
 mod doc;
+mod docx;
 mod editar;
 mod engine;
 mod estampar;

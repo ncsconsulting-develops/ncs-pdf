@@ -451,4 +451,32 @@ mod pruebas {
         let m = Engine::start();
         assert_eq!(m.info(m.open(&destino).unwrap().id).unwrap().page_count, 1);
     }
+
+    /// A PDF desde muestras reales (HEIC, JPG con EXIF girado, .docx/.xlsx/.pptx con el LibreOffice de /Applications):
+    /// `NCS_MUESTRAS=carpeta-con-entradas NCS_SALIDA=carpeta cargo test -p ncs-pdf-app muestras_reales -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn muestras_reales() {
+        let (Ok(src), Ok(salida)) = (std::env::var("NCS_MUESTRAS"), std::env::var("NCS_SALIDA")) else { return };
+        let (src, salida) = (std::path::PathBuf::from(src), std::path::PathBuf::from(salida));
+        std::fs::create_dir_all(&salida).unwrap();
+        let datos = tempfile::tempdir().unwrap();
+        let casos: [(&str, &[&str]); 7] = [
+            ("heic", &["foto.heic"]),
+            ("exif", &["exif6.jpg"]),
+            ("mezcla", &["rojo.png", "azul.jpg", "foto.heic"]),
+            ("docx", &["informe.docx"]),
+            ("carta", &["carta.docx"]),
+            ("xlsx", &["planilla.xlsx"]),
+            ("pptx", &["presentacion.pptx"]),
+        ];
+        for (nombre, entradas) in casos {
+            let rutas: Vec<_> = entradas.iter().map(|e| src.join(e)).collect();
+            let destino = salida.join(format!("{nombre}.pdf"));
+            let t = Instant::now();
+            let r = a_pdf_desde(&rutas, &destino, datos.path(), std::path::Path::new("/Applications"), &AtomicBool::new(false), &mut |_| {});
+            println!("{nombre}: {r:?} en {:?}", t.elapsed());
+            r.unwrap();
+        }
+    }
 }
