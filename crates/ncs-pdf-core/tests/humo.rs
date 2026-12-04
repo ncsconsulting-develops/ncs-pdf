@@ -52,9 +52,33 @@ fn qpdf_check(ruta: &Path, contrasena: Option<&str>) -> Option<(bool, String)> {
 }
 
 fn comprobar_qpdf(ruta: &Path, contrasena: Option<&str>) {
-    if let Some((ok, t)) = qpdf_check(ruta, contrasena) {
-        assert!(ok, "qpdf --check {}:\n{t}", ruta.display());
+    match qpdf_check(ruta, contrasena) {
+        Some((ok, t)) => assert!(ok, "qpdf --check {}:\n{t}", ruta.display()),
+        None => {
+            static AVISO: std::sync::Once = std::sync::Once::new();
+            AVISO.call_once(|| eprintln!("AVISO: no está qpdf (brew install qpdf): se salta `qpdf --check` en la prueba de humo"));
+        }
     }
+}
+
+/// La firma digital de `original` sigue intacta en `estampado` (guardado incremental): misma firma (`/ByteRange` y
+/// `/Contents`), su `/ByteRange` cubre todo el archivo original salvo `/Contents`, y los bytes firmados son los mismos.
+/// Como el original verifica (ver `ncs-pdf-firma`), el estampado también. La verificación criptográfica completa está
+/// en `ncs-pdf-firma/tests/corpus.rs` (`firma_visual_sobre_firmado_sigue_intacta`): `core` no depende de `firma`.
+fn firma_digital_intacta(nombre: &str, original: &[u8], estampado: &[u8]) {
+    let m = Engine::start();
+    let antes = m.firmas_crudas_de_bytes(original.to_vec()).unwrap();
+    let despues = m.firmas_crudas_de_bytes(estampado.to_vec()).unwrap();
+    assert_eq!(antes.len(), 1, "{nombre}: firmas en el original");
+    assert_eq!(despues.len(), 1, "{nombre}: la firma digital se perdió");
+    let (a, d) = (&antes[0], &despues[0]);
+    assert_eq!(d.byte_range, a.byte_range, "{nombre}: /ByteRange cambió");
+    assert_eq!(d.contents, a.contents, "{nombre}: /Contents cambió");
+    let br: Vec<usize> = d.byte_range.iter().map(|&v| v as usize).collect();
+    assert_eq!(br.len(), 4, "{nombre}: /ByteRange");
+    assert_eq!((br[0], br[2] + br[3]), (0, original.len()), "{nombre}: /ByteRange no cubre todo el original");
+    let firmados = |b: &[u8]| [&b[br[0]..br[0] + br[1]], &b[br[2]..br[2] + br[3]]].concat();
+    assert_eq!(firmados(estampado), firmados(original), "{nombre}: cambiaron los bytes firmados");
 }
 
 /// Abre `ruta` (desbloqueando con `contrasena` si la pide) y devuelve el id.
@@ -206,6 +230,7 @@ fn humo(c: &Caso, ruta_original: &Path) {
         let m2 = Engine::start();
         let id2 = abrir(&m2, &estampado, None);
         assert_eq!(m2.firmas_crudas(id2).unwrap().len(), 1, "{nombre}: la firma digital se perdió");
+        firma_digital_intacta(nombre, &original, &std::fs::read(&estampado).unwrap());
     }
 
     // Convertir a texto
