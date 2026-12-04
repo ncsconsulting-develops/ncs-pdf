@@ -50,6 +50,8 @@ import * as ed from "./editar/estado";
 import { BarraEditar, type Objetivo } from "./editar/BarraEditar";
 import { CapaEditar } from "./editar/CapaEditar";
 import { avisoLetra, caracteresSinLetra, sinLetra } from "./editar/texto";
+import { tipoArchivo } from "./convertir/archivos";
+import { usarConvertir, type DocConvertir } from "./convertir/usarConvertir";
 
 let contador = 0;
 const nuevaClave = () => `p${++contador}`;
@@ -343,16 +345,16 @@ export function App() {
   );
 
   /**
-   * Diálogo de guardar del sistema (que confirma si se reemplaza un archivo). Devuelve el destino con `.pdf`,
-   * o null si se canceló.
+   * Diálogo de guardar del sistema (que confirma si se reemplaza un archivo). Devuelve el destino con `.<ext>`
+   * (por omisión `.pdf`), o null si se canceló. `filtro`: nombre del tipo de archivo en el diálogo.
    */
   const pedirDestino = useCallback(
-    async (carpeta: string, nombre: string): Promise<string | null> => {
-      const elegido = await save({ defaultPath: await join(carpeta, nombre), filters: [{ name: "PDF", extensions: ["pdf"] }] });
+    async (carpeta: string, nombre: string, ext = "pdf", filtro = "PDF"): Promise<string | null> => {
+      const elegido = await save({ defaultPath: await join(carpeta, nombre), filters: [{ name: filtro, extensions: [ext] }] });
       if (!elegido) return null;
-      const conExtension = /\.pdf$/i.test(elegido);
-      const destino = conExtension ? elegido : `${elegido}.pdf`;
-      // El diálogo confirmó reemplazar «elegido», no «elegido.pdf»: si ese ya existe, preguntar.
+      const conExtension = elegido.toLowerCase().endsWith(`.${ext.toLowerCase()}`);
+      const destino = conExtension ? elegido : `${elegido}.${ext}`;
+      // El diálogo confirmó reemplazar «elegido», no «elegido.<ext>»: si ese ya existe, preguntar.
       if (!conExtension && (await api.existe(destino).catch(() => false))) {
         const nombreDestino = destino.split(/[\\/]/).pop() ?? destino;
         const si = await confirmar({
@@ -368,6 +370,24 @@ export function App() {
     },
     [confirmar],
   );
+
+  // Convertir (etapa 6): los flujos viven en `convertir/usarConvertir.ts`; aquí solo se enganchan.
+  const convertir = usarConvertir({
+    confirmar,
+    pedirDestino,
+    avisar: (texto, ruta) => {
+      setRevelar(ruta ?? null);
+      setAviso(texto);
+    },
+    confirmarSobrescribir: (destino) => confirmarSobrescribir(destino),
+    abrirPdf: async (ruta) => {
+      await recargarRuta(ruta);
+      await abrirRuta(ruta);
+    },
+  });
+  /** El documento de la pestaña, si se puede convertir (una composición nueva todavía no es un archivo). */
+  const docConvertir = (p: Pestana | undefined): DocConvertir | null =>
+    p?.estado === "lista" && p.id != null && p.info ? { id: p.id, ruta: p.ruta, total: p.info.page_count } : null;
 
   /**
    * «Guardar como». En modo leer guarda el archivo tal cual (byte a byte: conserva anotaciones, formularios,
@@ -891,6 +911,7 @@ export function App() {
   }, []);
 
   // Archivos desde el Finder (doble clic, «Abrir con…») y arrastrados a la ventana.
+  const aPdf = convertir.aPdf;
   useEffect(() => {
     const quitar: Array<() => void> = [];
     let vivo = true;
@@ -899,7 +920,12 @@ export function App() {
     }).then((f) => (vivo ? quitar.push(f) : f()));
     getCurrentWebview()
       .onDragDropEvent((e) => {
-        if (e.payload.type === "drop") e.payload.paths.filter((r) => /\.pdf$/i.test(r)).forEach(abrirRuta);
+        if (e.payload.type !== "drop") return;
+        const rutas = e.payload.paths;
+        const pdfs = rutas.filter((r) => tipoArchivo(r) === "pdf");
+        // Los PDF se abren; si no hay ninguno, las imágenes y documentos de oficina se convierten a PDF.
+        if (pdfs.length) pdfs.forEach(abrirRuta);
+        else if (rutas.some((r) => tipoArchivo(r) === "imagen" || tipoArchivo(r) === "oficina")) aPdf(rutas);
       })
       .then((f) => (vivo ? quitar.push(f) : f()));
     api.archivosPendientes().then((rutas) => rutas.forEach(abrirRuta));
@@ -907,7 +933,7 @@ export function App() {
       vivo = false;
       quitar.forEach((f) => f());
     };
-  }, [abrirRuta]);
+  }, [abrirRuta, aPdf]);
 
   const irA = useCallback((clave: string, pagina: number) => {
     despachar({ tipo: "irAPagina", clave, pagina, saltar: true });
@@ -955,10 +981,24 @@ export function App() {
     const p = pestanaActiva();
     if (p?.estado === "lista") despachar({ tipo: "zoom", clave: p.clave, zoom: f(p) });
   };
+  /** Convierte un PDF abierto a Word, imágenes o texto. */
+  const convertirDoc = (doc: DocConvertir, a: "aWord" | "aImagenes" | "aTexto") =>
+    a === "aWord" ? convertir.aWord(doc) : a === "aImagenes" ? convertir.aImagenes(doc) : convertir.aTexto(doc);
+  /** Desde el menú: el documento activo; si no hay, se pide un PDF (como en la pantalla de inicio). */
+  const convertirDesdeMenu = (a: "aWord" | "aImagenes" | "aTexto") => {
+    const doc = docConvertir(pestanaActiva());
+    if (doc) convertirDoc(doc, a);
+    else usarHerramienta(a);
+  };
   /** Herramientas de la pantalla de inicio. Las que trabajan sobre un documento piden uno y siguen al abrirse. */
   const usarHerramienta = async (id: IdHerramienta) => {
     if (id === "abrir") return abrirDialogo();
     if (id === "juntar") return juntar();
+    if (id === "aPdf") return convertir.aPdf();
+    if ((id === "aWord" || id === "aImagenes" || id === "aTexto") && convertir.ocupado) {
+      setRevelar(null);
+      return setAviso(t("convertir.error.Ocupado"));
+    }
     const elegido = await open({ multiple: false, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (typeof elegido !== "string") return;
     const clave = await abrirRuta(elegido);
@@ -995,6 +1035,12 @@ export function App() {
       irACinta(p.clave, "firmar");
       if (pendiente.accion === "firmaDibujada") setDibujando(true);
       else importarFirma();
+      return;
+    }
+    if (pendiente.accion === "aWord" || pendiente.accion === "aImagenes" || pendiente.accion === "aTexto") {
+      irACinta(p.clave, "convertir");
+      const doc = docConvertir(p);
+      if (doc) convertirDoc(doc, pendiente.accion);
       return;
     }
     if (pendiente.accion === "editarTexto" || pendiente.accion === "agregarTexto" || pendiente.accion === "anotar") {
@@ -1058,6 +1104,14 @@ export function App() {
       const p = pestanaActiva();
       if (p) irACinta(p.clave, p.modo === "editar" ? "inicio" : "editar");
     },
+    cintaConvertir: () => {
+      const p = pestanaActiva();
+      if (p) irACinta(p.clave, p.modo === "leer" && cintaRef.current === "convertir" ? "inicio" : "convertir");
+    },
+    convertirWord: () => convertirDesdeMenu("aWord"),
+    convertirImagenes: () => convertirDesdeMenu("aImagenes"),
+    convertirTexto: () => convertirDesdeMenu("aTexto"),
+    convertirAPdf: () => convertir.aPdf(),
     ...(Object.fromEntries(
       (["agregarTexto", "editarTexto", "tapar", "resaltar", "subrayar", "tachar", "rectangulo", "linea", "flecha", "lapiz", "nota"] as const).map((h) => [
         h,
@@ -1167,6 +1221,10 @@ export function App() {
       guardarFirmado: { deshabilitada: sinFirmas },
       verificarFirmas: { activa: panelDigital },
       firmaDigital: { deshabilitada: p.id == null },
+      aWord: { deshabilitada: p.id == null || convertir.ocupado },
+      aImagenes: { deshabilitada: p.id == null || convertir.ocupado },
+      aTexto: { deshabilitada: p.id == null || convertir.ocupado },
+      aPdf: { deshabilitada: convertir.ocupado },
       ...estadoEditar(p),
     };
   };
@@ -1239,6 +1297,13 @@ export function App() {
       case "deshacerEdicion": return editarDe(c, ed.deshacer);
       case "rehacerEdicion": return editarDe(c, ed.rehacer);
       case "guardarEditado": return guardarEditado(c);
+      case "aWord":
+      case "aImagenes":
+      case "aTexto": {
+        const doc = docConvertir(p);
+        return doc ? convertirDoc(doc, h) : undefined;
+      }
+      case "aPdf": return convertir.aPdf();
     }
   };
 
@@ -1518,8 +1583,8 @@ export function App() {
 
       {activa?.estado === "lista" && (
         <Cinta
-          pestana={pestanaDeModo(activa.modo)}
-          deshabilitadas={activa.id == null ? ["inicio", "firmar", "editar"] : []}
+          pestana={activa.modo === "leer" && cinta === "convertir" ? "convertir" : pestanaDeModo(activa.modo)}
+          deshabilitadas={activa.id == null ? ["inicio", "firmar", "editar", "convertir"] : []}
           onPestana={(destino) => irACinta(activa.clave, destino)}
           estado={estadoCinta(activa)}
           onHerramienta={(h) => usarCinta(activa, h)}
@@ -1577,6 +1642,7 @@ export function App() {
           <Inicio
             recientes={recientes}
             onHerramienta={usarHerramienta}
+            desactivadas={convertir.ocupado ? ["aWord", "aImagenes", "aTexto", "aPdf"] : []}
             onAbrirReciente={abrirReciente}
             onQuitarReciente={(r) => setRecientes((l) => quitarReciente(l, r))}
             onVaciarRecientes={() => setRecientes([])}
@@ -1892,6 +1958,7 @@ export function App() {
           }}
         />
       )}
+      {convertir.dialogos}
       {confirmacion && (
         <DialogoConfirmar
           {...confirmacion}

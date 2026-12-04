@@ -54,7 +54,9 @@
     "CampoFirma": "That empty signature field was not found in the document.",
     "Firmado": "The PDF has digital signatures: its content cannot be changed without invalidating them. Only markup can be added.",
     "Restringido": "The author of the PDF does not allow this change.",
-    "BloqueCambio": "The text on the page changed since it was read. Close and reopen the document and try again."
+    "BloqueCambio": "The text on the page changed since it was read. Close and reopen the document and try again.",
+    "Cancelado": "It was cancelled.",
+    "FormatoNoAdmitido": "The file is not in a format that can be converted."
   },
   "lateral": {
     "miniaturas": "Pages",
@@ -124,7 +126,12 @@
     "flecha": "Arrow",
     "lapiz": "Pencil",
     "nota": "Note",
-    "guardarEditado": "Save edited…"
+    "guardarEditado": "Save edited…",
+    "convertirWord": "Convert to Word…",
+    "convertirImagenes": "Convert to Images…",
+    "convertirTexto": "Convert to Text…",
+    "convertirAPdf": "Convert to PDF…",
+    "cintaConvertir": "Convert"
   },
   "organizar": {
     "barra": "Page organizing tools",
@@ -190,7 +197,7 @@
     "pestana": "Home",
     "titulo": "What do you want to do?",
     "privacidad": "Your documents never leave this computer.",
-    "soltar": "You can also drag a PDF onto this window.",
+    "soltar": "You can also drag a PDF onto this window to open it, or images and documents to convert them to PDF.",
     "proximamente": "Coming soon",
     "grupos": {
       "leer": "Read and print",
@@ -242,7 +249,7 @@
       },
       "aWord": {
         "titulo": "PDF to Word",
-        "texto": "Also to images and plain text."
+        "texto": "A .docx document you can keep editing."
       },
       "aPdf": {
         "titulo": "Convert to PDF",
@@ -259,6 +266,14 @@
       "anotar": {
         "titulo": "Highlight and mark up",
         "texto": "Highlight, underline, draw or leave notes."
+      },
+      "aImagenes": {
+        "titulo": "PDF to images",
+        "texto": "Each page as PNG or JPG."
+      },
+      "aTexto": {
+        "titulo": "PDF to text",
+        "texto": "All the text in a .txt file."
       }
     },
     "recientes": "Recent",
@@ -456,6 +471,22 @@
       "guardarEditado": {
         "nombre": "Save edited",
         "ayuda": "Save a copy with what you wrote and edited"
+      },
+      "aWord": {
+        "nombre": "To Word",
+        "ayuda": "Save the PDF as a Word document (.docx)"
+      },
+      "aImagenes": {
+        "nombre": "To images",
+        "ayuda": "Save the pages as PNG or JPG images"
+      },
+      "aTexto": {
+        "nombre": "To text",
+        "ayuda": "Save the text of the PDF to a .txt file"
+      },
+      "aPdf": {
+        "nombre": "To PDF",
+        "ayuda": "Convert images or a Word, Excel or PowerPoint document to PDF"
       }
     }
   },
@@ -729,5 +760,76 @@
     "avisoSinLetra": "Some characters were not in the font and came out as “?”.",
     "error": "Could not save the edited copy: {motivo}",
     "perderEdiciones": "What you wrote and edited in this document has not been saved yet and will be lost when the file is replaced."
+  },
+  "convertir": {
+    "titulo": {
+      "word": "Convert to Word",
+      "imagenes": "Convert to images",
+      "texto": "Convert to text",
+      "pdf": "Convert to PDF",
+      "descarga": "Downloading LibreOffice"
+    },
+    "progreso": {
+      "preparando": "Preparing…",
+      "paginas": "Page {hecho} of {total}",
+      "convirtiendo": "Converting {nombre}…",
+      "mb": "{hecho} of {total} MB",
+      "instalando": "Installing LibreOffice…",
+      "instalandoNota": "This may take a minute. This step cannot be cancelled.",
+      "cancelar": "Cancel",
+      "cancelando": "Cancelling…",
+      "seguirLeyendo": "You can keep reading in the meantime."
+    },
+    "imagenes": {
+      "formato": "Format",
+      "png": "PNG (lossless)",
+      "jpg": "JPG (smaller files)",
+      "resolucion": "Resolution",
+      "ppp72": "72 dpi (screen)",
+      "ppp150": "150 dpi (recommended)",
+      "ppp300": "300 dpi (print)",
+      "paginas": "Pages",
+      "todas": "All ({total})",
+      "rango": "Some",
+      "rangoAyuda": "For example: 1-3, 5, 8-",
+      "resumen": "{n} images will be created.",
+      "resumenUna": "1 image will be created.",
+      "elegirCarpeta": "Choose folder and convert…",
+      "cancelar": "Cancel",
+      "existen": "{n} files with those names already exist. Replace them?",
+      "existeUno": "A file with that name already exists. Replace it?",
+      "existenTexto": "For example, “{nombre}”. If you replace them, their contents are lost.",
+      "reemplazar": "Replace"
+    },
+    "libreoffice": {
+      "titulo": "LibreOffice is needed",
+      "texto": "To convert office documents, NCS PDF uses LibreOffice, free and open source. It is downloaded only once (about 300 MB) from the official LibreOffice website. Download it now?",
+      "bajar": "Download LibreOffice",
+      "ahoraNo": "Not now",
+      "manual": "To convert office documents, NCS PDF uses LibreOffice, free and open source. Install it from libreoffice.org and try again.",
+      "entendido": "OK"
+    },
+    "guardado": "Saved {nombre}.",
+    "sinTexto": "The PDF has no text that can be copied (it may be a scan).",
+    "imagenesGuardadas": "Saved {n} images in {carpeta}.",
+    "fallo": "Could not convert. {motivo}",
+    "filtro": "Images and documents",
+    "filtroTexto": "Text",
+    "plan": {
+      "mezcla": "Images and office documents cannot be mixed. Convert them separately.",
+      "variasOficina": "Office documents are converted one at a time. Choose only one.",
+      "noAdmitido": "“{nombre}” cannot be converted to PDF. Choose images (PNG, JPG, TIFF or HEIC) or a Word, Excel, PowerPoint or OpenDocument document."
+    },
+    "error": {
+      "Cancelado": "It was cancelled.",
+      "Ocupado": "A conversion is already running. Wait for it to finish.",
+      "SinLibreOffice": "LibreOffice is needed to convert office documents.",
+      "LibreOffice": "LibreOffice could not convert the document.",
+      "TiempoAgotado": "LibreOffice took too long and the conversion was stopped. Try again or with a smaller document.",
+      "NoDisponible": "This conversion is not available on this system yet.",
+      "Descarga": "LibreOffice could not be downloaded. Check your internet connection and try again.",
+      "Verificacion": "The downloaded LibreOffice did not pass the security check and was not installed.",
+      "Restringido": "The author of the PDF does not allow copying its content: it cannot be converted to Word or text."
+    }
   }
 }

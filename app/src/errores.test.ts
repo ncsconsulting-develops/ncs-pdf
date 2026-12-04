@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import { expect, test } from "vitest";
-import { mensajeError } from "./api";
+import { esCancelado, mensajeConversion, mensajeError } from "./api";
 
 const t = (k: string) => `«${k}»`;
 
@@ -14,4 +14,26 @@ test("el error de escritura muestra el detalle del sistema", () => {
 test("los demás errores, solo su texto", () => {
   expect(mensajeError({ tipo: "Locked" }, t)).toBe("«errores.Locked»");
   expect(mensajeError({ tipo: "Corrupt", detalle: "xref" }, t)).toBe("«errores.Corrupt»");
+});
+
+test("conversiones: cada tipo tiene su texto; el motor se traduce como siempre", () => {
+  expect(mensajeConversion({ tipo: "SinLibreOffice" }, t)).toBe("«convertir.error.SinLibreOffice»");
+  expect(mensajeConversion({ tipo: "Descarga", detalle: "timeout" }, t)).toBe("«convertir.error.Descarga» (timeout)");
+  expect(mensajeConversion({ tipo: "Motor", detalle: { tipo: "Corrupt", detalle: "xref" } }, t)).toBe("«errores.Corrupt»");
+  // Sin permiso de copiar: se explica en términos de convertir, no de «cambiar».
+  expect(mensajeConversion({ tipo: "Motor", detalle: { tipo: "Restringido" } }, t)).toBe("«convertir.error.Restringido»");
+  expect(mensajeConversion("raro", t)).toBe("«errores.Internal»");
+});
+
+test("conversiones: el detalle largo de LibreOffice se corta", () => {
+  const m = mensajeConversion({ tipo: "LibreOffice", detalle: "x".repeat(500) }, t);
+  expect(m.length).toBeLessThan(260);
+  expect(m.endsWith("…)")).toBe(true);
+});
+
+test("conversiones: cancelar no es un error", () => {
+  expect(esCancelado({ tipo: "Cancelado" })).toBe(true);
+  expect(esCancelado({ tipo: "Motor", detalle: { tipo: "Cancelado" } })).toBe(true);
+  expect(esCancelado({ tipo: "Ocupado" })).toBe(false);
+  expect(esCancelado(null)).toBe(false);
 });

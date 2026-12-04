@@ -6,8 +6,8 @@ import en from "../locales/en.json";
 import { aplanar } from "../i18n";
 import { leerCinta, modoDePestana, PESTANAS_CINTA, pestanaDeModo, pestanasVisibles } from "./definicion";
 
-test("en esta etapa se ven Inicio, Organizar, Firmar y Editar (no Convertir)", () => {
-  expect(pestanasVisibles().map((p) => p.id)).toEqual(["inicio", "organizar", "firmar", "editar"]);
+test("se ven Inicio, Organizar, Firmar, Editar y Convertir", () => {
+  expect(pestanasVisibles().map((p) => p.id)).toEqual(["inicio", "organizar", "firmar", "editar", "convertir"]);
 });
 
 test("ninguna pestaña visible está vacía y los ids de herramientas son únicos", () => {
@@ -17,7 +17,8 @@ test("ninguna pestaña visible está vacía y los ids de herramientas son único
 });
 
 test("una pestaña sin herramientas no se muestra", () => {
-  expect(pestanasVisibles([...PESTANAS_CINTA, { id: "convertir", herramientas: [] }]).map((p) => p.id)).not.toContain("convertir");
+  const sinConvertir = PESTANAS_CINTA.filter((p) => p.id !== "convertir");
+  expect(pestanasVisibles([...sinConvertir, { id: "convertir", herramientas: [] }]).map((p) => p.id)).not.toContain("convertir");
 });
 
 test("cada pestaña y herramienta tiene nombre y ayuda en es y en", () => {
@@ -37,7 +38,7 @@ test("última pestaña recordada: lo desconocido vuelve a Inicio", () => {
   expect(leerCinta("firmar")).toBe("firmar");
   expect(leerCinta("organizar")).toBe("organizar");
   expect(leerCinta("editar")).toBe("editar");
-  expect(leerCinta("convertir")).toBe("inicio");
+  expect(leerCinta("convertir")).toBe("convertir");
   expect(leerCinta("{basura")).toBe("inicio");
 });
 
@@ -47,7 +48,9 @@ test("pestaña de la cinta y modo del documento son lo mismo", () => {
   expect(pestanaDeModo("firmar")).toBe("firmar");
   expect(pestanaDeModo("editar")).toBe("editar");
   expect(modoDePestana("editar")).toBe("editar");
-  for (const p of pestanasVisibles()) expect(pestanaDeModo(modoDePestana(p.id))).toBe(p.id);
+  // Convertir muestra el documento como Inicio (para leer).
+  expect(modoDePestana("convertir")).toBe("leer");
+  for (const p of pestanasVisibles().filter((x) => x.id !== "convertir")) expect(pestanaDeModo(modoDePestana(p.id))).toBe(p.id);
 });
 
 test("la pestaña Firmar suma la firma con certificado y la verificación (etapa 4)", () => {
@@ -64,4 +67,14 @@ test("la pestaña Editar: escribir y tapar, marcar, dibujar, deshacer y guardar 
   ]);
   expect(new Set(editar.map((h) => h.grupo)).size).toBe(5);
   expect(editar.filter((h) => h.principal).map((h) => h.id)).toEqual(["guardarEditado"]);
+});
+
+test("la pestaña Convertir: a Word, a imágenes, a texto y, destacada, a PDF (etapa 6)", () => {
+  const convertir = PESTANAS_CINTA.find((p) => p.id === "convertir")!.herramientas;
+  expect(convertir).toEqual([
+    { id: "aWord", grupo: 0 },
+    { id: "aImagenes", grupo: 0 },
+    { id: "aTexto", grupo: 0 },
+    { id: "aPdf", grupo: 1, principal: true },
+  ]);
 });

@@ -22,13 +22,9 @@ test("cada herramienta y grupo tiene textos en es y en", () => {
   }
 });
 
-test("las de etapas futuras se muestran «próximamente»; firmar y editar ya están", () => {
-  const disponibles = todas.filter((h) => !h.proximamente).map((h) => h.id);
-  expect(disponibles).toEqual([
-    "abrir", "imprimir", "juntar", "organizar", "separar", "extraer", "rotar", "firmaDibujada", "timbre", "firmaDigital",
-    "editarTexto", "agregarTexto", "anotar",
-  ]);
+test("todas las herramientas están disponibles (convertir llegó en la etapa 6)", () => {
+  expect(todas.filter((h) => h.proximamente)).toEqual([]);
   expect(GRUPOS.map((g) => g.id)).toEqual(["leer", "organizar", "firmar", "editar", "convertir"]);
-  expect(todas.filter((h) => h.proximamente).map((h) => h.id)).toEqual(["aWord", "aPdf"]);
-  expect(GRUPOS.filter(grupoProximamente).map((g) => g.id)).toEqual(["convertir"]);
+  expect(GRUPOS.filter(grupoProximamente)).toEqual([]);
+  expect(GRUPOS.find((g) => g.id === "convertir")!.herramientas.map((h) => h.id)).toEqual(["aWord", "aImagenes", "aTexto", "aPdf"]);
 });

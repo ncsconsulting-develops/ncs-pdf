@@ -18,7 +18,9 @@ export type IdHerramientaCinta =
   | "verificarFirmas" | "firmaDigital"
   // Editar (etapa 5)
   | "agregarTexto" | "editarTexto" | "tapar" | "resaltar" | "subrayar" | "tachar" | "rectangulo" | "linea" | "flecha" | "lapiz" | "nota"
-  | "deshacerEdicion" | "rehacerEdicion" | "guardarEditado";
+  | "deshacerEdicion" | "rehacerEdicion" | "guardarEditado"
+  // Convertir (etapa 6)
+  | "aWord" | "aImagenes" | "aTexto" | "aPdf";
 
 export interface HerramientaCinta {
   id: IdHerramientaCinta;
@@ -69,6 +71,11 @@ export const PESTANAS_CINTA: PestanaCinta[] = [
       ...g(3, "deshacerEdicion", "rehacerEdicion"),
       { id: "guardarEditado", grupo: 4, principal: true },
     ],
+  },
+  {
+    // El documento se muestra para leer (`modoDePestana`); «A PDF» no usa el documento abierto.
+    id: "convertir",
+    herramientas: [...g(0, "aWord", "aImagenes", "aTexto"), { id: "aPdf", grupo: 1, principal: true }],
   },
 ];
 
