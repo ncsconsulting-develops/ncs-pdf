@@ -38,5 +38,5 @@ test("con cambios: si no acepta, no reinicia", async () => {
 });
 
 test("sin la app montada no hace nada", async () => {
-  await expect(pedirReinicio("idioma")).resolves.toBeUndefined();
+  await expect(pedirReinicio("idioma")).resolves.toBe(false);
 });

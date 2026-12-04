@@ -34,7 +34,9 @@ import { Cinta, type EstadoHerramientas } from "./cinta/Cinta";
 import { CLAVE_CINTA, leerCinta, pestanaDeModo, type IdHerramientaCinta, type IdPestanaCinta } from "./cinta/definicion";
 import { idioma } from "./i18n";
 import { CLAVE_IDIOMA, leerPreferencia, resolverIdioma, type PreferenciaIdioma } from "./idioma";
-import { pedirReinicio, registrarReinicio } from "./reinicio";
+import { hayCambiosSinGuardar, pedirReinicio, registrarReinicio } from "./reinicio";
+import { DialogoActualizacion } from "./actualizar/DialogoActualizacion";
+import { usarActualizar } from "./actualizar/usarActualizar";
 import { BarraPropiedades } from "./firmar/BarraPropiedades";
 import { CapaFirmas } from "./firmar/CapaFirmas";
 import { ANCHO_INICIAL, encajar, enPunto, escalar, girarCaja, mover, type Caja } from "./firmar/colocar";
@@ -119,15 +121,24 @@ export function App() {
   useEffect(
     () =>
       registrarReinicio({
-        hayCambios: () => estadoRef.current.pestanas.some(conCambios),
+        hayCambios: () => hayCambiosSinGuardar(estadoRef.current.pestanas),
         confirmar,
         reiniciar: async () => {
           await api.marcarCambios(false).catch(() => {});
-          await relaunch();
+          try {
+            await relaunch();
+          } catch (e) {
+            // No se reinició: el proceso tiene que volver a frenar ⌘Q si hay cambios sin guardar.
+            await api.marcarCambios(hayCambiosSinGuardar(estadoRef.current.pestanas)).catch(() => {});
+            throw e;
+          }
         },
       }),
     [confirmar],
   );
+
+  // Actualizaciones firmadas: búsqueda automática (se puede apagar en «Acerca de») y a mano desde el menú.
+  const actualizar = usarActualizar();
 
   // Idioma elegido en el menú (se aplica al volver a abrir la app).
   const [prefIdioma, setPrefIdioma] = useState<PreferenciaIdioma>(() => leerPreferencia(localStorage.getItem(CLAVE_IDIOMA)));
@@ -1114,6 +1125,7 @@ export function App() {
   const acciones = useRef<Record<IdMenu, () => void>>(null!);
   acciones.current = {
     acerca: () => setAcercaDe(true),
+    buscarActualizaciones: () => actualizar.buscarAMano(),
     idiomaSistema: () => elegirIdioma("sistema"),
     idiomaEs: () => elegirIdioma("es"),
     idiomaEn: () => elegirIdioma("en"),
@@ -1927,7 +1939,14 @@ export function App() {
           />
         );
       })()}
-      {acercaDe && <AcercaDe onCerrar={() => setAcercaDe(false)} />}
+      {acercaDe && (
+        <AcercaDe
+          onCerrar={() => setAcercaDe(false)}
+          automatica={actualizar.automatica}
+          onAutomatica={actualizar.setAutomatica}
+          onBuscar={actualizar.buscarAMano}
+        />
+      )}
       {separando && estado.pestanas.find((p) => p.clave === separando)?.organizar && (
         <DialogoSeparar
           total={estado.pestanas.find((p) => p.clave === separando)!.organizar!.paginas.length}
@@ -2001,6 +2020,14 @@ export function App() {
         />
       )}
       {convertir.dialogos}
+      {actualizar.vista && (
+        <DialogoActualizacion
+          vista={actualizar.vista}
+          onInstalar={actualizar.instalar}
+          onMasTarde={actualizar.masTarde}
+          onCerrarMensaje={actualizar.cerrarMensaje}
+        />
+      )}
       {confirmacion && (
         <DialogoConfirmar
           {...confirmacion}

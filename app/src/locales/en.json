@@ -91,7 +91,9 @@
     "licencia": "Free software licensed under the GNU AGPL-3.0 or later. You're free to use, study, modify, and share it.",
     "codigo": "Source code",
     "terceros": "Third-party components",
-    "cerrar": "Close"
+    "cerrar": "Close",
+    "buscar": "Check for updates",
+    "automatica": "Check for updates at startup"
   },
   "menu": {
     "acerca": "About NCS PDF",
@@ -144,7 +146,8 @@
     "idioma": "Language",
     "idiomaSistema": "System",
     "idiomaEs": "Español",
-    "idiomaEn": "English"
+    "idiomaEn": "English",
+    "buscarActualizaciones": "Check for Updates…"
   },
   "organizar": {
     "barra": "Tools for organizing pages",
@@ -864,5 +867,20 @@
     "conCambios": "You have unsaved changes. If you restart now, they'll be lost. Restart anyway?",
     "reiniciar": "Restart",
     "cancelar": "Cancel"
+  },
+  "actualizar": {
+    "titulo": "A new version of NCS PDF is available",
+    "version": "Version {version}.",
+    "versionFecha": "Version {version}, released {fecha}.",
+    "instalar": "Install and restart",
+    "masTarde": "Later",
+    "bajando": "Downloading the update…",
+    "bajandoPorcentaje": "Downloading the update… {n}%",
+    "tituloBuscar": "Check for updates",
+    "alDia": "NCS PDF is up to date (version {version})",
+    "error": "Couldn't check for updates: {motivo}",
+    "errorInstalar": "Couldn't install the update: {motivo}",
+    "alSalir": "The new version is already installed. It'll be used the next time you open NCS PDF.",
+    "aceptar": "OK"
   }
 }

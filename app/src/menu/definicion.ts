@@ -3,7 +3,7 @@
 import type { PreferenciaIdioma } from "../idioma";
 
 export type IdMenu =
-  | "acerca" | "idiomaSistema" | "idiomaEs" | "idiomaEn" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
+  | "acerca" | "buscarActualizaciones" | "idiomaSistema" | "idiomaEs" | "idiomaEn" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
   | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar" | "salir"
   | "cintaInicio" | "cintaFirmar" | "dibujarFirma" | "importarFirma" | "lugaresFirma" | "guardarFirmado"
   | "firmaDigital" | "verificarFirmas"
@@ -44,6 +44,7 @@ export function definicionMenu(t: T, idioma: PreferenciaIdioma = "sistema"): Sub
             { id: "idiomaEn", texto: t("menu.idiomaEn"), marcado: idioma === "en" },
           ],
         },
+        { id: "buscarActualizaciones", texto: t("menu.buscarActualizaciones") },
         { predef: "Separator" },
         { predef: "Services" },
         { predef: "Separator" },

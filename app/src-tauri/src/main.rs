@@ -2,6 +2,8 @@
 // Copyright (C) 2026 NCS Developer
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod actualizador;
 mod comandos;
 mod convertir;
 mod firma_digital;
@@ -23,6 +25,8 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         // Reiniciar la app (al cambiar el idioma o después de actualizar).
         .plugin(tauri_plugin_process::init())
+        // Actualizaciones firmadas con la clave propia (pubkey y dirección en tauri.conf.json → plugins.updater).
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Engine::start())
         .manage(HayCambios::default())
         .manage(convertir::Conversion::default())

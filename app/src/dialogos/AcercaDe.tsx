@@ -8,7 +8,15 @@ import { t } from "../i18n";
 
 export const URL_CODIGO = "https://github.com/ncsconsulting-develops/ncs-pdf";
 
-export function AcercaDe({ onCerrar }: { onCerrar: () => void }) {
+interface Props {
+  onCerrar: () => void;
+  /** Buscar actualizaciones al abrir (preferencia). */
+  automatica: boolean;
+  onAutomatica: (si: boolean) => void;
+  onBuscar: () => void;
+}
+
+export function AcercaDe({ onCerrar, automatica, onAutomatica, onBuscar }: Props) {
   const [version, setVersion] = useState("");
   const [verTerceros, setVerTerceros] = useState(false);
   const cerrarRef = useRef<HTMLButtonElement>(null);
@@ -40,6 +48,13 @@ export function AcercaDe({ onCerrar }: { onCerrar: () => void }) {
             {t("acerca.terceros")}
           </button>
         </p>
+        <p>
+          <button onClick={onBuscar}>{t("acerca.buscar")}</button>
+        </p>
+        <label className="casilla">
+          <input type="checkbox" checked={automatica} onChange={(e) => onAutomatica(e.target.checked)} />
+          {t("acerca.automatica")}
+        </label>
         {verTerceros && (
           <pre className="avisos" tabIndex={0}>
             {avisos}

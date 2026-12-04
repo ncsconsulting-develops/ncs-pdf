@@ -2,6 +2,10 @@
 // Copyright (C) 2026 NCS Developer
 import type { Confirmacion } from "./dialogos/DialogoConfirmar";
 import { t } from "./i18n";
+import { conCambios, type Pestana } from "./pestanas/estado";
+
+/** ¿Alguna pestaña tiene cambios sin guardar? (La misma regla que «Salir».) */
+export const hayCambiosSinGuardar = (pestanas: readonly Pestana[]): boolean => pestanas.some(conCambios);
 
 /** Lo que `pedirReinicio` necesita de la app (la registra `App` al montarse). */
 export interface DependenciasReinicio {
@@ -25,11 +29,11 @@ export function registrarReinicio(d: DependenciasReinicio): () => void {
 
 /**
  * Reinicia NCS PDF (para cambiar el idioma o terminar una actualización). Con pestañas con cambios sin guardar,
- * antes pregunta, como al salir; si el usuario no acepta, no hace nada.
+ * antes pregunta, como al salir; si el usuario no acepta, no hace nada. Devuelve si se pidió el reinicio.
  */
-export async function pedirReinicio(motivo: "idioma" | "actualizacion"): Promise<void> {
+export async function pedirReinicio(motivo: "idioma" | "actualizacion"): Promise<boolean> {
   const d = deps;
-  if (!d) return;
+  if (!d) return false;
   if (d.hayCambios()) {
     const si = await d.confirmar({
       titulo: t(`reinicio.titulo.${motivo}`),
@@ -38,7 +42,8 @@ export async function pedirReinicio(motivo: "idioma" | "actualizacion"): Promise
       cancelar: t("reinicio.cancelar"),
       peligro: true,
     });
-    if (!si) return;
+    if (!si) return false;
   }
   await d.reiniciar();
+  return true;
 }

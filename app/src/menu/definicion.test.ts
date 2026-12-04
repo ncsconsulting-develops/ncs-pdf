@@ -114,3 +114,13 @@ for (const [nombre, dic] of [["es", es], ["en", en]] as const) {
     for (const k of ["idioma", "idiomaSistema", "idiomaEs", "idiomaEn"]) expect(plano[`menu.${k}`], k).toBeTruthy();
   });
 }
+
+test("buscar actualizaciones: en el menú de la app, después del idioma, con texto en es y en", () => {
+  const app = definicionMenu((k) => k)[0];
+  const i = app.items.findIndex((x) => "titulo" in x && x.titulo === "menu.idioma");
+  const item = app.items[i + 1];
+  expect(item && "id" in item && item.id).toBe("buscarActualizaciones");
+  expect((item as Item).texto).toBe("menu.buscarActualizaciones");
+  expect(aplanar(es)["menu.buscarActualizaciones"]).toBe("Buscar actualizaciones…");
+  expect(aplanar(en)["menu.buscarActualizaciones"]).toBeTruthy();
+});
