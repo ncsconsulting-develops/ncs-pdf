@@ -8,6 +8,7 @@
 //! La escritura de las ediciones está en [`aplicar`] (contenido de las páginas) y [`marcas`] (anotaciones).
 
 pub(crate) mod aplicar;
+mod etiquetas;
 mod marcas;
 
 use crate::fuente_original::{self, Codificador};

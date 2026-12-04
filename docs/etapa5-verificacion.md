@@ -39,19 +39,30 @@ imagen, y agrega resaltado, subrayado, tachado, rectángulo, flecha, trazo y not
 | Vínculo | La anotación `/Link` sigue (y no queda ninguna `/Redact`) |
 | Tamaño | 62 KB → 111 KB (Noto Sans y Serif incrustadas y la imagen tapada rehecha). Antes de la corrección de abajo, 189 KB |
 
-**PDF etiquetados (`/ActualText` y `/Alt`)** — riesgo anotado al planear, revisado con variantes de la muestra:
+**PDF etiquetados (`/ActualText` y `/Alt`)** — riesgo anotado al planear, revisado con variantes de la muestra
+(`muestra-alt.pdf`: `/ActualText` en el contenido y en la estructura, `/Alt` en la figura; `muestra-actualtext-igual.pdf`:
+`/ActualText` de la estructura igual al texto). Antes de corregirlo:
 
 - `/ActualText` en el **árbol de estructura** de un texto que se tapa: si no coincide con el texto de la página, MuPDF
-  lo quita entero (bien). Si coincide, MuPDF lo recorta, **pero por un error suyo** escribe la versión recortada en
-  `/Alt` y deja el `/ActualText` original, con el número tapado (`pdf-op-filter.c`, `update_mcid`).
-- `/ActualText` **escrito en el contenido de la página** (`/Span <</MCID 13 /ActualText (…)>> BDC`): MuPDF no lo
-  toca. El texto se borra, pero el `/ActualText` queda y `pdftotext` lo muestra.
-- `/Alt` de una **figura tapada por completo**: queda (la imagen sí queda en blanco).
+  lo quita entero. Si coincide, MuPDF lo recorta, **pero por un error suyo** escribe la versión recortada en `/Alt` y
+  deja el `/ActualText` original, con el número tapado (`pdf-op-filter.c`, `update_mcid`).
+- `/ActualText` **escrito en el contenido de la página** (`/Span <</MCID 13 /ActualText (…)>> BDC`) o en
+  `/Properties`: MuPDF no lo toca. El texto se borraba, pero el `/ActualText` quedaba y `pdftotext` lo mostraba.
+- `/Alt` de una **figura tapada por completo**: quedaba (la imagen sí queda en blanco).
 
-Esto contradice «lo tapado no queda en el archivo» para PDF etiquetados con esos datos. LibreOffice no los escribe
-(su PDF etiquetado de la muestra no tiene ni `/ActualText` ni `/Alt`); Word y Acrobat a veces sí. No es una corrección
-trivial (hay que recorrer el contenido de la página y el árbol de estructura, o corregir MuPDF), así que queda
-documentado aquí y en `docs/ideas-1.1.md` como lo primero que conviene resolver.
+**Corregido** (`editar/etiquetas.rs`): en cada página con una tapa que borra o un párrafo editado, después de la
+redacción se quitan `/ActualText`, `/Alt` y `/E` de **toda la página**: de los diccionarios de propiedades del
+contenido (`BDC`/`DP`, con un lector del contenido que respeta cadenas, comentarios e imágenes en línea; el contenido
+limpio va en un flujo nuevo), de `/Properties` y de los elementos de estructura con contenido en ella (por
+`/StructParents` y por el `/StructParent` de sus anotaciones) y sus ancestros. Saber qué parte del contenido marcado
+cae bajo la tapa pediría seguir cada carácter; por eso se quita de toda la página: **se pierde el texto alternativo de
+esa página** (accesibilidad) a cambio de no filtrar lo borrado. Las otras páginas conservan el suyo. Pruebas:
+`tapar_borra_texto_alternativo_de_pdf_etiquetado`, `tapar_parte_borra_texto_alternativo_de_pdf_etiquetado` (el caso
+del error de MuPDF) y `editar_bloque_borra_texto_alternativo_de_pdf_etiquetado`, con un PDF etiquetado de dos páginas:
+el número y los textos alternativos de la página tocada no están ni en `pdftotext` ni en los bytes descomprimidos, y
+los de la otra página siguen. Con las variantes de LibreOffice: `qpdf --check` OK; en la copia editada, 0 apariciones de
+«0042», `/ActualText` y `/Alt` (descomprimida) y `pdftotext` sin el número. Queda fuera: texto alternativo dentro de
+un XObject de formulario de la página (raro; anotado en las ideas).
 
 ### App empaquetada
 
@@ -85,6 +96,9 @@ activó la ventana): sirven para ver la interfaz, no para juzgar el arrastre. Es
 1. **La copia editada se guardaba sin comprimir** lo nuevo (letras incluidas, contenido rehecho de la página, imagen
    tapada): la muestra pasaba de 62 KB a 189 KB. Ahora se escribe comprimido (111 KB). Prueba
    `copia_editada_comprimida` (falló antes: la tabla `glyf` de la Noto se veía en el archivo).
+2. **Lo tapado o editado seguía en el texto alternativo de PDF etiquetados** (ver arriba). Las pruebas de la tapa
+   fallaron antes de la corrección («0042» y «SECRETO-…» en el texto extraído); la del párrafo editado ya pasaba
+   (MuPDF quitaba ese `/Alt`) y queda como resguardo.
 
 ## Falta probar a mano
 
@@ -136,6 +150,9 @@ activó la ventana): sirven para ver la interfaz, no para juzgar el arrastre. Es
   tapas se dibujan en el orden en que se guardan; arrastrar marcas con el puntero; Intro y Esc respetan los botones
   con foco.
 - **Copia comprimida** (corrección de esta verificación).
+- **PDF etiquetados**: en una página tapada o con un párrafo editado se quita todo su texto alternativo (`/ActualText`,
+  `/Alt`, `/E`) del contenido, de `/Properties` y de la estructura; las demás páginas lo conservan (corrección de esta
+  verificación; se pierde accesibilidad en esa página).
 - **TDD**: en el motor las pruebas se escribieron primero y fallaron; en la interfaz, prueba y código en el mismo paso
   en varios casos.
 
@@ -148,8 +165,7 @@ con el archivo descomprimido) y menores (anotación nula en `/Annots`, prueba co
 Corregidos los 13 en 851605c; la nueva revisión salió limpia.
 
 **Menores que quedan pendientes** (también en `docs/ideas-1.1.md`):
-- `/ActualText` en el contenido de la página y `/Alt` de figuras tapadas (ver arriba), y el error de MuPDF con el
-  `/ActualText` del árbol de estructura.
+- Texto alternativo dentro de un XObject de formulario de una página tapada (lo de la página y la estructura ya se quita).
 - Espacios al principio de un párrafo que además desborda: la vista previa y el motor pueden cortar distinto.
 - Anotaciones vaciadas sin `/Rect` siguen referidas desde el árbol de estructura (`/OBJR`).
 - Respuestas (`/IRT`) en otras páginas a una anotación tapada conservan su propio texto.

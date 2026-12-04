@@ -66,7 +66,8 @@ marcas (resaltar, subrayar, tachar, rectángulo, línea, flecha, lápiz y notas)
   Times o Courier) y un aviso. Para lo nuevo: Helvetica, Times, Courier, Noto Sans o Noto Serif (estas dos se
   incrustan). Un párrafo editado queda con un solo estilo (el que más usa).
 - **Tapar borra de verdad**: el texto, las imágenes (sus píxeles), los trazos cubiertos, las notas y los campos de
-  formulario que quedan debajo se quitan del archivo; copiar o buscar en la copia ya no los encuentra. Con
+  formulario que quedan debajo se quitan del archivo; copiar o buscar en la copia ya no los encuentra. En un PDF
+  etiquetado (accesible) también se quita el texto alternativo de esa página. Con
   **«Solo cubrir»** el rectángulo solo tapa: el contenido sigue en el archivo y otro programa puede copiarlo o quitar
   el rectángulo (la app lo advierte antes de guardar).
 - **Marcas** como anotaciones estándar, que Acrobat y Vista Previa muestran y permiten editar.

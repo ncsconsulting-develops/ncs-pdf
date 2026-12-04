@@ -490,6 +490,7 @@ fn escribir_pagina(
         line_art: PdfRedactLineArtMethod::RemoveIfCovered,
         text: PdfRedactTextMethod::Remove,
     };
+    let redacta = !borrar.is_empty() || !bloques.is_empty();
     redactar(pdf, p, borrar, todo)?;
     // 2. Bloques editados: solo el texto, por franjas.
     let solo_texto = PdfRedactOptions {
@@ -520,6 +521,11 @@ fn escribir_pagina(
             Some(a) => pagina.dict_put("Annots", a)?,
             None => pagina.dict_delete("Annots")?,
         }
+    }
+
+    // El texto alternativo de un PDF etiquetado repetiría lo tapado o el texto viejo.
+    if redacta {
+        super::etiquetas::limpiar_pagina(pdf, p)?;
     }
 
     // 3. El flujo nuevo, en coordenadas de vista.

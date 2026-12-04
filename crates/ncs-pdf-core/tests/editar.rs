@@ -812,6 +812,60 @@ fn tapar_borra_respuestas_y_estructura() {
     assert_eq!(anots.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["Text"]);
 }
 
+/// Lo que no debe quedar del texto tapado o editado en un PDF etiquetado: el número, y el texto alternativo escrito en
+/// el contenido, en `/Properties` y en el árbol de estructura de esa página.
+const SECRETOS_ETIQUETADO: [&str; 5] = ["0042-7781-9930", "SECRETO-EN-CONTENIDO", "SECRETO-EN-PROPIEDADES", "EXPANSION-SECRETA", "Alternativo de la hoja uno"];
+/// La otra página no se toca: su texto alternativo sigue.
+const CONTROL_ETIQUETADO: [&str; 3] = ["ALT-CONTENIDO-HOJA-DOS", "ALT-ESTRUCTURA-HOJA-DOS", "AT-ESTRUCTURA-HOJA-DOS"];
+
+/// La otra página conserva su texto alternativo.
+fn control_etiquetado(salida: &Path) {
+    if let Some(b) = descomprimido(salida) {
+        for c in CONTROL_ETIQUETADO {
+            assert_eq!(contar(&b, c.as_bytes()), 1, "«{c}» de la otra página debía seguir");
+        }
+    }
+}
+
+#[test]
+fn tapar_borra_texto_alternativo_de_pdf_etiquetado() {
+    let bytes = pdf_etiquetado();
+    for s in SECRETOS_ETIQUETADO.iter().chain(&CONTROL_ETIQUETADO) {
+        assert!(contar(&bytes, s.as_bytes()) > 0, "{s}");
+    }
+    // «Cuenta 0042-7781-9930» en PDF y 730: vista y 112.
+    let tapa = Tapa { pagina: 0, rect: rect(60.0, 95.0, 300.0, 120.0), color: [255, 255, 255], borrar: true };
+    let (_d, salida, r) = editar(&bytes, Ediciones { tapas: vec![tapa], ..Default::default() });
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto publico", "Otro"], &["0042", "SECRETO"]);
+    sin_rastro(&salida, &SECRETOS_ETIQUETADO);
+    control_etiquetado(&salida);
+}
+
+/// Tapar solo el número: MuPDF recorta el `/ActualText` de la estructura, pero escribe el recorte en `/Alt` y deja el
+/// original con el número.
+#[test]
+fn tapar_parte_borra_texto_alternativo_de_pdf_etiquetado() {
+    let tapa = Tapa { pagina: 0, rect: rect(112.0, 95.0, 300.0, 120.0), color: [255, 255, 255], borrar: true };
+    let (_d, salida, r) = editar(&pdf_etiquetado(), Ediciones { tapas: vec![tapa], ..Default::default() });
+    r.unwrap();
+    comprobar_texto(&salida, &["Cuenta", "Texto publico"], &["0042", "SECRETO"]);
+    sin_rastro(&salida, &SECRETOS_ETIQUETADO);
+    control_etiquetado(&salida);
+}
+
+/// El texto alternativo del párrafo editado (aquí `/Alt` de su elemento de estructura) tampoco queda.
+#[test]
+fn editar_bloque_borra_texto_alternativo_de_pdf_etiquetado() {
+    let bytes = pdf_etiquetado();
+    let b = bloque(&bloques(&bytes), "Texto publico");
+    let (_d, salida, r) = editar(&bytes, Ediciones { bloques: vec![reescribir(&b, "Texto editado")], ..Default::default() });
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto editado"], &["publico"]);
+    sin_rastro(&salida, &["Texto publico", "Alternativo de la hoja uno"]);
+    control_etiquetado(&salida);
+}
+
 #[test]
 fn tapar_con_anotacion_ilegible() {
     // Una entrada nula y una referencia a un objeto que no existe en /Annots: se saltan (no son un error).

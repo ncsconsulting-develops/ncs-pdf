@@ -19,7 +19,8 @@ Se revisan al cerrar cada etapa; Nico decide si alguna sube.
 | 2026-12-04 | Análisis fino de los cambios posteriores a una firma (qué objetos cambiaron, como pyHanko) en vez de contar revisiones. | Pendiente |
 | 2026-12-04 | Verificar la revocación al validar (con permiso del usuario para usar la red). | Pendiente |
 | 2026-12-04 | Firma digital visible con una firma colocada girada: hoy la apariencia de la firma digital se dibuja derecha (se ignora el giro). | Pendiente |
-| 2026-12-04 | Tapar y editar en PDF etiquetados: quitar también el `/ActualText` escrito en el contenido de la página (`/Span <</ActualText (…)>> BDC`) y el `/Alt` de una figura tapada por completo. Hoy MuPDF solo corrige los del árbol de estructura, y con un error: el `/ActualText` recortado lo escribe en `/Alt` y deja el original (ver `docs/etapa5-verificacion.md`). | Pendiente |
+| 2026-12-04 | Tapar y editar en PDF etiquetados: quitar también el `/ActualText`/`/Alt`/`/E` del contenido, de `/Properties` y de la estructura (MuPDF solo corregía la estructura, con un error). | Hecho (etapa 5): se quita de toda la página tocada (se pierde su texto alternativo) |
+| 2026-12-04 | Quitar el texto alternativo solo de lo que cae bajo la tapa (hoy, de toda la página tocada) y también dentro de los XObject de formulario. | Pendiente |
 | 2026-12-04 | Editar un PDF con firmas digitales haciendo una «copia sin firmas» (hoy solo se le agregan marcas). | Pendiente |
 | 2026-12-04 | Letras compatibles en métricas (Carlito por Calibri, Liberation por Arial/Times New Roman) cuando la letra original de un párrafo no sirve, en vez de Helvetica/Times/Courier. | Pendiente |
 | 2026-12-04 | Letras con todo Unicode (Identity-H) para escribir lo que WinAnsi no tiene (hoy sale «?», con aviso previo). | Pendiente |

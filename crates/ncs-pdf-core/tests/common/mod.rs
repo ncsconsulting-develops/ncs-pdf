@@ -589,3 +589,32 @@ pub fn pdffonts(ruta: &std::path::Path) -> Option<String> {
     let out = std::process::Command::new(exe).arg(ruta).output().ok()?;
     Some(String::from_utf8_lossy(&out.stdout).into_owned())
 }
+
+/// PDF etiquetado de dos páginas con texto alternativo por todos lados (A4). Página 0: «Cuenta 0042-7781-9930» en
+/// (72, 730) marcado con `/ActualText` en el contenido y en su elemento de estructura (igual al texto, el caso en que
+/// MuPDF lo recorta), «Texto publico» en (72, 600) y «Otro» en (72, 500) con sus propiedades en `/Properties` y una
+/// expansión `/E`. Página 1: «Hoja dos», una figura con `/Alt` y `/ActualText` en el contenido y en la estructura
+/// (control: nadie la toca).
+pub fn pdf_etiquetado() -> Vec<u8> {
+    let objs: Vec<Vec<u8>> = vec![
+        b"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 9 0 R /MarkInfo << /Marked true >> >>".to_vec(),
+        b"<< /Type /Pages /Count 2 /Kids [4 0 R 6 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> /Properties << /Pr0 13 0 R >> >> /Contents 5 0 R /StructParents 0 >>".to_vec(),
+        flujo(
+            "/Span <</MCID 0 /ActualText (Cuenta SECRETO-EN-CONTENIDO 0042-7781-9930)>> BDC BT /F1 12 Tf 72 730 Td (Cuenta 0042-7781-9930) Tj ET EMC \
+             /P <</MCID 1>> BDC BT /F1 12 Tf 72 600 Td (Texto publico) Tj ET EMC \
+             /Span /Pr0 BDC BT /F1 12 Tf 72 500 Td (Otro) Tj ET EMC",
+        ),
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R /StructParents 1 >>".to_vec(),
+        flujo("/Figure <</MCID 0 /Alt (ALT-CONTENIDO-HOJA-DOS)>> BDC BT /F1 12 Tf 72 730 Td (Hoja dos) Tj ET EMC"),
+        b"<< >>".to_vec(),
+        b"<< /Type /StructTreeRoot /K [10 0 R 11 0 R 12 0 R 14 0 R] /ParentTree << /Nums [0 [10 0 R 11 0 R 12 0 R] 1 [14 0 R]] >> /ParentTreeNextKey 2 >>".to_vec(),
+        b"<< /Type /StructElem /S /Span /P 9 0 R /Pg 4 0 R /K 0 /ActualText (Cuenta 0042-7781-9930) >>".to_vec(),
+        b"<< /Type /StructElem /S /P /P 9 0 R /Pg 4 0 R /K 1 /Alt (Alternativo de la hoja uno) >>".to_vec(),
+        b"<< /Type /StructElem /S /Span /P 9 0 R /Pg 4 0 R /K 2 /E (EXPANSION-SECRETA) >>".to_vec(),
+        b"<< /MCID 2 /ActualText (SECRETO-EN-PROPIEDADES) >>".to_vec(),
+        b"<< /Type /StructElem /S /Figure /P 9 0 R /Pg 6 0 R /K 0 /Alt (ALT-ESTRUCTURA-HOJA-DOS) /ActualText (AT-ESTRUCTURA-HOJA-DOS) >>".to_vec(),
+    ];
+    armar_pdf(&objs, 1, "")
+}
