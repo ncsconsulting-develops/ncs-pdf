@@ -63,6 +63,9 @@ impl Codificador {
         }
         let defecto = numero(&desc, "DW").unwrap_or(1000.0);
         let anchos = desc.get_dict("W").ok().flatten().map(|w| leer_w(&w)).unwrap_or_default();
+        if codigos.is_empty() {
+            return None;
+        }
         Some(Codificador { codigos, dos_bytes: true, anchos, defecto })
     }
 
@@ -71,7 +74,8 @@ impl Codificador {
         let con_tounicode = match tounicode(fuente) {
             Some(tu) => {
                 for (cod, n, c) in tu {
-                    if n == 1 {
+                    // Algunos CMaps de simples escriben el origen con dos bytes (`<0041>`): vale si cabe en uno.
+                    if n == 1 || (n == 2 && cod < 256) {
                         codigos.entry(c).or_insert(cod);
                     }
                 }
@@ -120,6 +124,9 @@ impl Codificador {
                 let w = letra.encode_character(*c as i32).and_then(|g| letra.advance_glyph(g)).unwrap_or(0.0);
                 anchos.insert(*cod, w * 1000.0);
             }
+        }
+        if codigos.is_empty() {
+            return None;
         }
         Some(Codificador { codigos, dos_bytes: false, anchos, defecto })
     }
@@ -556,6 +563,22 @@ endcmap CMapName currentdict /CMap defineresource pop end end";
         assert!((c.ancho("A", 1000.0) - 667.0).abs() < 1.5);
         // Otra sin incrustar y sin /Widths: no se sabe medir.
         let f = fuente(&mut doc, "<< /Type /Font /Subtype /TrueType /BaseFont /Calibri /Encoding /WinAnsiEncoding >>", None);
+        assert!(Codificador::desde_objeto(&f).is_none());
+    }
+
+    #[test]
+    fn sin_codigos_utiles_no_se_reutiliza() {
+        let mut doc = PdfDocument::new();
+        // Simple con ToUnicode de origen de 2 bytes: vale si el código cabe en un byte.
+        let f = fuente(&mut doc, "<< /Type /Font /Subtype /TrueType /BaseFont /A /FirstChar 65 /LastChar 66 /Widths [500 600] >>", Some("2 beginbfchar <0041> <0048> <0142> <006F> endbfchar"));
+        let c = Codificador::desde_objeto(&f).unwrap();
+        assert_eq!(c.disponibles(), "H");
+        assert_eq!(c.codigos("H"), Some(vec![0x41]));
+        // Simple sin ningún código de un byte: no se reutiliza.
+        let f = fuente(&mut doc, "<< /Type /Font /Subtype /TrueType /BaseFont /A /FirstChar 65 /LastChar 66 /Widths [500 600] >>", Some("1 beginbfchar <0142> <006F> endbfchar"));
+        assert!(Codificador::desde_objeto(&f).is_none());
+        // Identity-H con ToUnicode de un byte: no se reutiliza.
+        let f = fuente(&mut doc, "<< /Type /Font /Subtype /Type0 /BaseFont /F /Encoding /Identity-H /DescendantFonts [ << /Subtype /CIDFontType2 >> ] >>", Some("1 beginbfchar <41> <0048> endbfchar"));
         assert!(Codificador::desde_objeto(&f).is_none());
     }
 

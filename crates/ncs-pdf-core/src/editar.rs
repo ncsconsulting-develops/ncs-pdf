@@ -10,15 +10,13 @@ use crate::fuentes::parecida;
 use crate::{Alineacion, BloqueTexto, EngineError, LineaTexto, RectPt};
 use mupdf::pdf::PdfDocument;
 use mupdf::text_page::TextBlockType;
-use mupdf::{Colorspace, Matrix, Pixmap, Point, Quad, TextPageFlags};
+use mupdf::{Colorspace, Matrix, Pixmap, Quad, TextPageFlags};
 use std::collections::HashMap;
 
 /// Píxeles por punto del dibujo con que se mira el fondo.
 const ESCALA_FONDO: f32 = 1.0;
 /// Distancia (pt) del borde de afuera que se mira alrededor del rectángulo.
 const MARGEN_FONDO: f32 = 3.0;
-/// Tope de cuadriláteros de una selección.
-const MAX_CUADRILATEROS: usize = 4096;
 
 /// Un carácter del texto estructurado, ya leído.
 struct Car {
@@ -240,46 +238,59 @@ impl Lienzo {
         Ok(Lienzo { pix })
     }
 
-    fn color(&self, x: f32, y: f32) -> Option<[u8; 3]> {
-        let px = (x * ESCALA_FONDO).floor() as i64 - self.pix.x() as i64;
-        let py = (y * ESCALA_FONDO).floor() as i64 - self.pix.y() as i64;
-        if px < 0 || py < 0 || px >= self.pix.width() as i64 || py >= self.pix.height() as i64 {
+    /// Color del píxel (`x`, `y`) del dibujo (índices desde su esquina).
+    fn color(&self, x: i64, y: i64) -> Option<[u8; 3]> {
+        if x < 0 || y < 0 || x >= self.pix.width() as i64 || y >= self.pix.height() as i64 {
             return None;
         }
         let n = self.pix.n() as usize;
-        let i = py as usize * self.pix.stride() as usize + px as usize * n;
+        let i = y as usize * self.pix.stride() as usize + x as usize * n;
         let s = self.pix.samples().get(i..i + 3)?;
         Some([s[0], s[1], s[2]])
     }
 
-    /// El color más común en el borde de afuera de `r` (a `MARGEN_FONDO` puntos); blanco si cae fuera de la página.
+    /// El color más común en el borde de afuera de `r` (a `MARGEN_FONDO` puntos), contando solo lo que cae dentro
+    /// de la página; blanco si nada cae dentro o si `r` no es finito.
     fn fondo(&self, r: &RectPt) -> [u8; 3] {
-        let (x0, y0, x1, y1) = (r.x0 - MARGEN_FONDO, r.y0 - MARGEN_FONDO, r.x1 + MARGEN_FONDO, r.y1 + MARGEN_FONDO);
-        let paso = 1.0 / ESCALA_FONDO;
+        const BLANCO: [u8; 3] = [255, 255, 255];
+        if ![r.x0, r.y0, r.x1, r.y1].iter().all(|v| v.is_finite()) {
+            return BLANCO;
+        }
+        // El anillo en píxeles enteros (f64: sin pérdida con coordenadas enormes; `as i64` satura).
+        let px = |v: f32| ((v as f64) * ESCALA_FONDO as f64).floor() as i64;
+        let (ox, oy) = (self.pix.x() as i64, self.pix.y() as i64);
+        let (w, h) = (self.pix.width() as i64, self.pix.height() as i64);
+        let x0 = px(r.x0.min(r.x1) - MARGEN_FONDO).saturating_sub(ox);
+        let x1 = px(r.x0.max(r.x1) + MARGEN_FONDO).saturating_sub(ox);
+        let y0 = px(r.y0.min(r.y1) - MARGEN_FONDO).saturating_sub(oy);
+        let y1 = px(r.y0.max(r.y1) + MARGEN_FONDO).saturating_sub(oy);
         let mut cuentas: HashMap<[u8; 3], u32> = HashMap::new();
-        let mut contar = |x: f32, y: f32| {
+        let mut contar = |x: i64, y: i64| {
             if let Some(c) = self.color(x, y) {
                 *cuentas.entry(c).or_default() += 1;
             }
         };
-        let mut x = x0;
-        while x <= x1 {
-            contar(x, y0);
-            contar(x, y1);
-            x += paso;
+        // Solo la parte de cada lado que cae dentro del dibujo: a lo sumo (ancho + alto) × 2 píxeles.
+        for y in [y0, y1] {
+            if (0..h).contains(&y) {
+                for x in x0.max(0)..=x1.min(w - 1) {
+                    contar(x, y);
+                }
+            }
         }
-        let mut y = y0;
-        while y <= y1 {
-            contar(x0, y);
-            contar(x1, y);
-            y += paso;
+        for x in [x0, x1] {
+            if (0..w).contains(&x) {
+                for y in y0.max(0)..=y1.min(h - 1) {
+                    contar(x, y);
+                }
+            }
         }
         // El más común; a igual cantidad, el más claro (estable).
         cuentas
             .into_iter()
             .max_by_key(|(c, n)| (*n, c.iter().map(|v| *v as u32).sum::<u32>(), *c))
             .map(|(c, _)| c)
-            .unwrap_or([255, 255, 255])
+            .unwrap_or(BLANCO)
     }
 }
 
@@ -288,18 +299,61 @@ pub(crate) fn color_fondo(pdf: &PdfDocument, pagina: u32, rect: &RectPt) -> Resu
     Ok(Lienzo::nuevo(pdf, pagina)?.fondo(rect))
 }
 
-/// Cuadriláteros (vista) del texto seleccionado entre `a` y `b`, como `[ul, ur, ll, lr]` aplanados.
+/// Distancia vertical (pt) a la que un punto alcanza una línea para empezar o terminar una selección (o 3 veces la
+/// altura de la línea, si es mayor): más lejos, no se selecciona nada.
+const ALCANCE_SELECCION: f32 = 36.0;
+
+/// Distancia de un punto a un rectángulo (0 si está adentro).
+fn distancia(p: (f32, f32), r: &RectPt) -> f32 {
+    let dx = (r.x0 - p.0).max(0.0).max(p.0 - r.x1);
+    let dy = (r.y0 - p.1).max(0.0).max(p.1 - r.y1);
+    (dx * dx + dy * dy).sqrt()
+}
+
+/// Cuadriláteros (vista) del texto seleccionado entre `a` y `b`, como `[ul, ur, ll, lr]` aplanados: en orden de
+/// lectura, desde el carácter más cercano a un punto hasta el más cercano al otro, uno por línea.
 pub(crate) fn seleccion(pdf: &PdfDocument, pagina: u32, a: (f32, f32), b: (f32, f32)) -> Result<Vec<[f32; 8]>, EngineError> {
+    if ![a.0, a.1, b.0, b.1].iter().all(|v| v.is_finite()) {
+        return Ok(Vec::new());
+    }
     let page = pdf.load_page(pagina as i32)?;
-    let mut tp = page.to_text_page(TextPageFlags::empty())?;
-    let cero = Point { x: 0.0, y: 0.0 };
-    // MuPDF escribe en `buf` aunque el envoltorio lo pide como `&[Quad]`: con `black_box` el compilador no da por
-    // sabido su contenido y lo lee de la memoria después de la llamada.
-    let buf = std::hint::black_box(vec![Quad::new(cero, cero, cero, cero); MAX_CUADRILATEROS]);
-    let n = tp.highlight_selection(Point { x: a.0, y: a.1 }, Point { x: b.0, y: b.1 }, &buf)?;
-    Ok(buf
-        .iter()
-        .take((n.max(0) as usize).min(MAX_CUADRILATEROS))
-        .map(|q| [q.ul.x, q.ul.y, q.ur.x, q.ur.y, q.ll.x, q.ll.y, q.lr.x, q.lr.y])
-        .collect())
+    let tp = page.to_text_page(TextPageFlags::empty())?;
+    let mut lineas: Vec<Vec<(Quad, RectPt)>> = Vec::new();
+    for bl in tp.blocks() {
+        if bl.r#type() != TextBlockType::Text {
+            continue;
+        }
+        for l in bl.lines() {
+            let cs: Vec<(Quad, RectPt)> = l.chars().map(|c| c.quad()).map(|q| { let r = caja(&q); (q, r) }).collect();
+            if !cs.is_empty() {
+                lineas.push(cs);
+            }
+        }
+    }
+    // La línea más cercana al punto (si le queda a lo sumo a `ALCANCE_SELECCION` en vertical: a los costados de una
+    // línea se alcanza su principio o su final) y, en ella, el carácter más cercano.
+    let cajas: Vec<RectPt> = lineas.iter().map(|l| l.iter().skip(1).fold(l[0].1, |r, c| union(&r, &c.1))).collect();
+    let cercano = |p: (f32, f32)| {
+        let mut mejor: Option<(usize, f32)> = None;
+        for (i, r) in cajas.iter().enumerate() {
+            let dy = (r.y0 - p.1).max(0.0).max(p.1 - r.y1);
+            let d = distancia(p, r);
+            if dy <= ALCANCE_SELECCION.max(3.0 * (r.y1 - r.y0)) && mejor.is_none_or(|(_, m)| d < m) {
+                mejor = Some((i, d));
+            }
+        }
+        let (i, _) = mejor?;
+        let j = (0..lineas[i].len()).min_by(|x, y| distancia(p, &lineas[i][*x].1).total_cmp(&distancia(p, &lineas[i][*y].1)))?;
+        Some((i, j))
+    };
+    let (Some(ia), Some(ib)) = (cercano(a), cercano(b)) else { return Ok(Vec::new()) };
+    let (desde, hasta) = if ia <= ib { (ia, ib) } else { (ib, ia) };
+    let mut out = Vec::new();
+    for (i, l) in lineas.iter().enumerate().take(hasta.0 + 1).skip(desde.0) {
+        let j0 = if i == desde.0 { desde.1 } else { 0 };
+        let j1 = if i == hasta.0 { hasta.1 } else { l.len() - 1 };
+        let (p, u) = (&l[j0].0, &l[j1].0);
+        out.push([p.ul.x, p.ul.y, u.ur.x, u.ur.y, p.ll.x, p.ll.y, u.lr.x, u.lr.y]);
+    }
+    Ok(out)
 }

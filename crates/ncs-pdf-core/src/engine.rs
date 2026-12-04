@@ -231,7 +231,8 @@ impl Engine {
         })
     }
 
-    /// Color de fondo alrededor de `rect` (vista): el más común en su borde de afuera.
+    /// Color de fondo alrededor de `rect` (vista): el más común en su borde de afuera, dentro de la página. Si nada
+    /// cae dentro de la página o `rect` no es finito, blanco.
     pub fn color_fondo(&self, id: DocId, pagina: u32, rect: RectPt) -> Result<[u8; 3], EngineError> {
         self.ejecutar(move |e| {
             let doc = e.doc(id)?;

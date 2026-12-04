@@ -136,6 +136,42 @@ fn seleccion_da_cuadrilateros() {
 }
 
 #[test]
+fn seleccion_de_dos_lineas() {
+    // Líneas base en y = 112 y 126 (vista), desde x = 72; Helvetica 12.
+    let contenido = "BT /F1 12 Tf 72 730 Td (Primera linea de texto) Tj 0 -14 Td (Segunda linea de texto) Tj ET";
+    let (_d, m, id) = abrir(&pdf_una_pagina(contenido, "", "", &[]));
+    let bs = m.bloques_texto(id, 0).unwrap();
+    let (l1, l2) = (bs[0].lineas[0].rect, bs[0].lineas[1].rect);
+    // Desde la mitad de la línea 1 hasta la mitad de la 2, y al revés: lo mismo.
+    for (a, b) in [((150.0, 108.0), (120.0, 122.0)), ((120.0, 122.0), (150.0, 108.0))] {
+        let qs = m.seleccion_texto(id, 0, a, b).unwrap();
+        assert_eq!(qs.len(), 2, "{qs:?}");
+        let (q1, q2) = (qs[0], qs[1]);
+        // Línea 1: del carácter en x = 150 al final de la línea.
+        assert!(q1[0] > 140.0 && q1[0] <= 150.0, "{q1:?}");
+        assert!((q1[2] - l1.x1).abs() < 0.5, "{q1:?} {l1:?}");
+        assert!(q1[1] < 112.0 && q1[5] > 108.0);
+        // Línea 2: del principio al carácter en x = 120.
+        assert!((q2[0] - l2.x0).abs() < 0.5, "{q2:?} {l2:?}");
+        assert!(q2[2] >= 120.0 && q2[2] < 130.0, "{q2:?}");
+        assert!(q2[1] < 126.0 && q2[5] > 122.0);
+    }
+}
+
+#[test]
+fn fondo_lejos_o_invalido_no_cuelga() {
+    let (_d, m, id) = abrir(&pdf_una_pagina("BT /F1 12 Tf 72 730 Td (Hola) Tj ET", "", "", &[]));
+    let inicio = std::time::Instant::now();
+    let lejos = RectPt { x0: 1.0e8, y0: 1.0e8, x1: 1.0e8 + 100.0, y1: 1.0e8 + 50.0 };
+    assert_eq!(m.color_fondo(id, 0, lejos).unwrap(), [255, 255, 255]);
+    let enorme = RectPt { x0: -1.0e9, y0: -1.0e9, x1: 1.0e9, y1: 1.0e9 };
+    assert_eq!(m.color_fondo(id, 0, enorme).unwrap(), [255, 255, 255]);
+    let nan = RectPt { x0: f32::NAN, y0: 0.0, x1: 10.0, y1: f32::INFINITY };
+    assert_eq!(m.color_fondo(id, 0, nan).unwrap(), [255, 255, 255]);
+    assert!(inicio.elapsed().as_secs() < 5);
+}
+
+#[test]
 fn permisos_en_info() {
     // Sin cifrar y sin certificar: todo permitido.
     let (_d, m, id) = abrir(&pdf_con_texto(&["libre"]));
