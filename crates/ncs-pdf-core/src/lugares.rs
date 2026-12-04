@@ -15,8 +15,8 @@ use mupdf::{TextBlockContent, TextPageFlags};
 pub(crate) struct Tramo {
     pub texto: String,
     pub rect: RectPt,
-    /// Guiones bajos (o puntos) seguidos más largos del tramo; `y1` es la línea donde se dibujan.
-    pub guiones: Option<RectPt>,
+    /// Rachas de guiones bajos (o puntos) del tramo, de izquierda a derecha; `y1` es la línea donde se dibujan.
+    pub guiones: Vec<RectPt>,
 }
 
 /// Máximo de caracteres útiles (sin guiones ni dos puntos) de una etiqueta de firma.
@@ -161,7 +161,7 @@ fn armar_tramo(chars: &[(char, RectPt, f32, f32)]) -> Option<Tramo> {
         return None;
     }
     // Racha más larga de '_' (≥ 5) o de '.' / '…' (≥ 10).
-    let mut mejor: Option<(usize, usize)> = None;
+    let mut rachas: Vec<(usize, usize)> = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i].0;
@@ -172,8 +172,8 @@ fn armar_tramo(chars: &[(char, RectPt, f32, f32)]) -> Option<Tramo> {
             }
             let largo = if c == '…' { (j - i) * 3 } else { j - i };
             let minimo = if c == '_' { 5 } else { 10 };
-            if largo >= minimo && mejor.is_none_or(|(a, b)| j - i > b - a) {
-                mejor = Some((i, j));
+            if largo >= minimo {
+                rachas.push((i, j));
             }
             i = j;
         } else {
@@ -184,10 +184,10 @@ fn armar_tramo(chars: &[(char, RectPt, f32, f32)]) -> Option<Tramo> {
         texto: chars.iter().map(|c| c.0).collect(),
         rect,
         // Los guiones se dibujan apenas bajo la línea base: el lugar se apoya ahí, no en el borde de la letra.
-        guiones: mejor.map(|(a, b)| {
+        guiones: rachas.into_iter().map(|(a, b)| {
             let base = chars[a..b].iter().map(|c| c.3).fold(f32::MIN, f32::max);
             RectPt { y1: base + 1.5, ..union(&chars[a..b]) }
-        }),
+        }).collect(),
     })
 }
 
@@ -283,15 +283,26 @@ pub(crate) fn tiene_rut(texto: &str) -> bool {
 pub(crate) fn lugares_de_texto(tramos: &[Tramo], pagina: u32) -> Vec<LugarFirma> {
     let mut out = Vec::new();
     for (k, t) in tramos.iter().enumerate() {
-        if let Some(g) = t.guiones {
-            // ¿Lo identifica algo en el mismo tramo o justo debajo (y a la misma altura horizontal)?
-            let propia = identifica(&t.texto);
-            let debajo = tramos.iter().enumerate().find(|(j, o)| {
-                *j != k && o.rect.y0 >= g.y0 - 1.0 && o.rect.y0 - g.y1 <= CERCA_DEBAJO && o.rect.x0 < g.x1 && g.x0 < o.rect.x1 && identifica(&o.texto)
-            });
-            if propia || debajo.is_some() {
-                let etiqueta = if es_etiqueta(&t.texto) || debajo.is_none() { util(&t.texto) } else { util(&debajo.unwrap().1.texto) };
-                out.push(LugarFirma { pagina, rect: sobre_linea(&g), tipo: TipoLugar::Linea, etiqueta });
+        let solo_guiones = t.texto.chars().all(|c| c == '_' || c == '.' || c == '…' || c.is_whitespace());
+        if let (true, Some(g)) = (es_etiqueta(&t.texto), t.guiones.first()) {
+            // «Firma: ______» (o «Firma: ____ Fecha: ____»): la primera línea después de la etiqueta.
+            out.push(LugarFirma { pagina, rect: sobre_linea(g), tipo: TipoLugar::Linea, etiqueta: util(&t.texto) });
+        } else if solo_guiones && !t.guiones.is_empty() {
+            // Una línea sola: es lugar de firma si justo debajo (y a la misma altura horizontal) hay una etiqueta,
+            // un nombre o un RUT, en un texto que no es otro campo para llenar («Nombre: ____» no cuenta).
+            for g in &t.guiones {
+                let debajo = tramos.iter().enumerate().find(|(j, o)| {
+                    *j != k
+                        && o.guiones.is_empty()
+                        && o.rect.y0 >= g.y0 - 1.0
+                        && o.rect.y0 - g.y1 <= CERCA_DEBAJO
+                        && o.rect.x0 < g.x1
+                        && g.x0 < o.rect.x1
+                        && identifica(&o.texto)
+                });
+                if let Some((_, o)) = debajo {
+                    out.push(LugarFirma { pagina, rect: sobre_linea(g), tipo: TipoLugar::Linea, etiqueta: util(&o.texto) });
+                }
             }
         } else if es_etiqueta(&t.texto) {
             out.push(LugarFirma { pagina, rect: sobre_etiqueta(&t.rect), tipo: TipoLugar::Texto, etiqueta: util(&t.texto) });

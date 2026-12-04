@@ -112,3 +112,17 @@ fn dos_lineas_en_la_misma_altura() {
     assert_eq!(lineas.len(), 2, "{ls:#?}");
     assert!((lineas[0].rect.x0 - 72.0).abs() < 2.0 && (lineas[1].rect.x0 - 330.0).abs() < 2.0, "{lineas:#?}");
 }
+
+#[test]
+fn campos_de_datos_no_son_lugares_de_firma() {
+    // Un formulario con «Nombre: ___», «RUT: ___» y «Dirección: ___» apilados: ninguno es un lugar de firma.
+    // «Firma: ____ Fecha: ____» en una sola línea: el lugar va en los guiones de la firma, no en los de la fecha.
+    let c = "BT /F1 12 Tf 72 700 Td (Direccion: ____________________) Tj ET \
+             BT /F1 12 Tf 72 680 Td (Nombre: ______________________) Tj ET \
+             BT /F1 12 Tf 72 660 Td (RUT: _________________________) Tj ET \
+             BT /F1 12 Tf 72 500 Td (Firma: __________ Fecha: ____________________) Tj ET";
+    let ls = lugares(&pdf_una_pagina(c, "", "", &[]));
+    assert_eq!(ls.len(), 1, "{ls:#?}");
+    // La racha de la firma empieza cerca de x = 72 + ancho(«Firma: ») ≈ 108 y termina antes de «Fecha».
+    assert!(ls[0].rect.x0 < 130.0, "{:?}", ls[0].rect);
+}
