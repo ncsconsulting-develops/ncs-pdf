@@ -892,3 +892,17 @@ fn word_lleva_las_mascaras_de_imagen() {
     assert!(px[0] < 64, "arriba debe quedar oscuro: {:?}", &px[..paso]);
     assert!(px[7 * paso + 8 * n] > 200, "abajo, blanco: {:?}", &px[7 * paso..]);
 }
+
+/// Regresión (prueba de humo, etapa 7): las imágenes PNG se guardaban sin comprimir (1000 × 1000 px → ~3 MB).
+#[test]
+fn imagenes_a_pdf_comprime() {
+    let dir = tempfile::tempdir().unwrap();
+    let r = guardar(dir.path(), "grande.png", &png(1000, 1000));
+    let destino = dir.path().join("s.pdf");
+    imagenes_a_pdf(&[r], &destino, &mut sin_avance()).unwrap();
+    let largo = std::fs::metadata(&destino).unwrap().len();
+    assert!(largo < 200 * 1024, "{largo} bytes: la imagen va sin comprimir");
+    if let Some((ok, txt)) = qpdf_check(&destino) {
+        assert!(ok, "{txt}");
+    }
+}

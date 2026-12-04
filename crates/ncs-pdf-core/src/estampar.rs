@@ -91,6 +91,8 @@ pub(crate) fn estampar(
     }
 
     let mut opciones = PdfWriteOptions::default();
+    // `add_image` deja un PNG sin filtro (sus píxeles en crudo): se comprime al escribir, en los dos modos.
+    opciones.set_compress_images(true);
     match modo {
         ModoFirma::Contenido => {
             // Los derechos extendidos de Reader (/Perms /UR3) dejan de valer al cambiar el contenido, y Adobe Reader

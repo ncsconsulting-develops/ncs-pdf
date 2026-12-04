@@ -102,6 +102,8 @@ pub(crate) fn preparar(
 
     let mut opciones = PdfWriteOptions::default();
     opciones.set_incremental(true);
+    // La imagen de la apariencia (`add_image` deja un PNG sin filtro) se comprime al escribir.
+    opciones.set_compress_images(true);
     let mut bytes = Vec::new();
     pdf.write_to_with_options(&mut bytes, opciones)?;
     if !bytes.starts_with(&base) {

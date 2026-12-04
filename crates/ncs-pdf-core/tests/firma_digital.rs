@@ -297,3 +297,29 @@ fn certificado_p2_solo_en_campo_existente() {
     let texto = String::from_utf8_lossy(&firmado[original.len()..]).to_string();
     assert!(texto.contains("/SigFlags 3"), "{texto}");
 }
+
+/// Regresión (prueba de humo, etapa 7): la imagen de la apariencia se guardaba sin comprimir (1600 × 600 px RGBA →
+/// ~3,8 MB en la actualización).
+#[test]
+fn imagen_de_apariencia_comprimida() {
+    let original = common::pdf_para_firmar();
+    let (m, id, _d) = abrir(&original);
+    let campo = CampoDigital {
+        nombre_campo: None,
+        apariencia: Some(AparienciaFirma {
+            pagina: 0,
+            rect: RectPt { x0: 300.0, y0: 500.0, x1: 500.0, y1: 600.0 },
+            imagen: Some(common::png_prueba(1600, 600, 10)),
+            lineas: vec!["Firmado digitalmente por José Pérez".into()],
+        }),
+    };
+    let (_p, firmado) = firmar_falso(&m, id, campo);
+    let agregado = firmado.len() - original.len();
+    assert!(agregado < 200 * 1024, "{agregado} bytes agregados: la imagen va sin comprimir");
+    let (_d2, ruta) = common::escribir_tmp("v.pdf", &firmado);
+    let m2 = Engine::start();
+    let id2 = m2.open(&ruta).unwrap().id;
+    assert!(common::oscuro(&common::pixeles(&m2, id2, 0), 360, 510, 440, 560) > 0.5, "imagen");
+    assert_eq!(m2.firmas_crudas(id2).unwrap()[0].contents, CMS_FALSO);
+    comprobar_qpdf(&firmado);
+}
