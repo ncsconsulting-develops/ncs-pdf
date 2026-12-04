@@ -713,6 +713,21 @@ fn una_letra_incluida_una_sola_vez() {
     assert_eq!(contar(&std::fs::read(&salida).unwrap(), b"/FontFile2"), 1, "Noto Sans incrustada una sola vez");
 }
 
+/// Lo nuevo (letras incluidas, contenido de la página, imagen tapada) se guarda comprimido: una Noto sin comprimir
+/// deja a la vista su tabla `glyf` y la copia pesaba el doble.
+#[test]
+fn copia_editada_comprimida() {
+    let caja = TextoNuevo { pagina: 0, rect: rect(72.0, 100.0, 400.0, 130.0), texto: "Comprimido".into(), estilo: estilo(Familia::NotoSerif, 12.0) };
+    let tapa = Tapa { pagina: 0, rect: rect(60.0, 60.0, 300.0, 90.0), color: [255, 255, 255], borrar: true };
+    let ed = Ediciones { textos: vec![caja], tapas: vec![tapa], ..Default::default() };
+    let (_d, salida, r) = editar(&pdf_con_texto(&["Hoja"]), ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Comprimido"], &[]);
+    let bytes = std::fs::read(&salida).unwrap();
+    assert_eq!(contar(&bytes, b"glyf"), 0, "la letra incluida quedó sin comprimir");
+    assert_eq!(contar(&bytes, b"BT"), 0, "el contenido de la página quedó sin comprimir");
+}
+
 #[test]
 fn cifrado_conserva_contrasena() {
     let (d, ruta) = escribir_tmp("cifrado.pdf", &pdf_cifrado("Texto cifrado", "clave"));
@@ -868,4 +883,75 @@ fn caja_con_origen_y_recorte() {
     assert!(oscuro(&img, 102, 304, 200, 322) > 0.3, "el texto donde se pidió");
     assert!(oscuro(&img, 102, 340, 200, 400) < 0.01, "nada debajo del texto");
     assert!(oscuro(&img, 250, 500, 298, 550) < 0.01, "nada al lado de la tapa");
+}
+
+/// Un PDF real (p. ej. un .docx convertido con LibreOffice, con letras recortadas) editado como lo haría la app, para
+/// revisar a mano con `pdffonts`, `qpdf`, `pdftotext` y las páginas dibujadas:
+/// `NCS_ENTRADA=muestra.pdf NCS_SALIDA=carpeta cargo test -p ncs-pdf-core --test editar -- --ignored archivo_externo
+/// --nocapture`. Escribe `editado.pdf` (bloque reescrito, cuadros nuevos, tapas que borran, marcas) y
+/// `solo-cubrir.pdf` (la misma tapa sin borrar).
+#[test]
+#[ignore]
+fn archivo_externo() {
+    let (Ok(entrada), Ok(carpeta)) = (std::env::var("NCS_ENTRADA"), std::env::var("NCS_SALIDA")) else { return };
+    let carpeta = PathBuf::from(carpeta);
+    let (m, id) = abrir(Path::new(&entrada));
+    let bs = m.bloques_texto(id, 0).unwrap();
+    for b in &bs {
+        let inicio: String = b.texto.chars().take(50).collect();
+        println!(
+            "#{} {:?} «{inicio}» letra={} {:?} {}pt neg={} disp={}",
+            b.indice,
+            b.rect,
+            b.fuente,
+            b.familia,
+            b.tamano,
+            b.negrita,
+            b.disponibles.as_ref().map(|d| d.chars().count()).unwrap_or(0)
+        );
+    }
+    let hit = |q: &str| m.search(id, q).unwrap().into_iter().next().unwrap_or_else(|| panic!("sin «{q}»")).rects[0];
+    let quad = |r: RectPt| [r.x0, r.y0, r.x1, r.y0, r.x0, r.y1, r.x1, r.y1];
+    let cuenta = hit("0042-7781-9930");
+    let tapa_cuenta = rect(cuenta.x0 - 1.0, cuenta.y0 - 1.0, cuenta.x1 + 1.0, cuenta.y1 + 1.0);
+    let mezcla = bloque(&bs, "Este párrafo");
+    let editado = reescribir(&mezcla, "Párrafo reescrito por NCS PDF: ahora con un solo tamaño y sin superíndice.");
+    let mut textos = Vec::new();
+    for (i, familia) in [Familia::Helvetica, Familia::NotoSans, Familia::NotoSerif].into_iter().enumerate() {
+        let y = 640.0 + 22.0 * i as f32;
+        textos.push(TextoNuevo {
+            pagina: 0,
+            rect: rect(330.0, y, 560.0, y + 18.0),
+            texto: format!("Nuevo {familia:?}: á é í ó ú ñ ü ¿ ¡ —"),
+            estilo: estilo(familia, 11.0),
+        });
+    }
+    let marcas = vec![
+        Marca::Resaltado { pagina: 0, quads: vec![quad(hit("Primera columna"))], color: [255, 230, 0], opacidad: 0.4 },
+        Marca::Subrayado { pagina: 0, quads: vec![quad(hit("Consultoría"))], color: [0, 90, 200], opacidad: 1.0 },
+        Marca::Tachado { pagina: 0, quads: vec![quad(hit("Soporte"))], color: [200, 0, 0], opacidad: 1.0 },
+        Marca::Rectangulo { pagina: 0, rect: rect(320.0, 630.0, 570.0, 710.0), color: [0, 140, 60], grosor: 1.5, opacidad: 1.0 },
+        Marca::Linea { pagina: 0, a: [300.0, 760.0], b: [400.0, 720.0], flecha: true, color: [200, 0, 0], grosor: 2.0, opacidad: 1.0 },
+        Marca::Trazo { pagina: 0, trazos: vec![vec![[420.0, 740.0], [440.0, 750.0], [460.0, 735.0], [480.0, 752.0]]], color: [0, 0, 200], grosor: 2.0, opacidad: 1.0 },
+        Marca::Nota { pagina: 0, x: 570.0, y: 40.0, texto: "Revisar la cláusula — ¿está bien?".into(), color: [255, 200, 0] },
+    ];
+    let tapa_img = std::env::var("NCS_TAPA_IMAGEN").ok().map(|v| {
+        let n: Vec<f32> = v.split(',').map(|x| x.trim().parse().unwrap()).collect();
+        rect(n[0], n[1], n[2], n[3])
+    });
+    for (nombre, borrar) in [("editado.pdf", true), ("solo-cubrir.pdf", false)] {
+        let mut tapas = vec![Tapa { pagina: 0, rect: tapa_cuenta, color: [255, 255, 255], borrar }];
+        if let Some(r) = tapa_img {
+            tapas.push(Tapa { pagina: 0, rect: r, color: [255, 255, 255], borrar });
+        }
+        let ediciones = if borrar {
+            Ediciones { textos: textos.clone(), bloques: vec![editado.clone()], tapas, marcas: marcas.clone() }
+        } else {
+            Ediciones { tapas, ..Default::default() }
+        };
+        let salida = carpeta.join(nombre);
+        let r = m.editar(id, ediciones, salida.clone()).unwrap();
+        comprobar_qpdf(&salida);
+        println!("{}: {r:?}", salida.display());
+    }
 }

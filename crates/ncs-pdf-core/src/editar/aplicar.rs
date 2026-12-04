@@ -133,6 +133,8 @@ pub(crate) fn editar(estado: &mut Estado, id: DocId, ed: &Ediciones, destino: &P
             pdf.catalog()?.dict_delete("Perms")?;
             // Sin los objetos que quedaron sin usar: el contenido viejo (lo borrado) no queda en el archivo.
             opciones.set_garbage_level(1);
+            // Lo nuevo (letras incluidas, contenido rehecho, imágenes tapadas) se escribe sin filtro: comprimido.
+            opciones.set_compress(true).set_compress_fonts(true).set_compress_images(true);
         }
         ModoFirma::Incremental => {
             if !pdf.can_be_saved_incrementally() {
