@@ -4,7 +4,7 @@ Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y
 Hecho por **NCS Developer**, sin depender de software comercial.
 
 > Estado: en construcción. Listas: etapa 1 (lector e impresión), etapa 2 (organizar páginas), etapa 3 (cinta de
-> herramientas y firma visual), etapa 4 (firma digital con certificado y verificación) y etapa 5 (escribir y editar).
+> herramientas y firma visual), etapa 4 (firma digital con certificado y verificación) etapa 5 (escribir y editar) y etapa 6 (conversiones).
 
 ## Etapas
 
@@ -74,6 +74,25 @@ marcas (resaltar, subrayar, tachar, rectángulo, línea, flecha, lápiz y notas)
 - En un PDF con **firmas digitales** el contenido no se cambia (las firmas dejarían de valer): solo se agregan marcas,
   en un guardado incremental. Se respetan las **restricciones del autor** (permiso de modificar y de anotar).
 
+## Conversiones
+
+La pestaña **Convertir** (también en la pantalla de inicio, el menú Archivo y soltando archivos en la ventana) hace:
+
+- **PDF a Word** (`.docx`), **a texto** (`.txt`, UTF-8) y **a imágenes** (PNG o JPG a 72, 150 o 300 ppp, todas las
+  páginas o un rango; un archivo por página, sin pisar nada sin preguntar). Respeta el permiso de copiar del autor y no
+  toca el documento abierto. **Límites del Word**: el diseño es aproximado, no lleva las imágenes y puede perder el
+  texto que sigue a una imagen; sirve para recuperar texto y tablas, no para reeditar un diseño. Si el PDF es un
+  escaneo, el texto sale vacío (no hay OCR).
+- **A PDF**: varias imágenes (PNG, JPG, TIFF y las fotos HEIC del iPhone, derechas según su orientación) en un solo PDF,
+  una por página y en el orden elegido; o **un documento de oficina** (Word, Excel, PowerPoint, OpenDocument, RTF).
+- Todo ocurre en esta computadora. La conversión puede cancelarse y no deja archivos a medias.
+
+**LibreOffice bajo demanda.** Los documentos de oficina los convierte LibreOffice, que NCS PDF no incluye. Si ya lo
+tiene en `/Applications`, lo usa. Si no, ofrece bajarlo (unos 300 MB, solo con su OK): lo descarga por https de
+`downloadarchive.documentfoundation.org`, comprueba su SHA-256 y que esté firmado por The Document Foundation, y lo
+guarda en `~/Library/Application Support/NCS PDF/libreoffice/` (se borra desde ahí). Es la única conexión de red de esta
+etapa; convertir nunca usa la red.
+
 ## Privacidad
 
 NCS PDF no envía sus documentos a ningún lado: no tiene telemetría, analítica ni nube. La firma digital solo se
@@ -85,4 +104,5 @@ guarde quedan solo en esta computadora (`~/Library/Application Support/NCS PDF/f
 © 2026 NCS Developer. NCS PDF es software libre: puedes redistribuirlo y modificarlo bajo los términos de la
 **GNU Affero General Public License, versión 3 o posterior** (ver [LICENSE](LICENSE)).
 Usa [MuPDF](https://mupdf.com) de Artifex (AGPL-3.0). Avisos de terceros en
-[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (el codificador de JPG, `jpeg-encoder`, lleva código del Independent JPEG
+Group: este software se basa en parte en el trabajo del Independent JPEG Group).
