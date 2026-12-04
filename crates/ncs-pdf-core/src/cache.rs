@@ -7,8 +7,8 @@ use crate::{DocId, RenderedPage};
 use lru::LruCache;
 use std::sync::Arc;
 
-/// Tope de memoria de la caché de páginas.
-pub const CACHE_MAX_BYTES: usize = 256 * 1024 * 1024;
+/// Tope de memoria de la caché de páginas (se suma al store de MuPDF, de 256 MB, y a la caché del WebView).
+pub const CACHE_MAX_BYTES: usize = 128 * 1024 * 1024;
 
 /// (documento, página, escala × 100 redondeada).
 pub(crate) type Clave = (DocId, u32, u32);
@@ -107,6 +107,12 @@ mod tests {
         assert_eq!(c.bytes_usados(), 4_000);
         c.quitar_doc(DocId(1));
         assert_eq!(c.bytes_usados(), 0);
+    }
+
+    #[test]
+    fn tope_de_128_mb() {
+        // Con 256 MB, recorrer un PDF de 500 páginas llegaba a ~920 MB de RSS solo en el motor.
+        assert_eq!(CACHE_MAX_BYTES, 128 * 1024 * 1024);
     }
 
     #[test]
