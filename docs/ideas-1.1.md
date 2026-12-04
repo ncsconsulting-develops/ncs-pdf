@@ -3,6 +3,12 @@
 Las ideas que surgen mientras se construye una etapa van aquí, no a la etapa en curso (regla del diseño, §8).
 Se revisan al cerrar cada etapa; Nico decide si alguna sube.
 
+**Revisión de cierre de la etapa 7 (2026-12-04, última de la v1).** Ninguna idea pendiente subió a la etapa 7 (lista
+cerrada): las de abajo marcadas «Pendiente» quedan para que Nico decida cuáles van a la 1.1. Las ideas que salieron de
+la etapa 7 están al final. Hechas en la etapa 7 a partir de revisiones (no estaban en esta lista): avisos al firmar un
+documento restringido y al juntar uno protegido (spec §7), caché de páginas de 128 MB, «Buscando actualizaciones…» al
+pedir una búsqueda mientras ya hay una.
+
 | Fecha | Idea | Decisión |
 |---|---|---|
 | 2026-12-04 | Detectar lugares de firma también en líneas dibujadas (trazos vectoriales), no solo en guiones de texto. | Hecho (mejoras etapa 3) |
@@ -51,3 +57,13 @@ Se revisan al cerrar cada etapa; Nico decide si alguna sube.
 | 2026-12-04 | Convertir: los ítems del menú no se apagan mientras hay una conversión en curso (avisan «Ocupado»); un clic en «Cancelar» tardío durante la instalación se ignora; cerrar la pestaña a mitad de la conversión da «No se pudo convertir»; soltar una mezcla de PDF y otros archivos ignora los que no son PDF sin avisar. | Pendiente |
 | 2026-12-04 | Convertir: un `soffice` huérfano si se mata la app a mitad (se lanza con un perfil propio y con tiempo máximo, pero no se limpia al volver a abrir); el destino puede ser el mismo PDF abierto (no se comprueba). | Pendiente |
 | 2026-12-04 | Descargar LibreOffice: mostrar la versión y el tamaño reales leídos de la TDF (hoy van fijos: 26.8.3.1, «unos 300 MB») y avisar cuando salga una versión corregida. | Pendiente |
+| 2026-12-04 | Memoria: el PDF abierto está dos veces en memoria (la copia del motor y la de `PdfDocument::from_bytes` de mupdf-rs); con un PDF de 200 MB son 200 MB de más. Abrir desde un `fz_buffer` compartido (necesita FFI con `mupdf-sys`). | Pendiente |
+| 2026-12-04 | Memoria: el store de MuPDF usa su tope por omisión (256 MB) además de la caché de páginas (128 MB); con 500 páginas grandes la meseta queda en ~740 MB. Bajar el store o ajustarlo según la memoria del Mac. | Pendiente |
+| 2026-12-04 | Rendimiento: medir un PDF de 500 páginas **con firmas digitales** (la verificación de firmas no se midió con uno grande). | Pendiente |
+| 2026-12-04 | Actualizador: también Intel (`darwin-x86_64`) o un binario universal en el `latest.json` (`latest-json.mjs` ya acepta el par). | Pendiente |
+| 2026-12-04 | Actualizador: el permiso `updater:default` es más amplio de lo que se usa; dejar solo buscar, bajar e instalar. | Pendiente |
+| 2026-12-04 | Actualizador: hacer la prueba de punta a punta (0.1.0 → 0.1.1 con un servidor local) automática, sin abrir la interfaz. | Pendiente |
+| 2026-12-04 | Preferencias (idioma, actualizaciones): `localStorage.setItem` sin `try` (si falla, el error sale sin manejar). | Pendiente |
+| 2026-12-04 | Juntar documentos con contraseña o restricciones: ofrecer aplicar al resultado la contraseña o las restricciones del original, en vez de solo avisar que se pierden. | Pendiente |
+| 2026-12-04 | Firma visual en un documento restringido: hoy se escribe en el contenido (con aviso); probar si un guardado incremental como sello lo hace menos «no autorizado» para otros lectores. | Pendiente |
+| 2026-12-04 | Caché de páginas: cada acierto clona el PNG (1,4 MB a escala 2) para devolverlo; compartirlo sin copiar. | Pendiente |
