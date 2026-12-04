@@ -22,31 +22,31 @@
     "juntarAyuda": "Juntar varios PDF en uno (⇧⌘J)"
   },
   "vacio": {
-    "titulo": "Abrí un PDF para empezar",
-    "texto": "Arrastralo a esta ventana o usá Abrir. También podés abrirlo desde el Finder con doble clic.",
-    "privacidad": "Tus documentos no salen de esta computadora."
+    "titulo": "Abra un PDF para empezar",
+    "texto": "Arrástrelo a esta ventana o use Abrir. También puede abrirlo desde el Finder con doble clic.",
+    "privacidad": "Sus documentos no salen de esta computadora."
   },
   "cargando": "Abriendo {nombre}…",
   "contrasena": {
     "titulo": "Este PDF está protegido",
-    "texto": "Escribí la contraseña para abrir {nombre}.",
+    "texto": "Escriba la contraseña para abrir {nombre}.",
     "campo": "Contraseña",
     "abrir": "Abrir",
     "cancelar": "Cancelar",
-    "incorrecta": "La contraseña no es correcta. Probá de nuevo."
+    "incorrecta": "La contraseña no es correcta. Inténtelo de nuevo."
   },
   "errores": {
     "titulo": "No se pudo abrir {nombre}",
-    "NotFound": "El archivo ya no está en esa ubicación. Fijate si lo movieron o lo borraron.",
-    "NotAPdf": "El archivo no es un PDF. Elegí otro.",
-    "Corrupt": "El PDF está dañado y no se puede leer. Probá con otra copia del archivo.",
+    "NotFound": "El archivo ya no está en esa ubicación. Revise si se movió o se borró.",
+    "NotAPdf": "El archivo no es un PDF. Elija otro.",
+    "Corrupt": "El archivo está dañado y no se puede leer. Pruebe con otra copia.",
     "Locked": "El PDF pide contraseña.",
-    "NoSuchDoc": "El documento se cerró. Volvé a abrirlo.",
+    "NoSuchDoc": "El documento se cerró. Vuelva a abrirlo.",
     "PageOutOfRange": "Esa página no existe.",
-    "Internal": "Ocurrió un error inesperado. Cerrá la pestaña y probá de nuevo.",
+    "Internal": "Ocurrió un error inesperado. Cierre la pestaña e inténtelo de nuevo.",
     "cerrar": "Cerrar pestaña",
     "SinPaginas": "No hay páginas para guardar.",
-    "Escritura": "No se pudo escribir el archivo. Revisá que la carpeta exista y que tengas permiso."
+    "Escritura": "No se pudo escribir el archivo. Revise que la carpeta exista y que tenga permiso."
   },
   "lateral": {
     "miniaturas": "Páginas",
@@ -69,7 +69,7 @@
     "titulo": "Acerca de NCS PDF",
     "version": "Versión {version}",
     "copyright": "© 2026 NCS Developer",
-    "licencia": "Software libre bajo la licencia GNU AGPL-3.0 o posterior. Podés usarlo, estudiarlo, modificarlo y compartirlo.",
+    "licencia": "Software libre bajo la licencia GNU AGPL-3.0 o posterior. Puede usarlo, estudiarlo, modificarlo y compartirlo.",
     "codigo": "Código fuente",
     "terceros": "Componentes de terceros",
     "cerrar": "Cerrar"
@@ -99,7 +99,7 @@
     "barra": "Herramientas para organizar páginas",
     "cuadricula": "Páginas del documento. Flechas para moverse, espacio para seleccionar, ⌥ + flechas para mover, R para rotar, ⌫ para borrar.",
     "celda": "Posición {n}: página {pagina} de {archivo}",
-    "sinPaginas": "No quedan páginas. Deshacé (⌘Z) o insertá un PDF.",
+    "sinPaginas": "No quedan páginas. Deshaga (⌘Z) o inserte un PDF.",
     "rotarIzq": "Rotar a la izquierda (⇧R)",
     "rotarDer": "Rotar a la derecha (R)",
     "borrar": "Borrar las páginas seleccionadas (⌫)",
@@ -123,18 +123,18 @@
     "guardado": "Guardado en {ruta}",
     "errorGuardar": "No se pudo guardar: {motivo}",
     "avisoTitulo": "Antes de guardar",
-    "avisoFirmas": "El documento tiene firmas digitales. Al reorganizarlo dejan de ser válidas: los lectores van a mostrar que el documento cambió después de firmarse.",
+    "avisoFirmas": "El documento tiene firmas digitales. Al reorganizarlo dejan de ser válidas: los lectores mostrarán que el documento cambió después de firmarse.",
     "avisoContrasena": "Uno de los PDF tiene contraseña o restricciones de uso. El documento combinado se guarda sin ellas.",
     "continuar": "Continuar",
     "cancelar": "Cancelar",
     "descartarTitulo": "¿Descartar los cambios?",
-    "descartarTexto": "Los cambios en {nombre} no se guardaron. Si cerrás, se pierden.",
-    "descartarVentana": "Hay pestañas con cambios sin guardar. Si cerrás NCS PDF, se pierden.",
+    "descartarTexto": "Los cambios en {nombre} no se guardaron. Si cierra, se pierden.",
+    "descartarVentana": "Hay pestañas con cambios sin guardar. Si cierra NCS PDF, se pierden.",
     "descartar": "Descartar",
-    "omitido": "Se omitió {nombre}: no se ingresó la contraseña.",
-    "sobrescribirTexto": "{nombre} tiene cambios sin guardar en otra pestaña. Si guardás encima, esos cambios se pierden.",
+    "omitido": "Se omitió {nombre}: no se escribió la contraseña.",
+    "sobrescribirTexto": "{nombre} tiene cambios sin guardar en otra pestaña. Si guarda encima, esos cambios se pierden.",
     "reemplazarTitulo": "¿Reemplazar «{nombre}»?",
-    "reemplazarTexto": "Ya existe un archivo con ese nombre en la carpeta. Si lo reemplazás, se pierde su contenido.",
+    "reemplazarTexto": "Ya existe un archivo con ese nombre en la carpeta. Si lo reemplaza, se pierde su contenido.",
     "reemplazar": "Reemplazar"
   },
   "separar": {
@@ -144,10 +144,10 @@
     "cadaNSufijo": "páginas",
     "rangos": "Por rangos",
     "rangosAyuda": "Por ejemplo: 1-3, 5, 8- (cada rango es un archivo)",
-    "vacio": "Escribí al menos un rango.",
-    "formato": "No entiendo «{detalle}». Usá números y guiones, por ejemplo 1-3, 5, 8-.",
+    "vacio": "Escriba al menos un rango.",
+    "formato": "No se entiende «{detalle}». Use números y guiones, por ejemplo 1-3, 5, 8-.",
     "fuera": "«{detalle}» se pasa de las {total} páginas.",
-    "nInvalido": "Escribí un número de páginas mayor que cero.",
+    "nInvalido": "Escriba un número de páginas mayor que cero.",
     "resumen": "Se van a crear {n} archivos.",
     "elegirCarpeta": "Elegir carpeta y separar…",
     "cancelar": "Cancelar",
@@ -157,9 +157,9 @@
   },
   "inicio": {
     "pestana": "Inicio",
-    "titulo": "¿Qué querés hacer?",
-    "privacidad": "Tus documentos no salen de esta computadora.",
-    "soltar": "También podés arrastrar un PDF a esta ventana.",
+    "titulo": "¿Qué desea hacer?",
+    "privacidad": "Sus documentos no salen de esta computadora.",
+    "soltar": "También puede arrastrar un PDF a esta ventana.",
     "proximamente": "Próximamente",
     "grupos": {
       "leer": "Leer e imprimir",
@@ -170,19 +170,19 @@
     "herramientas": {
       "abrir": {
         "titulo": "Abrir un PDF",
-        "texto": "Leé, buscá y navegá por el índice."
+        "texto": "Lea, busque y navegue por el índice."
       },
       "imprimir": {
         "titulo": "Imprimir",
-        "texto": "Con el diálogo de impresión de tu Mac."
+        "texto": "Con el diálogo de impresión de su Mac."
       },
       "juntar": {
         "titulo": "Juntar PDF",
-        "texto": "Uní varios archivos en uno, en el orden que elijas."
+        "texto": "Una varios archivos en uno, en el orden que elija."
       },
       "organizar": {
         "titulo": "Organizar páginas",
-        "texto": "Reordená arrastrando, borrá o insertá páginas."
+        "texto": "Reordene arrastrando, borre o inserte páginas."
       },
       "separar": {
         "titulo": "Separar",
@@ -190,19 +190,19 @@
       },
       "extraer": {
         "titulo": "Extraer páginas",
-        "texto": "Elegí páginas y guardalas en un PDF nuevo."
+        "texto": "Elija páginas y guárdelas en un PDF nuevo."
       },
       "rotar": {
         "titulo": "Rotar páginas",
-        "texto": "Enderezá páginas escaneadas o apaisadas."
+        "texto": "Enderece páginas escaneadas o apaisadas."
       },
       "firmaDibujada": {
         "titulo": "Firma a mano",
-        "texto": "Dibujala con el mouse o el trackpad."
+        "texto": "Dibújela con el mouse o el trackpad."
       },
       "timbre": {
         "titulo": "Timbre o firma escaneada",
-        "texto": "Usá una imagen y reutilizala."
+        "texto": "Use una imagen y reutilícela."
       },
       "firmaDigital": {
         "titulo": "Firma digital",
@@ -218,14 +218,14 @@
       }
     },
     "recientes": "Recientes",
-    "sinRecientes": "Los PDF que abras van a aparecer acá.",
+    "sinRecientes": "Los PDF que abra aparecerán aquí.",
     "limpiar": "Vaciar lista",
     "quitar": "Quitar {nombre} de recientes",
-    "noEsta": "{nombre} ya no está en esa ubicación. Lo quité de recientes.",
+    "noEsta": "{nombre} ya no está en esa ubicación. Se quitó de recientes.",
     "pista": {
-      "extraer": "Seleccioná las páginas (⌘ o ⇧ y clic) y tocá «Extraer…».",
-      "rotar": "Seleccioná las páginas y tocá ↻ (o la tecla R).",
-      "organizar": "Arrastrá las páginas para reordenarlas. ⌫ borra la selección."
+      "extraer": "Seleccione las páginas (⌘ o ⇧ y clic) y elija «Extraer…».",
+      "rotar": "Seleccione las páginas y elija ↻ (o la tecla R).",
+      "organizar": "Arrastre las páginas para reordenarlas. ⌫ borra la selección."
     }
   }
 }
