@@ -37,6 +37,7 @@ pub enum ErrorConversion {
     LibreOffice(String),
     TiempoAgotado,
     /// La función no existe en este sistema operativo.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
     NoDisponible,
     // Las usa la descarga de LibreOffice (tarea siguiente).
     #[allow(dead_code)]
