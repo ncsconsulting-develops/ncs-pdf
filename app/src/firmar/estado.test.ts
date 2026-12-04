@@ -36,7 +36,8 @@ test("conFecha y quitarFirma", () => {
 
 test("paraGuardar: estampas y una fecha por cada colocada con fecha", () => {
   const f = agregar(agregar(vacio(), c("a", "f1", 0, true)), c("b", "f2", 2, false));
-  const r = paraGuardar(f, "dd-mm-aaaa", "es", new Date(2026, 11, 4), 10);
+  const A4 = { width: 595, height: 842 };
+  const r = paraGuardar(f, { formato: "dd-mm-aaaa", lado: "debajo", idioma: "es", hoy: new Date(2026, 11, 4), tamano: 10 }, [A4, A4, A4]);
   expect(r.estampas).toEqual([
     { pagina: 0, firma: "f1", rect: { x0: 100, y0: 200, x1: 250, y1: 250 } },
     { pagina: 2, firma: "f2", rect: { x0: 100, y0: 200, x1: 250, y1: 250 } },

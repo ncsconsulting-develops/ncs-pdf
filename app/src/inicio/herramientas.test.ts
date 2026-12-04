@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import es from "../locales/es.json";
 import en from "../locales/en.json";
 import { aplanar } from "../i18n";
-import { GRUPOS } from "./herramientas";
+import { GRUPOS, grupoProximamente } from "./herramientas";
 
 const todas = GRUPOS.flatMap((g) => g.herramientas);
 
@@ -22,8 +22,9 @@ test("cada herramienta y grupo tiene textos en es y en", () => {
   }
 });
 
-test("las de etapas futuras van en grupos «próximamente»", () => {
-  const disponibles = GRUPOS.filter((g) => !g.proximamente).flatMap((g) => g.herramientas.map((h) => h.id));
-  expect(disponibles).toEqual(["abrir", "imprimir", "juntar", "organizar", "separar", "extraer", "rotar"]);
-  expect(GRUPOS.filter((g) => g.proximamente).map((g) => g.id)).toEqual(["firmar", "convertir"]);
+test("las de etapas futuras se muestran «próximamente»; firma a mano y timbre ya están", () => {
+  const disponibles = todas.filter((h) => !h.proximamente).map((h) => h.id);
+  expect(disponibles).toEqual(["abrir", "imprimir", "juntar", "organizar", "separar", "extraer", "rotar", "firmaDibujada", "timbre"]);
+  expect(todas.filter((h) => h.proximamente).map((h) => h.id)).toEqual(["firmaDigital", "aWord", "aPdf"]);
+  expect(GRUPOS.filter(grupoProximamente).map((g) => g.id)).toEqual(["convertir"]);
 });

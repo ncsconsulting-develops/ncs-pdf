@@ -184,3 +184,47 @@ test("inicio muestra la pantalla de herramientas sin cerrar pestañas; activar v
   e = reducir(e, { tipo: "activar", clave: "a" });
   expect(e.activa).toBe("a");
 });
+
+describe("firmar", () => {
+  const lista = () => con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "lista", clave: "a", id: 1, info });
+  const colocada = { clave: "c1", firma: "f1", pagina: 0, caja: { x: 1, y: 2, ancho: 30, alto: 10 }, fecha: false };
+
+  test("entrar a firmar: modo firmar con las firmas vacías", () => {
+    const e = reducir(lista(), { tipo: "firmar", clave: "a" });
+    expect(e.pestanas[0].modo).toBe("firmar");
+    expect(e.pestanas[0].firmar).toEqual({ colocadas: [], seleccion: null });
+  });
+
+  test("una pestaña que no está lista no entra a firmar", () => {
+    const e = con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "firmar", clave: "a" });
+    expect(e.pestanas[0].modo).toBe("leer");
+  });
+
+  test("las firmas colocadas cuentan como cambios y se conservan al cambiar de pestaña de la cinta", () => {
+    let e = reducir(lista(), { tipo: "firmar", clave: "a" });
+    expect(conCambios(e.pestanas[0])).toBe(false);
+    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { colocadas: [colocada], seleccion: "c1" } });
+    expect(conCambios(e.pestanas[0])).toBe(true);
+    e = reducir(e, { tipo: "leer", clave: "a" });
+    expect(e.pestanas[0].firmar?.colocadas).toHaveLength(1);
+    e = reducir(e, { tipo: "firmar", clave: "a" });
+    expect(e.pestanas[0].firmar?.colocadas).toHaveLength(1);
+  });
+
+  test("firmado y recargar vacían las firmas", () => {
+    let e = reducir(lista(), { tipo: "firmar", clave: "a" });
+    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { colocadas: [colocada], seleccion: null } });
+    expect(reducir(e, { tipo: "firmado", clave: "a" }).pestanas[0].firmar?.colocadas).toEqual([]);
+    const r = reducir(e, { tipo: "recargar", clave: "a" }).pestanas[0];
+    expect(r.firmar).toBeNull();
+    expect(conCambios(r)).toBe(false);
+  });
+
+  test("guardar lo organizado no toca las firmas", () => {
+    let e = reducir(lista(), { tipo: "firmar", clave: "a" });
+    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { colocadas: [colocada], seleccion: null } });
+    e = reducir(e, { tipo: "organizar", clave: "a" });
+    e = reducir(e, { tipo: "guardado", clave: "a" });
+    expect(e.pestanas[0].firmar?.colocadas).toHaveLength(1);
+  });
+});

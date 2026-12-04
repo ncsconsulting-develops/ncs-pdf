@@ -93,7 +93,14 @@
     "deshacer": "Deshacer",
     "rehacer": "Rehacer",
     "organizar": "Organizar páginas",
-    "salir": "Salir de NCS PDF"
+    "salir": "Salir de NCS PDF",
+    "cintaInicio": "Pestaña Inicio",
+    "cintaFirmar": "Firmar",
+    "firmar": "Firmar",
+    "dibujarFirma": "Dibujar una firma…",
+    "importarFirma": "Importar una firma o un timbre…",
+    "lugaresFirma": "Mostrar los lugares de firma",
+    "guardarFirmado": "Guardar firmado…"
   },
   "organizar": {
     "barra": "Herramientas para organizar páginas",
@@ -226,6 +233,173 @@
       "extraer": "Seleccione las páginas (⌘ o ⇧ y clic) y elija «Extraer…».",
       "rotar": "Seleccione las páginas y elija ↻ (o la tecla R).",
       "organizar": "Arrastre las páginas para reordenarlas. ⌫ borra la selección."
+    }
+  },
+  "cinta": {
+    "etiqueta": "Herramientas del documento",
+    "pestanas": {
+      "inicio": "Inicio",
+      "organizar": "Organizar",
+      "firmar": "Firmar",
+      "editar": "Editar",
+      "convertir": "Convertir"
+    },
+    "herramientas": {
+      "abrir": {
+        "nombre": "Abrir",
+        "ayuda": "Abrir un PDF (⌘O)"
+      },
+      "guardarComo": {
+        "nombre": "Guardar como",
+        "ayuda": "Guardar una copia (⇧⌘S)"
+      },
+      "imprimir": {
+        "nombre": "Imprimir",
+        "ayuda": "Imprimir el documento (⌘P)"
+      },
+      "buscar": {
+        "nombre": "Buscar",
+        "ayuda": "Buscar texto en el documento (⌘F)"
+      },
+      "alejar": {
+        "nombre": "Alejar",
+        "ayuda": "Alejar (⌘−)"
+      },
+      "acercar": {
+        "nombre": "Acercar",
+        "ayuda": "Acercar (⌘+)"
+      },
+      "ajustar": {
+        "nombre": "Ajustar",
+        "ayuda": "Ajustar al ancho de la ventana (⌘0)"
+      },
+      "miniaturas": {
+        "nombre": "Panel",
+        "ayuda": "Mostrar u ocultar el panel lateral"
+      },
+      "rotarIzq": {
+        "nombre": "Rotar ↺",
+        "ayuda": "Rotar a la izquierda las páginas seleccionadas (⇧R)"
+      },
+      "rotarDer": {
+        "nombre": "Rotar ↻",
+        "ayuda": "Rotar a la derecha las páginas seleccionadas (R)"
+      },
+      "borrar": {
+        "nombre": "Borrar",
+        "ayuda": "Borrar las páginas seleccionadas (⌫)"
+      },
+      "insertar": {
+        "nombre": "Insertar",
+        "ayuda": "Insertar las páginas de otro PDF después de la selección"
+      },
+      "extraer": {
+        "nombre": "Extraer",
+        "ayuda": "Guardar solo las páginas seleccionadas en un PDF nuevo"
+      },
+      "separar": {
+        "nombre": "Separar",
+        "ayuda": "Separar en varios PDF"
+      },
+      "juntar": {
+        "nombre": "Juntar",
+        "ayuda": "Juntar varios PDF en uno (⇧⌘J)"
+      },
+      "deshacer": {
+        "nombre": "Deshacer",
+        "ayuda": "Deshacer (⌘Z)"
+      },
+      "rehacer": {
+        "nombre": "Rehacer",
+        "ayuda": "Rehacer (⇧⌘Z)"
+      },
+      "guardar": {
+        "nombre": "Guardar como",
+        "ayuda": "Guardar el documento organizado (⇧⌘S)"
+      },
+      "colocar": {
+        "nombre": "Colocar firma",
+        "ayuda": "Colocar la firma elegida: haga clic en la página donde va"
+      },
+      "dibujar": {
+        "nombre": "Dibujar",
+        "ayuda": "Dibujar una firma con el mouse o el trackpad"
+      },
+      "importar": {
+        "nombre": "Importar imagen",
+        "ayuda": "Usar una imagen PNG o JPG: firma escaneada o timbre"
+      },
+      "lugares": {
+        "nombre": "Lugares de firma",
+        "ayuda": "Mostrar u ocultar los lugares de firma detectados"
+      },
+      "quitarTodas": {
+        "nombre": "Quitar todas",
+        "ayuda": "Quitar todas las firmas colocadas (todavía no guardadas)"
+      },
+      "guardarFirmado": {
+        "nombre": "Guardar firmado",
+        "ayuda": "Guardar una copia firmada del documento"
+      }
+    }
+  },
+  "firmar": {
+    "panel": "Firmas y timbres",
+    "vacia": "Todavía no tiene firmas guardadas. Dibuje una o importe una imagen.",
+    "elegir": "Usar {nombre}",
+    "renombrar": "Renombrar",
+    "renombrarCampo": "Nuevo nombre de {nombre}",
+    "borrar": "Borrar",
+    "borrarTitulo": "¿Borrar «{nombre}»?",
+    "borrarTexto": "Se borra de la biblioteca de esta computadora. Los documentos ya firmados no cambian.",
+    "lugaresTitulo": "Lugares detectados",
+    "lugaresNinguno": "No se detectaron lugares de firma. Puede colocar la firma a mano con «Colocar firma».",
+    "lugarN": "Página {pagina}: {etiqueta}",
+    "lugarCampo": "campo de firma",
+    "firmarAqui": "Firmar aquí",
+    "colocando": "Haga clic en la página donde va la firma. Esc para cancelar.",
+    "elijaFirma": "Primero dibuje o importe una firma.",
+    "propiedades": "Propiedades de la firma",
+    "seleccionada": "Firma seleccionada",
+    "proxima": "Próxima firma",
+    "ancho": "Ancho",
+    "mm": "mm",
+    "fecha": "Agregar la fecha",
+    "formato": "Formato de la fecha",
+    "quitar": "Quitar",
+    "quitarFirma": "Quitar esta firma",
+    "escalar": "Cambiar el tamaño",
+    "colocada": "Firma «{nombre}» en la página {pagina}. Flechas para moverla, ⌫ para quitarla.",
+    "sufijo": "firmado",
+    "ninguna": "Coloque al menos una firma antes de guardar.",
+    "avisoDigitalTitulo": "Este PDF tiene firmas digitales",
+    "avisoDigitalTexto": "Para que esas firmas sigan siendo válidas, la firma visual se agregará como un sello en una actualización del archivo, sin modificar el contenido de las páginas. Algunos lectores pueden indicar que hubo cambios después de la firma digital.",
+    "guardado": "Copia firmada guardada en {ruta}.",
+    "guardadoIncremental": "Copia firmada guardada en {ruta}. Las firmas digitales anteriores se conservan.",
+    "error": "No se pudo guardar la copia firmada: {motivo}",
+    "errorBiblioteca": "No se pudo guardar la firma: {motivo}",
+    "errorImagen": "No se pudo leer la imagen. Use un archivo PNG o JPG.",
+    "cifrado": "El documento está protegido con contraseña: la copia firmada conserva la misma protección.",
+    "dibujarTitulo": "Dibujar una firma",
+    "dibujarAyuda": "Firme dentro del recuadro con el mouse o el trackpad.",
+    "lienzo": "Recuadro para dibujar la firma",
+    "color": "Color de la tinta",
+    "negro": "Negro",
+    "azul": "Azul",
+    "limpiar": "Borrar el dibujo",
+    "nombre": "Nombre",
+    "nombreFirma": "Mi firma",
+    "guardar": "Guardar",
+    "cancelar": "Cancelar",
+    "dibujoVacio": "El recuadro está vacío: dibuje la firma antes de guardarla.",
+    "importarTitulo": "Importar una firma o un timbre",
+    "quitarFondo": "Quitar el fondo blanco (para firmas escaneadas o fotografiadas)",
+    "vistaPrevia": "Vista previa de la imagen",
+    "imagenes": "Imágenes",
+    "lado": "Posición",
+    "lados": {
+      "derecha": "A la derecha",
+      "debajo": "Debajo"
     }
   }
 }

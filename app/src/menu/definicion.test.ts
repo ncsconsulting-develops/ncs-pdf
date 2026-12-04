@@ -54,3 +54,11 @@ test("Salir es propio (⌘Q pasa por la confirmación de cambios sin guardar)", 
   expect(d[0].items.some((i) => "predef" in i && i.predef === "Quit")).toBe(false);
   expect(items(d).find((i) => i.id === "salir")?.atajo).toBe("CmdOrCtrl+Q");
 });
+
+test("cinta: pestañas con atajo y menú Firmar", () => {
+  const d = definicionMenu((k) => k);
+  const por = Object.fromEntries(items(d).map((i) => [i.id, i.atajo]));
+  expect(por).toMatchObject({ cintaInicio: "CmdOrCtrl+Alt+1", organizar: "CmdOrCtrl+Alt+O", cintaFirmar: "CmdOrCtrl+Alt+S" });
+  const firmar = d.find((s) => s.titulo === "menu.firmar")!;
+  expect(firmar.items.filter((i): i is Item => "id" in i).map((i) => i.id)).toEqual(["dibujarFirma", "importarFirma", "lugaresFirma", "guardarFirmado"]);
+});

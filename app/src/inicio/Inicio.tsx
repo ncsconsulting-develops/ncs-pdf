@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import { t } from "../i18n";
-import { GRUPOS, type IdHerramienta } from "./herramientas";
+import { GRUPOS, grupoProximamente, type IdHerramienta } from "./herramientas";
 import { Icono } from "./Iconos";
 
 interface Props {
@@ -26,17 +26,17 @@ export function Inicio({ recientes, onHerramienta, onAbrirReciente, onQuitarReci
       <section className="inicio-herramientas" aria-labelledby="inicio-titulo">
         <h1 id="inicio-titulo">{t("inicio.titulo")}</h1>
         {GRUPOS.map((g) => (
-          <div key={g.id} className={"inicio-grupo" + (g.proximamente ? " inicio-proximamente" : "")} role="group" aria-labelledby={`grupo-${g.id}`}>
+          <div key={g.id} className={"inicio-grupo" + (grupoProximamente(g) ? " inicio-proximamente" : "")} role="group" aria-labelledby={`grupo-${g.id}`}>
             <h2 id={`grupo-${g.id}`}>
               {t(`inicio.grupos.${g.id}`)}
-              {g.proximamente && <span className="inicio-insignia">{t("inicio.proximamente")}</span>}
+              {grupoProximamente(g) && <span className="inicio-insignia">{t("inicio.proximamente")}</span>}
             </h2>
             <div className="inicio-fichas">
               {g.herramientas.map((h) => (
                 <button
                   key={h.id}
-                  className="inicio-ficha"
-                  disabled={g.proximamente}
+                  className={"inicio-ficha" + (h.proximamente ? " inicio-ficha-proximamente" : "")}
+                  disabled={h.proximamente}
                   onClick={() => onHerramienta(h.id)}
                   aria-describedby={`texto-${h.id}`}
                 >
@@ -44,7 +44,10 @@ export function Inicio({ recientes, onHerramienta, onAbrirReciente, onQuitarReci
                     <Icono id={h.id} />
                   </span>
                   <span className="inicio-ficha-textos">
-                    <span className="inicio-ficha-titulo">{t(`inicio.herramientas.${h.id}.titulo`)}</span>
+                    <span className="inicio-ficha-titulo">
+                      {t(`inicio.herramientas.${h.id}.titulo`)}
+                      {h.proximamente && !grupoProximamente(g) && <span className="inicio-insignia">{t("inicio.proximamente")}</span>}
+                    </span>
                     <span id={`texto-${h.id}`} className="inicio-ficha-texto">
                       {t(`inicio.herramientas.${h.id}.texto`)}
                     </span>

@@ -92,8 +92,15 @@
     "guardarComo": "Save As…",
     "deshacer": "Undo",
     "rehacer": "Redo",
-    "organizar": "Organize Pages",
-    "salir": "Quit NCS PDF"
+    "organizar": "Organize pages",
+    "salir": "Quit NCS PDF",
+    "cintaInicio": "Home tab",
+    "cintaFirmar": "Sign",
+    "firmar": "Sign",
+    "dibujarFirma": "Draw a signature…",
+    "importarFirma": "Import a signature or stamp…",
+    "lugaresFirma": "Show signature spots",
+    "guardarFirmado": "Save signed…"
   },
   "organizar": {
     "barra": "Page organizing tools",
@@ -226,6 +233,173 @@
       "extraer": "Select pages (⌘ or ⇧ and click), then choose “Extract…”.",
       "rotar": "Select pages and choose ↻ (or press R).",
       "organizar": "Drag pages to reorder them. ⌫ deletes the selection."
+    }
+  },
+  "cinta": {
+    "etiqueta": "Document tools",
+    "pestanas": {
+      "inicio": "Home",
+      "organizar": "Organize",
+      "firmar": "Sign",
+      "editar": "Edit",
+      "convertir": "Convert"
+    },
+    "herramientas": {
+      "abrir": {
+        "nombre": "Open",
+        "ayuda": "Open a PDF (⌘O)"
+      },
+      "guardarComo": {
+        "nombre": "Save as",
+        "ayuda": "Save a copy (⇧⌘S)"
+      },
+      "imprimir": {
+        "nombre": "Print",
+        "ayuda": "Print the document (⌘P)"
+      },
+      "buscar": {
+        "nombre": "Find",
+        "ayuda": "Find text in the document (⌘F)"
+      },
+      "alejar": {
+        "nombre": "Zoom out",
+        "ayuda": "Zoom out (⌘−)"
+      },
+      "acercar": {
+        "nombre": "Zoom in",
+        "ayuda": "Zoom in (⌘+)"
+      },
+      "ajustar": {
+        "nombre": "Fit",
+        "ayuda": "Fit to window width (⌘0)"
+      },
+      "miniaturas": {
+        "nombre": "Sidebar",
+        "ayuda": "Show or hide the sidebar"
+      },
+      "rotarIzq": {
+        "nombre": "Rotate ↺",
+        "ayuda": "Rotate the selected pages left (⇧R)"
+      },
+      "rotarDer": {
+        "nombre": "Rotate ↻",
+        "ayuda": "Rotate the selected pages right (R)"
+      },
+      "borrar": {
+        "nombre": "Delete",
+        "ayuda": "Delete the selected pages (⌫)"
+      },
+      "insertar": {
+        "nombre": "Insert",
+        "ayuda": "Insert the pages of another PDF after the selection"
+      },
+      "extraer": {
+        "nombre": "Extract",
+        "ayuda": "Save only the selected pages as a new PDF"
+      },
+      "separar": {
+        "nombre": "Split",
+        "ayuda": "Split into several PDFs"
+      },
+      "juntar": {
+        "nombre": "Combine",
+        "ayuda": "Combine several PDFs into one (⇧⌘J)"
+      },
+      "deshacer": {
+        "nombre": "Undo",
+        "ayuda": "Undo (⌘Z)"
+      },
+      "rehacer": {
+        "nombre": "Redo",
+        "ayuda": "Redo (⇧⌘Z)"
+      },
+      "guardar": {
+        "nombre": "Save as",
+        "ayuda": "Save the organized document (⇧⌘S)"
+      },
+      "colocar": {
+        "nombre": "Place signature",
+        "ayuda": "Place the chosen signature: click where it goes on the page"
+      },
+      "dibujar": {
+        "nombre": "Draw",
+        "ayuda": "Draw a signature with the mouse or trackpad"
+      },
+      "importar": {
+        "nombre": "Import image",
+        "ayuda": "Use a PNG or JPG image: scanned signature or stamp"
+      },
+      "lugares": {
+        "nombre": "Signature spots",
+        "ayuda": "Show or hide the detected signature spots"
+      },
+      "quitarTodas": {
+        "nombre": "Remove all",
+        "ayuda": "Remove all placed signatures (not saved yet)"
+      },
+      "guardarFirmado": {
+        "nombre": "Save signed",
+        "ayuda": "Save a signed copy of the document"
+      }
+    }
+  },
+  "firmar": {
+    "panel": "Signatures and stamps",
+    "vacia": "You have no saved signatures yet. Draw one or import an image.",
+    "elegir": "Use {nombre}",
+    "renombrar": "Rename",
+    "renombrarCampo": "New name for {nombre}",
+    "borrar": "Delete",
+    "borrarTitulo": "Delete “{nombre}”?",
+    "borrarTexto": "It is removed from the library on this computer. Documents already signed do not change.",
+    "lugaresTitulo": "Detected spots",
+    "lugaresNinguno": "No signature spots were detected. You can place the signature by hand with “Place signature”.",
+    "lugarN": "Page {pagina}: {etiqueta}",
+    "lugarCampo": "signature field",
+    "firmarAqui": "Sign here",
+    "colocando": "Click on the page where the signature goes. Esc to cancel.",
+    "elijaFirma": "First draw or import a signature.",
+    "propiedades": "Signature properties",
+    "seleccionada": "Selected signature",
+    "proxima": "Next signature",
+    "ancho": "Width",
+    "mm": "mm",
+    "fecha": "Add the date",
+    "formato": "Date format",
+    "quitar": "Remove",
+    "quitarFirma": "Remove this signature",
+    "escalar": "Resize",
+    "colocada": "Signature “{nombre}” on page {pagina}. Arrow keys move it, ⌫ removes it.",
+    "sufijo": "signed",
+    "ninguna": "Place at least one signature before saving.",
+    "avisoDigitalTitulo": "This PDF has digital signatures",
+    "avisoDigitalTexto": "To keep those signatures valid, the visual signature is added as a stamp in an update to the file, without changing the page content. Some readers may show that there were changes after the digital signature.",
+    "guardado": "Signed copy saved to {ruta}.",
+    "guardadoIncremental": "Signed copy saved to {ruta}. The earlier digital signatures are kept.",
+    "error": "Could not save the signed copy: {motivo}",
+    "errorBiblioteca": "Could not save the signature: {motivo}",
+    "errorImagen": "Could not read the image. Use a PNG or JPG file.",
+    "cifrado": "The document is password-protected: the signed copy keeps the same protection.",
+    "dibujarTitulo": "Draw a signature",
+    "dibujarAyuda": "Sign inside the box with the mouse or trackpad.",
+    "lienzo": "Box to draw the signature",
+    "color": "Ink color",
+    "negro": "Black",
+    "azul": "Blue",
+    "limpiar": "Clear the drawing",
+    "nombre": "Name",
+    "nombreFirma": "My signature",
+    "guardar": "Save",
+    "cancelar": "Cancel",
+    "dibujoVacio": "The box is empty: draw the signature before saving it.",
+    "importarTitulo": "Import a signature or stamp",
+    "quitarFondo": "Remove the white background (for scanned or photographed signatures)",
+    "vistaPrevia": "Image preview",
+    "imagenes": "Images",
+    "lado": "Position",
+    "lados": {
+      "derecha": "To the right",
+      "debajo": "Below"
     }
   }
 }

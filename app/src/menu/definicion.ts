@@ -3,7 +3,8 @@
 
 export type IdMenu =
   | "acerca" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
-  | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar" | "salir";
+  | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar" | "salir"
+  | "cintaInicio" | "cintaFirmar" | "dibujarFirma" | "importarFirma" | "lugaresFirma" | "guardarFirmado";
 export interface Item {
   id: IdMenu;
   texto: string;
@@ -74,9 +75,23 @@ export function definicionMenu(t: T): Submenu[] {
         { id: "ajustar", texto: t("menu.ajustar"), atajo: "CmdOrCtrl+0" },
         { predef: "Separator" },
         { id: "lateral", texto: t("menu.lateral") },
+        { predef: "Separator" },
+        // Pestañas de la cinta (la última usada se recuerda).
+        { id: "cintaInicio", texto: t("menu.cintaInicio"), atajo: "CmdOrCtrl+Alt+1" },
         { id: "organizar", texto: t("menu.organizar"), atajo: "CmdOrCtrl+Alt+O" },
+        { id: "cintaFirmar", texto: t("menu.cintaFirmar"), atajo: "CmdOrCtrl+Alt+S" },
         { predef: "Separator" },
         { predef: "Fullscreen" },
+      ],
+    },
+    {
+      titulo: t("menu.firmar"),
+      items: [
+        { id: "dibujarFirma", texto: t("menu.dibujarFirma") },
+        { id: "importarFirma", texto: t("menu.importarFirma") },
+        { id: "lugaresFirma", texto: t("menu.lugaresFirma") },
+        { predef: "Separator" },
+        { id: "guardarFirmado", texto: t("menu.guardarFirmado") },
       ],
     },
     { titulo: t("menu.ventana"), items: [{ predef: "Minimize" }, { predef: "CloseWindow" }] },

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 
-// Herramientas de la pantalla de inicio, agrupadas por tarea. Las de etapas futuras se muestran desactivadas.
+// Herramientas de la pantalla de inicio, agrupadas por tarea. Las de etapas futuras se muestran desactivadas
+// («próximamente»).
 
 export type IdHerramienta =
   | "abrir" | "imprimir"
@@ -9,17 +10,25 @@ export type IdHerramienta =
   | "firmaDibujada" | "timbre" | "firmaDigital"
   | "aWord" | "aPdf";
 
-export interface Grupo {
-  id: "leer" | "organizar" | "firmar" | "convertir";
-  proximamente: boolean;
-  herramientas: { id: IdHerramienta }[];
+export interface Herramienta {
+  id: IdHerramienta;
+  proximamente?: boolean;
 }
 
-const h = (...ids: IdHerramienta[]) => ids.map((id) => ({ id }));
+export interface Grupo {
+  id: "leer" | "organizar" | "firmar" | "convertir";
+  herramientas: Herramienta[];
+}
+
+const h = (...ids: IdHerramienta[]): Herramienta[] => ids.map((id) => ({ id }));
+const prox = (...ids: IdHerramienta[]): Herramienta[] => ids.map((id) => ({ id, proximamente: true }));
 
 export const GRUPOS: Grupo[] = [
-  { id: "leer", proximamente: false, herramientas: h("abrir", "imprimir") },
-  { id: "organizar", proximamente: false, herramientas: h("juntar", "organizar", "separar", "extraer", "rotar") },
-  { id: "firmar", proximamente: true, herramientas: h("firmaDibujada", "timbre", "firmaDigital") },
-  { id: "convertir", proximamente: true, herramientas: h("aWord", "aPdf") },
+  { id: "leer", herramientas: h("abrir", "imprimir") },
+  { id: "organizar", herramientas: h("juntar", "organizar", "separar", "extraer", "rotar") },
+  { id: "firmar", herramientas: [...h("firmaDibujada", "timbre"), ...prox("firmaDigital")] },
+  { id: "convertir", herramientas: prox("aWord", "aPdf") },
 ];
+
+/** Un grupo es «próximamente» si ninguna de sus herramientas está disponible todavía. */
+export const grupoProximamente = (g: Grupo) => g.herramientas.every((x) => x.proximamente);

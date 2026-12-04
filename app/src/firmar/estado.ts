@@ -2,7 +2,8 @@
 // Copyright (C) 2026 NCS Developer
 import type { EstampaUi, TextoFecha } from "../api";
 import { aRect, type Caja } from "./colocar";
-import { formatearFecha, posicionFecha, type FormatoFecha } from "./fecha";
+import { formatearFecha, posicionFecha, type FormatoFecha, type LadoFecha } from "./fecha";
+import type { Tam } from "./colocar";
 
 /** Una firma colocada en una página, todavía sin guardar. */
 export interface Colocada {
@@ -50,14 +51,15 @@ export function quitarFirma(f: Firmar, id: string): Firmar {
 /** Lo que se manda al motor para guardar: las firmas y una fecha por cada firma que la lleva. */
 export function paraGuardar(
   f: Firmar,
-  formato: FormatoFecha,
-  idioma: "es" | "en",
-  hoy: Date,
-  tamano: number,
+  fecha: { formato: FormatoFecha; lado: LadoFecha; idioma: "es" | "en"; hoy: Date; tamano: number },
+  paginas: Tam[],
 ): { estampas: EstampaUi[]; textos: TextoFecha[] } {
-  const texto = formatearFecha(hoy, formato, idioma);
+  const { tamano } = fecha;
+  const texto = formatearFecha(fecha.hoy, fecha.formato, fecha.idioma);
   return {
     estampas: f.colocadas.map((c) => ({ pagina: c.pagina, firma: c.firma, rect: aRect(c.caja) })),
-    textos: f.colocadas.filter((c) => c.fecha).map((c) => ({ pagina: c.pagina, ...posicionFecha(c.caja, tamano), tamano, texto })),
+    textos: f.colocadas
+      .filter((c) => c.fecha)
+      .map((c) => ({ pagina: c.pagina, ...posicionFecha(c.caja, tamano, fecha.lado, texto, paginas[c.pagina]), tamano, texto })),
   };
 }

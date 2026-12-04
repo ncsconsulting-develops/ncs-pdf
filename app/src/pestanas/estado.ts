@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import type { DocId, DocInfo, EngineError } from "../api";
+import type { ModoDocumento } from "../cinta/definicion";
+import { vacio as firmarVacio, type Firmar } from "../firmar/estado";
 import { desdeDocumento, hayCambios, type Organizar } from "../organizador/receta";
 
 export interface Pestana {
@@ -17,11 +19,14 @@ export interface Pestana {
   zoom: number;
   /** Sube cada vez que hay que llevar el visor a `pagina` (miniatura, búsqueda, campo de página). */
   salto: number;
-  modo: "leer" | "organizar";
+  /** Pestaña de la cinta en uso: leer (Inicio), organizar o firmar. */
+  modo: ModoDocumento;
   /** Receta del organizador (null hasta que se entra a organizar, y otra vez después de guardar). */
   organizar: Organizar | null;
   /** Documentos abiertos solo para esta receta (insertados o juntados): se cierran con la pestaña. */
   extras: DocId[];
+  /** Firmas colocadas y todavía no guardadas (null hasta que se entra a firmar). */
+  firmar: Firmar | null;
 }
 
 export interface Estado {
@@ -42,6 +47,9 @@ export type Accion =
   | { tipo: "organizar"; clave: string }
   | { tipo: "leer"; clave: string }
   | { tipo: "receta"; clave: string; organizar: Organizar }
+  | { tipo: "firmar"; clave: string }
+  | { tipo: "firmas"; clave: string; firmar: Firmar }
+  | { tipo: "firmado"; clave: string }
   | { tipo: "extras"; clave: string; id: DocId }
   | { tipo: "guardado"; clave: string }
   | { tipo: "recargar"; clave: string }
@@ -55,8 +63,8 @@ function cambiar(e: Estado, clave: string, f: (p: Pestana) => Pestana): Estado {
   return { ...e, pestanas: e.pestanas.map((p) => (p.clave === clave ? f(p) : p)) };
 }
 
-const base: Pick<Pestana, "id" | "pagina" | "zoom" | "salto" | "modo" | "organizar" | "extras"> = {
-  id: null, pagina: 0, zoom: 1, salto: 0, modo: "leer", organizar: null, extras: [],
+const base: Pick<Pestana, "id" | "pagina" | "zoom" | "salto" | "modo" | "organizar" | "extras" | "firmar"> = {
+  id: null, pagina: 0, zoom: 1, salto: 0, modo: "leer", organizar: null, extras: [], firmar: null,
 };
 
 export function reducir(e: Estado, a: Accion): Estado {
@@ -108,6 +116,15 @@ export function reducir(e: Estado, a: Accion): Estado {
     }
     case "receta":
       return cambiar(e, a.clave, (p) => ({ ...p, organizar: a.organizar }));
+    case "firmar": {
+      const p = e.pestanas.find((x) => x.clave === a.clave);
+      if (!p || p.estado !== "lista" || !p.info || p.id == null) return e;
+      return cambiar(e, a.clave, (x) => ({ ...x, modo: "firmar", firmar: x.firmar ?? firmarVacio() }));
+    }
+    case "firmas":
+      return cambiar(e, a.clave, (p) => ({ ...p, firmar: a.firmar }));
+    case "firmado":
+      return cambiar(e, a.clave, (p) => ({ ...p, firmar: firmarVacio() }));
     case "extras":
       return cambiar(e, a.clave, (p) => ({ ...p, extras: [...p.extras, a.id] }));
     case "guardado":
@@ -127,8 +144,9 @@ export function reducir(e: Estado, a: Accion): Estado {
 
 export const existe = (e: Estado, clave: string) => e.pestanas.some((p) => p.clave === clave);
 
-/** ¿La pestaña tiene cambios del organizador sin guardar? */
+/** ¿La pestaña tiene cambios sin guardar (páginas organizadas o firmas colocadas)? */
 export function conCambios(p: Pestana): boolean {
+  if ((p.firmar?.colocadas.length ?? 0) > 0) return true;
   if (!p.organizar) return false;
   const original = p.id != null && p.info ? desdeDocumento(p.id, p.info.page_count).paginas : [];
   return hayCambios(p.organizar, original);

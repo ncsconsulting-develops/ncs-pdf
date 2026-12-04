@@ -3,15 +3,18 @@
 Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y convertir PDF.
 Hecho por **NCS Developer**, sin depender de software comercial.
 
-> Estado: en construcción. Listas: etapa 1 (lector e impresión) y etapa 2 (organizar páginas).
+> Estado: en construcción. Listas: etapa 1 (lector e impresión), etapa 2 (organizar páginas) y etapa 3 (cinta de
+> herramientas y firma visual).
 
 ## Etapas
 
 1. Lector e impresión.
 2. Organizar páginas (juntar, separar, reordenar, rotar, borrar).
-3. Firma visual (con el mouse o con un timbre de imagen).
+3. Cinta de herramientas por tarea y firma visual (dibujada o con un timbre de imagen, con lugar de firma detectado).
 4. Firma digital con certificado (.p12/.pfx, Llavero de macOS, token USB PKCS#11) y verificación.
-5. Conversiones (PDF ↔ Word, imágenes, texto; documentos de oficina → PDF).
+5. Escribir y editar (cuadros de texto, editar el texto existente, tapar, resaltar, notas).
+6. Conversiones (PDF ↔ Word, imágenes, texto; documentos de oficina → PDF).
+7. Terminación (inglés, actualizador, rendimiento).
 
 ## Compilar (macOS)
 
@@ -35,7 +38,8 @@ La app está firmada ad hoc y sin notarizar: la primera vez, clic derecho → Ab
 
 ## Privacidad
 
-NCS PDF no envía tus documentos a ningún lado: no tiene telemetría, analítica ni nube.
+NCS PDF no envía sus documentos a ningún lado: no tiene telemetría, analítica ni nube. Las firmas y timbres que
+guarde quedan solo en esta computadora (`~/Library/Application Support/NCS PDF/firmas/`).
 
 ## Licencia
 
