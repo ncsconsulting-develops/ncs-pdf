@@ -679,6 +679,8 @@
     "estiloLetra": "Font style",
     "negrita": "Bold",
     "cursiva": "Italic",
+    "negritaCorta": "B",
+    "cursivaCorta": "I",
     "estiloOriginal": "With the Original font the paragraph keeps its bold and italic. Choose another font to change them.",
     "alineacion": "Alignment",
     "alineaciones": {
@@ -695,6 +697,8 @@
     "soloCubrirAyuda": "Leaves the content under the rectangle: it can be copied, or the rectangle removed, with another program.",
     "taparBorra": "What is underneath is removed from the file: text, images, lines fully covered, notes and form fields. Lines only partly covered are kept.",
     "taparCubre": "Cover only: the content stays in the file under the rectangle (it can be copied, or the rectangle removed, with another program).",
+    "soloCubrenTitulo": "Some boxes only cover",
+    "soloCubrenTexto": "{n} box(es) only cover: the content stays in the file under the rectangle and can be copied or uncovered with another program. To really erase it, uncheck “Cover only” on those boxes.",
     "grosor": "Width",
     "opacidad": "Opacity",
     "conFlecha": "With arrow",

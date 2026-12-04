@@ -140,7 +140,7 @@ export function App() {
   const [herramientaEditar, setHerramientaEditar] = useState<ed.Herramienta | null>(null);
   const [prefEditar, setPrefEditar] = useState<ed.PrefEditar>(() => ed.leerPref(localStorage.getItem(ed.CLAVE_PREF_EDITAR)));
   useEffect(() => {
-    localStorage.setItem(ed.CLAVE_PREF_EDITAR, JSON.stringify(prefEditar));
+    localStorage.setItem(ed.CLAVE_PREF_EDITAR, JSON.stringify(ed.paraRecordar(prefEditar)));
   }, [prefEditar]);
   const [bloques, setBloques] = useState<Record<string, api.BloqueTexto[]>>({});
   const bloquesPedidos = useRef(new Set<string>());
@@ -561,8 +561,13 @@ export function App() {
   const elegirHerramienta = (clave: string, h: ed.Herramienta, alternar: boolean) => {
     const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
     if (!p?.info || p.id == null) return;
-    const perm = ed.permisos(p.info);
-    if (ed.HERRAMIENTAS_CONTENIDO.includes(h) ? perm.contenido : perm.marcas) return;
+    // No se puede con este documento (p. ej., desde el menú): se dice por qué.
+    const motivo = ed.motivoBloqueo(p.info, h);
+    if (motivo) {
+      setRevelar(null);
+      setAviso(t(motivo));
+      return;
+    }
     if (p.modo !== "editar") irACinta(clave, "editar");
     editarDe(clave, (x) => ed.seleccionar(x, null));
     setHerramientaEditar((actual) => (alternar && actual === h ? null : h));
@@ -723,11 +728,22 @@ export function App() {
       if (!p || p.id == null || !p.info || !p.editar) return;
       const f = ed.terminarEdicion(p.editar);
       if (f !== p.editar) despachar({ tipo: "ediciones", clave, editar: f });
-      if (!f.elementos.length) {
+      if (!ed.hayCambios(f)) {
         setRevelar(null);
         setAviso(t("editar.ninguna"));
         return;
       }
+      const soloCubren = ed.tapasSoloCubren(f);
+      if (
+        soloCubren > 0 &&
+        !(await confirmar({
+          titulo: t("editar.soloCubrenTitulo"),
+          texto: t("editar.soloCubrenTexto", { n: soloCubren }),
+          confirmar: t("organizar.continuar"),
+          cancelar: t("organizar.cancelar"),
+        }))
+      )
+        return;
       if (
         ed.permisos(p.info).incremental &&
         !(await confirmar({
@@ -984,10 +1000,11 @@ export function App() {
     if (pendiente.accion === "editarTexto" || pendiente.accion === "agregarTexto" || pendiente.accion === "anotar") {
       irACinta(p.clave, "editar");
       const h: ed.Herramienta = pendiente.accion === "anotar" ? "resaltar" : pendiente.accion;
-      const perm = p.info ? ed.permisos(p.info) : null;
-      if (perm && !(ed.HERRAMIENTAS_CONTENIDO.includes(h) ? perm.contenido : perm.marcas)) setHerramientaEditar(h);
+      // Si el documento no lo permite, en lugar de la pista se dice por qué.
+      const motivo = p.info ? ed.motivoBloqueo(p.info, h) : null;
+      if (p.info && !motivo) setHerramientaEditar(h);
       setRevelar(null);
-      setAviso(t(`inicio.pista.${pendiente.accion}`));
+      setAviso(t(motivo ?? `inicio.pista.${pendiente.accion}`));
       return;
     }
     despachar({ tipo: "organizar", clave: p.clave });

@@ -43,6 +43,9 @@ export const MINIMO_ARRASTRE = 3;
 export const LADO_NOTA = 20;
 /** Interlineado si el estilo no lo trae, en veces el tamaño (como el motor). */
 export const INTERLINEADO = 1.2;
+/** Holgura (pt) del ancho de un párrafo al volver a cortarlo: la de `HOLGURA_CORTE` del motor (`aplicar.rs`; una
+ * prueba comprueba que sean iguales). */
+export const HOLGURA_CORTE = 1;
 
 export const vacio = (): Editar => ({ elementos: [], seleccion: null, editando: null, pasado: [], futuro: [], grupo: null });
 
@@ -393,7 +396,8 @@ export function leerPref(texto: string | null): PrefEditar {
           alineacion: ALINEACIONES.includes(e.alineacion as Alineacion) ? (e.alineacion as Alineacion) : d.estilo.alineacion,
         }
       : d.estilo,
-    tapa: { color: esRgb(t.color) ? t.color : null, borrar: t.borrar !== false },
+    // «Solo cubrir» no se recuerda: cada tapa nueva borra de verdad hasta que se elija otra cosa.
+    tapa: { color: esRgb(t.color) ? t.color : null, borrar: true },
     marcas: Object.fromEntries(
       HERRAMIENTAS_MARCA.map((h) => {
         const m = ms[h] ?? {};
@@ -402,6 +406,9 @@ export function leerPref(texto: string | null): PrefEditar {
     ) as Record<HerramientaMarca, PrefMarca>,
   };
 }
+
+/** Lo que se recuerda en esta computadora: todo menos «solo cubrir» (cada vez se empieza borrando de verdad). */
+export const paraRecordar = (p: PrefEditar): PrefEditar => ({ ...p, tapa: { ...p.tapa, borrar: true } });
 
 /** Geometría de lo que se arrastró o se cliqueó con una herramienta de marca. */
 export type Trazado = { quads: Quad[] } | { rect: RectPt } | { a: Punto; b: Punto } | { puntos: Punto[] } | { x: number; y: number };
@@ -446,10 +453,14 @@ export function crearMarca(h: HerramientaMarca, pagina: number, g: Trazado, pref
 
 // ── Guardar ────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Lo que se manda al motor. Los cuadros vacíos no se escriben. */
+/** ¿Una nota sin texto? (no se guarda) */
+const notaVacia = (e: Elemento) => e.tipo === "marca" && e.marca.tipo === "nota" && e.marca.texto.trim() === "";
+
+/** Lo que se manda al motor. Los cuadros y las notas vacías no se escriben. */
 export function paraGuardar(f: Editar): Ediciones {
   const ed: Ediciones = { textos: [], bloques: [], tapas: [], marcas: [] };
   for (const e of f.elementos) {
+    if (notaVacia(e)) continue;
     if (e.tipo === "texto") {
       if (!e.texto.trim()) continue;
       ed.textos.push({ pagina: e.pagina, rect: { x0: e.x, y0: e.y, x1: e.x + e.ancho, y1: e.y + altoTexto(e.texto, e.estilo) }, texto: e.texto, estilo: e.estilo });
@@ -463,8 +474,24 @@ export function paraGuardar(f: Editar): Ediciones {
   return ed;
 }
 
-/** ¿Hay algo para guardar? (un cuadro vacío o un párrafo sin cambios, mientras se escriben, no cuentan) */
-export const hayCambios = (f: Editar) => f.elementos.some((e) => !sinAporte(e));
+/** ¿Hay algo para guardar? (un cuadro vacío o un párrafo sin cambios, mientras se escriben, y las notas vacías no cuentan) */
+export const hayCambios = (f: Editar) => f.elementos.some((e) => !sinAporte(e) && !notaVacia(e));
+
+/** Cuántas tapas solo cubren: lo de debajo sigue en el archivo (se avisa antes de guardar). */
+export const tapasSoloCubren = (f: Editar) => f.elementos.filter((e) => e.tipo === "tapa" && !e.borrar).length;
+
+type Escribible = Extract<Elemento, { tipo: "texto" | "bloque" }>;
+/**
+ * En qué orden se dibuja la vista previa, como lo dibuja el motor: el fondo que esconde cada párrafo editado (el
+ * motor quita el texto viejo), después todas las tapas y encima todo el texto, sin importar el orden en que se crearon.
+ */
+export function ordenVista(els: Elemento[]): { fondos: Extract<Elemento, { tipo: "bloque" }>[]; tapas: Extract<Elemento, { tipo: "tapa" }>[]; escritos: Escribible[] } {
+  return {
+    fondos: els.filter((e): e is Extract<Elemento, { tipo: "bloque" }> => e.tipo === "bloque"),
+    tapas: els.filter((e): e is Extract<Elemento, { tipo: "tapa" }> => e.tipo === "tapa"),
+    escritos: els.filter((e): e is Escribible => e.tipo === "texto" || e.tipo === "bloque"),
+  };
+}
 
 /** ¿Hay algo que cambie el contenido de las páginas (y no solo marcas)? */
 export const tocaContenido = (f: Editar) => f.elementos.some((e) => e.tipo !== "marca");
@@ -481,4 +508,18 @@ export function permisos(info: DocInfo): { contenido: null | "firmado" | "restri
     marcas: info.docmdp === 1 || info.docmdp === 2 ? "certificado" : !info.permite_anotar ? "restringido" : null,
     incremental: firmado,
   };
+}
+
+/**
+ * Por qué no se puede usar la herramienta `h` con este documento (la clave del texto que lo explica, la misma del
+ * aviso de la pestaña Editar), o `null` si se puede.
+ */
+export function motivoBloqueo(info: DocInfo, h: Herramienta): string | null {
+  const p = permisos(info);
+  if (HERRAMIENTAS_CONTENIDO.includes(h)) {
+    if (p.contenido === "firmado") return p.marcas === "certificado" ? "editar.avisoFirmadoSinMarcas" : "editar.avisoFirmadoBreve";
+    return p.contenido === "restringido" ? "editar.avisoRestringido" : null;
+  }
+  if (p.marcas === "certificado") return p.contenido === "firmado" ? "editar.avisoFirmadoSinMarcas" : "editar.avisoCertificado";
+  return p.marcas === "restringido" ? "editar.avisoSinAnotar" : null;
 }

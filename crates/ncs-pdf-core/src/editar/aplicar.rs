@@ -22,9 +22,9 @@
 
 use super::{leer, marcas};
 use crate::componer::escribir_atomico;
-use crate::doc::{campos_de_firma, permisos};
+use crate::doc::{campos_de_firma, docmdp, permisos};
 use crate::engine::Estado;
-use crate::estampar::{agregar_contenido, agregar_recurso, permiso_docmdp, recursos_propios};
+use crate::estampar::{agregar_contenido, agregar_recurso, recursos_propios};
 use crate::fuente_original::{self, Codificador};
 use crate::fuentes;
 use crate::geometria::{num, Mat};
@@ -83,14 +83,14 @@ pub(crate) fn editar(estado: &mut Estado, id: DocId, ed: &Ediciones, destino: &P
         pdf.authenticate(c)?;
     }
     let (_, firmas_digitales) = campos_de_firma(&pdf);
-    let docmdp = permiso_docmdp(&pdf);
-    let firmado = firmas_digitales || docmdp.is_some();
+    let certificacion = docmdp(&pdf);
+    let firmado = firmas_digitales || certificacion.is_some();
     let contenido = ed.toca_contenido();
     if contenido && firmado {
         return Err(EngineError::Firmado);
     }
     // Certificado sin anotaciones permitidas (DocMDP P=1 o P=2): una marca rompería la certificación.
-    if !ed.marcas.is_empty() && matches!(docmdp, Some(1 | 2)) {
+    if !ed.marcas.is_empty() && matches!(certificacion, Some(1 | 2)) {
         return Err(EngineError::Certificado);
     }
     let (permite_editar, permite_anotar) = permisos(&pdf);
@@ -345,8 +345,38 @@ fn quitar_campo(pdf: &PdfDocument, campo: &PdfObject, nivel: u32) -> Result<(), 
     Ok(())
 }
 
-/// Quita de la página `p` las anotaciones cuyo `/Rect` toca alguna de las `zonas` (vista), con sus ventanas
-/// emergentes (`/Popup`). Un campo de formulario tapado sale también del formulario: tapar es borrar de verdad.
+/// Claves de una anotación quitada que se conservan al vaciarla (no guardan nada de lo que mostraba).
+const CLAVES_VACIADA: [&[u8]; 2] = [b"Type", b"Subtype"];
+
+/// Vacía una anotación quitada: deja solo `/Type` y `/Subtype`. Si algo más la sigue nombrando (el árbol de
+/// estructura de un PDF etiquetado con `/OBJR`, una respuesta en otra página), su texto, valor, vínculo o apariencia
+/// no quedan en el archivo.
+fn vaciar(a: &PdfObject) -> Result<(), EngineError> {
+    let mut a = a.try_clone()?;
+    if !a.is_dict()? {
+        return Ok(());
+    }
+    let mut claves: Vec<Vec<u8>> = Vec::new();
+    for i in 0..a.dict_len()? as i32 {
+        if let Some(k) = a.get_dict_key(i)?.and_then(|k| k.as_name().ok()) {
+            claves.push(k);
+        }
+    }
+    for k in claves.iter().filter(|k| !CLAVES_VACIADA.contains(&k.as_slice())) {
+        a.dict_delete(String::from_utf8_lossy(k).as_ref())?;
+    }
+    Ok(())
+}
+
+/// Número de objeto de la anotación a la que apunta la clave `clave` de `a` (0 si no hay).
+fn apunta(a: &PdfObject, clave: &str) -> i32 {
+    a.get_dict(clave).ok().flatten().map(|x| numero(&x)).unwrap_or(0)
+}
+
+/// Quita de la página `p` las anotaciones cuyo `/Rect` toca alguna de las `zonas` (vista), con las respuestas a
+/// ellas (`/IRT`, aunque estén fuera de la tapa) y sus ventanas emergentes (`/Popup`), y las vacía (ver `vaciar`).
+/// Un campo de formulario tapado sale también del formulario: tapar es borrar de verdad. Las entradas ilegibles de
+/// `/Annots` (nulas o que apuntan a un objeto que no existe) se saltan.
 fn borrar_anotaciones(pdf: &PdfDocument, p: u32, zonas: &[Quad]) -> Result<(), EngineError> {
     let ctm = Mat::from(pdf.load_pdf_page(p as i32)?.ctm()?);
     let pagina = pdf.find_page(p as i32)?;
@@ -360,34 +390,52 @@ fn borrar_anotaciones(pdf: &PdfDocument, p: u32, zonas: &[Quad]) -> Result<(), E
         })
     };
     let n = annots.len()? as i32;
-    let todas: Vec<PdfObject> = (0..n).filter_map(|i| annots.get_array(i).ok().flatten()).collect();
-    if todas.len() as i32 != n {
-        return Err(EngineError::Corrupt("lista de anotaciones ilegible".into()));
-    }
-    let mut quitar: Vec<bool> = todas.iter().map(toca).collect();
-    // Las ventanas emergentes de las que se quitan, y las que cuelgan de ellas.
-    let quitadas: BTreeSet<i32> = todas.iter().zip(&quitar).filter(|(_, q)| **q).map(|(a, _)| numero(a)).filter(|n| *n != 0).collect();
-    let emergentes: BTreeSet<i32> = todas
-        .iter()
-        .zip(&quitar)
-        .filter(|(_, q)| **q)
-        .filter_map(|(a, _)| a.get_dict("Popup").ok().flatten().map(|x| numero(&x)))
-        .filter(|n| *n != 0)
+    // (posición en /Annots, anotación); solo las legibles.
+    let todas: Vec<(i32, PdfObject)> = (0..n)
+        .filter_map(|i| annots.get_array(i).ok().flatten().map(|a| (i, a)))
+        .filter(|(_, a)| a.is_dict().unwrap_or(false))
         .collect();
-    for (a, q) in todas.iter().zip(quitar.iter_mut()) {
-        let padre = a.get_dict("Parent").ok().flatten().map(|x| numero(&x)).unwrap_or(0);
-        if emergentes.contains(&numero(a)) || (subtipo(a) == b"Popup" && quitadas.contains(&padre)) {
+    let mut quitar: Vec<bool> = todas.iter().map(|(_, a)| toca(a)).collect();
+    // Las respuestas (y las respuestas a las respuestas) a las que se quitan.
+    loop {
+        let quitadas: BTreeSet<i32> = todas.iter().zip(&quitar).filter(|(_, q)| **q).map(|((_, a), _)| numero(a)).filter(|n| *n != 0).collect();
+        let mut nuevas = false;
+        for ((_, a), q) in todas.iter().zip(quitar.iter_mut()) {
+            if !*q && quitadas.contains(&apunta(a, "IRT")) {
+                *q = true;
+                nuevas = true;
+            }
+        }
+        if !nuevas {
+            break;
+        }
+    }
+    // Las ventanas emergentes de las que se quitan, y las que cuelgan de ellas.
+    let quitadas: BTreeSet<i32> = todas.iter().zip(&quitar).filter(|(_, q)| **q).map(|((_, a), _)| numero(a)).filter(|n| *n != 0).collect();
+    let emergentes: BTreeSet<i32> =
+        todas.iter().zip(&quitar).filter(|(_, q)| **q).map(|((_, a), _)| apunta(a, "Popup")).filter(|n| *n != 0).collect();
+    for ((_, a), q) in todas.iter().zip(quitar.iter_mut()) {
+        if emergentes.contains(&numero(a)) || (subtipo(a) == b"Popup" && quitadas.contains(&apunta(a, "Parent"))) {
             *q = true;
         }
     }
-    for i in (0..n).rev() {
-        if quitar[i as usize] {
-            annots.array_delete(i)?;
+    for ((i, _), q) in todas.iter().zip(&quitar).rev() {
+        if *q {
+            annots.array_delete(*i)?;
         }
     }
-    for (a, q) in todas.iter().zip(&quitar) {
+    for ((_, a), q) in todas.iter().zip(&quitar) {
         if *q && subtipo(a) == b"Widget" {
             quitar_campo(pdf, a, 0)?;
+        }
+    }
+    // Una ventana emergente que no está en /Annots (se puede) también se vacía.
+    for ((_, a), q) in todas.iter().zip(&quitar) {
+        if *q {
+            if let Some(e) = a.get_dict("Popup")? {
+                vaciar(&e)?;
+            }
+            vaciar(a)?;
         }
     }
     Ok(())
@@ -423,13 +471,16 @@ fn escribir_pagina(
         escritos.push(escrito_nuevo(t)?);
     }
 
+    // La miniatura de la página y los datos privados de la aplicación que la creó (`/PieceInfo`) mostrarían lo
+    // tapado o el texto viejo.
+    let mut hoja = pdf.find_page(p as i32)?;
+    hoja.dict_delete("Thumb")?;
+    hoja.dict_delete("PieceInfo")?;
     // 1. Tapas que borran: texto, píxeles de imágenes y trazos cubiertos; también las anotaciones que tocan (la
-    //    redacción de MuPDF solo quita vínculos y FreeText; un campo o una nota seguirían encima, con su texto) y la
-    //    miniatura de la página (mostraría lo tapado).
+    //    redacción de MuPDF solo quita vínculos y FreeText; un campo o una nota seguirían encima, con su texto).
     let borrar: Vec<Quad> = tapas.iter().filter(|t| t.borrar).map(|t| quad(t.rect.x0, t.rect.y0, t.rect.x1, t.rect.y1)).filter(valido).collect();
     if !borrar.is_empty() {
         borrar_anotaciones(pdf, p, &borrar)?;
-        pdf.find_page(p as i32)?.dict_delete("Thumb")?;
     }
     let todo = PdfRedactOptions {
         black_boxes: false,
@@ -640,6 +691,9 @@ mod tests {
         // Justificado: la primera línea reparte lo que sobra (60 − 42 = 18) en su único hueco.
         let ops = operadores_texto(&escrito("uno dos tres", Alineacion::Justificada), "F", &mut sin_letra);
         assert!(ops.contains("[<756E6F20> -1800 <646F73>] TJ"), "{ops}");
+        // Dos espacios seguidos: dos códigos de espacio (como se ven en la vista previa).
+        let ops = operadores_texto(&escrito("uno  dos", Alineacion::Izquierda), "F", &mut sin_letra);
+        assert!(ops.contains("[<756E6F2020646F73>] TJ"), "{ops}");
         // Fuera de WinAnsi: «?» y aviso.
         let ops = operadores_texto(&escrito("日", Alineacion::Izquierda), "F", &mut sin_letra);
         assert!(ops.contains("[<3F>]") && sin_letra, "{ops}");

@@ -679,6 +679,8 @@
     "estiloLetra": "Estilo de la letra",
     "negrita": "Negrita",
     "cursiva": "Cursiva",
+    "negritaCorta": "N",
+    "cursivaCorta": "K",
     "estiloOriginal": "Con la letra Original se conservan la negrita y la cursiva del párrafo. Elija otra letra para cambiarlas.",
     "alineacion": "Alineación",
     "alineaciones": {
@@ -695,6 +697,8 @@
     "soloCubrirAyuda": "Deja el contenido debajo del rectángulo: se puede copiar o quitar el rectángulo con otro programa.",
     "taparBorra": "Lo que queda debajo se borra del archivo: texto, imágenes, trazos cubiertos por completo, notas y campos de formulario. Los trazos cubiertos solo en parte se conservan.",
     "taparCubre": "Solo cubre: el contenido sigue en el archivo debajo del rectángulo (se puede copiar o quitar el rectángulo con otro programa).",
+    "soloCubrenTitulo": "Algunas tapas solo cubren",
+    "soloCubrenTexto": "{n} tapa(s) solo cubren: el contenido sigue en el archivo debajo del rectángulo y se puede copiar o descubrir con otro programa. Para borrarlo de verdad, desmarque «Solo cubrir» en esas tapas.",
     "grosor": "Grosor",
     "opacidad": "Opacidad",
     "conFlecha": "Con flecha",

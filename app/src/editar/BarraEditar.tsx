@@ -129,7 +129,7 @@ function PropsTexto({ o }: { o: Extract<Objetivo, { tipo: "texto" }> }) {
           aria-label={t("editar.negrita")}
           onClick={() => o.onEstilo({ negrita: !o.estilo.negrita })}
         >
-          <strong>N</strong>
+          <strong>{t("editar.negritaCorta")}</strong>
         </button>
         <button
           type="button"
@@ -140,7 +140,7 @@ function PropsTexto({ o }: { o: Extract<Objetivo, { tipo: "texto" }> }) {
           aria-label={t("editar.cursiva")}
           onClick={() => o.onEstilo({ cursiva: !o.estilo.cursiva })}
         >
-          <em>K</em>
+          <em>{t("editar.cursivaCorta")}</em>
         </button>
       </span>
       <span className="propiedades-botones" role="group" aria-label={t("editar.alineacion")}>

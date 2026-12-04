@@ -6,7 +6,7 @@ import type { BloqueTexto, DocId, Marca, PageSize, Punto, Quad, RectPt } from ".
 import { t } from "../i18n";
 import * as ed from "./estado";
 import type { Editar, Elemento, Herramienta, HerramientaMarca, PrefEditar } from "./estado";
-import { Escrito } from "./Escrito";
+import { Escrito, FondoBloque } from "./Escrito";
 import { DibujoMarca, IconoNota } from "./Marcas";
 import { aCss } from "./texto";
 import type { Caja } from "../firmar/colocar";
@@ -200,6 +200,7 @@ export function CapaEditar(p: Props) {
 
   const conPista = !p.herramienta || p.herramienta === "editarTexto";
   const editados = new Set(p.elementos.flatMap((e) => (e.tipo === "bloque" ? [e.bloque.indice] : [])));
+  const orden = ed.ordenVista(p.elementos);
   const marcas = p.elementos.filter((e): e is Extract<Elemento, { tipo: "marca" }> => e.tipo === "marca");
   const sel = p.elementos.find((e) => e.clave === p.seleccion);
   const clase =
@@ -230,48 +231,47 @@ export function CapaEditar(p: Props) {
           />
         ))}
 
-      {p.elementos.map((e) => {
-        if (e.tipo === "tapa") {
-          const r = e.rect;
-          return (
-            <div
-              key={e.clave}
-              className={"ed-tapa" + (e.borrar ? "" : " ed-tapa-cubre") + (e.clave === p.seleccion ? " ed-seleccionado" : "")}
-              style={{ left: r.x0 * z, top: r.y0 * z, width: (r.x1 - r.x0) * z, height: (r.y1 - r.y0) * z, background: aCss(e.color) }}
-              title={e.borrar ? t("editar.taparBorra") : t("editar.taparCubre")}
-              {...arrastrable(e)}
-            >
-              {e.clave === p.seleccion && <span className="ed-esquina" {...arrastrable(e, "caja")} />}
-            </div>
-          );
-        }
-        if (e.tipo === "texto" || e.tipo === "bloque") {
-          return (
-            <Escrito
-              key={e.clave}
-              e={e}
-              zoom={z}
-              seleccionado={e.clave === p.seleccion}
-              editando={e.clave === p.editando}
-              interactivo={e.tipo === "texto"}
-              onTexto={(texto) => p.cambiar((f) => ed.conTexto(f, e.clave, texto))}
-              onTerminar={() => p.cambiar((f) => ed.editarElemento(f, null))}
-              onTocar={(ev) => {
-                if (e.tipo === "texto") empezar(ev, e, "mover");
-                else {
-                  ev.stopPropagation();
-                  p.cambiar((f) => ed.seleccionar(f, e.clave));
-                }
-              }}
-              onDobleClic={() => p.cambiar((f) => ed.editarElemento(f, e.clave))}
-              onAncho={(ev) => empezar(ev, e, "ancho")}
-              onSeguir={seguir}
-              onSoltar={soltar}
-            />
-          );
-        }
-        return null;
+      {/* Como el motor: debajo, lo que esconde cada párrafo editado; después todas las tapas; encima, todo el texto. */}
+      {orden.fondos.map((e) => (
+        <FondoBloque key={`f${e.clave}`} e={e} zoom={z} />
+      ))}
+      {orden.tapas.map((e) => {
+        const r = e.rect;
+        return (
+          <div
+            key={e.clave}
+            className={"ed-tapa" + (e.borrar ? "" : " ed-tapa-cubre") + (e.clave === p.seleccion ? " ed-seleccionado" : "")}
+            style={{ left: r.x0 * z, top: r.y0 * z, width: (r.x1 - r.x0) * z, height: (r.y1 - r.y0) * z, background: aCss(e.color) }}
+            title={e.borrar ? t("editar.taparBorra") : t("editar.taparCubre")}
+            {...arrastrable(e)}
+          >
+            {e.clave === p.seleccion && <span className="ed-esquina" {...arrastrable(e, "caja")} />}
+          </div>
+        );
       })}
+      {orden.escritos.map((e) => (
+        <Escrito
+          key={e.clave}
+          e={e}
+          zoom={z}
+          seleccionado={e.clave === p.seleccion}
+          editando={e.clave === p.editando}
+          interactivo={e.tipo === "texto"}
+          onTexto={(texto) => p.cambiar((f) => ed.conTexto(f, e.clave, texto))}
+          onTerminar={() => p.cambiar((f) => ed.editarElemento(f, null))}
+          onTocar={(ev) => {
+            if (e.tipo === "texto") empezar(ev, e, "mover");
+            else {
+              ev.stopPropagation();
+              p.cambiar((f) => ed.seleccionar(f, e.clave));
+            }
+          }}
+          onDobleClic={() => p.cambiar((f) => ed.editarElemento(f, e.clave))}
+          onAncho={(ev) => empezar(ev, e, "ancho")}
+          onSeguir={seguir}
+          onSoltar={soltar}
+        />
+      ))}
 
       <svg className="ed-marcas" width={p.tam.width * z} height={p.tam.height * z} viewBox={`0 0 ${p.tam.width} ${p.tam.height}`} aria-hidden="true">
         {marcas.map((e) => (

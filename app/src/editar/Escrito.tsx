@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { EstiloTexto } from "../api";
 import { t } from "../i18n";
-import { interlineadoDe, type Elemento } from "./estado";
+import { HOLGURA_CORTE, interlineadoDe, type Elemento } from "./estado";
 import { aCss, familiaCss, primeraBase, topCss, type Metricas } from "./texto";
 
 // Vista previa de un cuadro de texto o de un párrafo editado, y el área donde se escribe. Usa letras del sistema:
@@ -30,9 +30,6 @@ function metricas(fuente: string): Metricas {
   return m;
 }
 
-/** Holgura del ancho de un párrafo al volver a cortarlo (como el motor). */
-const HOLGURA = 0.5;
-
 type Escribible = Extract<Elemento, { tipo: "texto" | "bloque" }>;
 
 /** Posición y letra (en píxeles de pantalla) del texto de un elemento. */
@@ -43,7 +40,7 @@ function ubicacion(e: Escribible, zoom: number): { caja: CSSProperties; letra: C
   const m = metricas(familia);
   const base = e.tipo === "bloque" ? (e.bloque.lineas[0]?.base ?? e.bloque.rect.y1) : primeraBase(e.y, es.tamano);
   const x = e.tipo === "bloque" ? e.bloque.rect.x0 : e.x;
-  const ancho = e.tipo === "bloque" ? e.bloque.rect.x1 - e.bloque.rect.x0 + HOLGURA : e.ancho;
+  const ancho = e.tipo === "bloque" ? e.bloque.rect.x1 - e.bloque.rect.x0 + HOLGURA_CORTE : e.ancho;
   return {
     caja: { left: x * zoom, top: topCss(base, es.tamano, L, m) * zoom, width: ancho * zoom },
     letra: {
@@ -74,7 +71,21 @@ interface Props {
   onSoltar: () => void;
 }
 
-/** Un cuadro de texto nuevo o un párrafo editado (con el fondo que tapa el original). */
+/**
+ * Lo que esconde el párrafo original en la vista previa (el motor lo quita al guardar). Va debajo de las tapas y del
+ * texto (ver `ordenVista`): no tapa una tapa.
+ */
+export function FondoBloque({ e, zoom: z }: { e: Extract<Elemento, { tipo: "bloque" }>; zoom: number }) {
+  const r = e.bloque.rect;
+  return (
+    <div
+      className="ed-fondo-bloque"
+      style={{ left: (r.x0 - 1) * z, top: (r.y0 - 1) * z, width: (r.x1 - r.x0 + 2) * z, height: (r.y1 - r.y0 + 2) * z, background: aCss(e.bloque.fondo) }}
+    />
+  );
+}
+
+/** Un cuadro de texto nuevo o un párrafo editado (su fondo va aparte: `FondoBloque`). */
 export function Escrito(p: Props) {
   const { e, zoom: z } = p;
   const { caja, letra } = ubicacion(e, z);
@@ -92,59 +103,49 @@ export function Escrito(p: Props) {
     a.focus();
     a.setSelectionRange(a.value.length, a.value.length);
   }, [p.editando]);
-  const fondo = e.tipo === "bloque" ? e.bloque : null;
-  const r = fondo?.rect;
   return (
-    <>
-      {fondo && r && (
-        // Lo que tapa el párrafo original (el motor lo quita al guardar).
-        <div
-          className="ed-fondo-bloque"
-          style={{ left: (r.x0 - 1) * z, top: (r.y0 - 1) * z, width: (r.x1 - r.x0 + 2) * z, height: (r.y1 - r.y0 + 2) * z, background: aCss(fondo.fondo) }}
+    <div
+      className={"ed-escrito" + (p.seleccionado ? " ed-seleccionado" : "") + (p.interactivo ? " ed-movible" : "")}
+      style={caja}
+      onPointerDown={p.editando ? (ev) => ev.stopPropagation() : p.onTocar}
+      onPointerMove={p.onSeguir}
+      onPointerUp={p.onSoltar}
+      onPointerCancel={p.onSoltar}
+      onDoubleClick={p.onDobleClic}
+    >
+      {p.editando ? (
+        <textarea
+          ref={area}
+          className="ed-area"
+          // Transparente: el texto queda sobre lo que haya (una tapa, lo que sigue al párrafo), como al guardar.
+          style={{ ...letra, background: "transparent" }}
+          value={e.texto}
+          aria-label={t(e.tipo === "bloque" ? "editar.areaBloque" : "editar.areaTexto")}
+          spellCheck={false}
+          onChange={(ev) => p.onTexto(ev.currentTarget.value)}
+          onKeyDown={(ev) => {
+            if (ev.key === "Escape") {
+              ev.preventDefault();
+              ev.stopPropagation();
+              p.onTerminar();
+            }
+          }}
+        />
+      ) : (
+        <div className="ed-texto" style={letra}>
+          {e.texto || " "}
+        </div>
+      )}
+      {p.seleccionado && p.interactivo && (
+        <span
+          className="ed-ancho"
+          title={t("editar.cambiarAncho")}
+          onPointerDown={p.onAncho}
+          onPointerMove={p.onSeguir}
+          onPointerUp={p.onSoltar}
+          onPointerCancel={p.onSoltar}
         />
       )}
-      <div
-        className={"ed-escrito" + (p.seleccionado ? " ed-seleccionado" : "") + (p.interactivo ? " ed-movible" : "")}
-        style={caja}
-        onPointerDown={p.editando ? (ev) => ev.stopPropagation() : p.onTocar}
-        onPointerMove={p.onSeguir}
-        onPointerUp={p.onSoltar}
-        onPointerCancel={p.onSoltar}
-        onDoubleClick={p.onDobleClic}
-      >
-        {p.editando ? (
-          <textarea
-            ref={area}
-            className="ed-area"
-            style={{ ...letra, background: e.tipo === "bloque" ? aCss(e.bloque.fondo) : "transparent" }}
-            value={e.texto}
-            aria-label={t(e.tipo === "bloque" ? "editar.areaBloque" : "editar.areaTexto")}
-            spellCheck={false}
-            onChange={(ev) => p.onTexto(ev.currentTarget.value)}
-            onKeyDown={(ev) => {
-              if (ev.key === "Escape") {
-                ev.preventDefault();
-                ev.stopPropagation();
-                p.onTerminar();
-              }
-            }}
-          />
-        ) : (
-          <div className="ed-texto" style={letra}>
-            {e.texto || " "}
-          </div>
-        )}
-        {p.seleccionado && p.interactivo && (
-          <span
-            className="ed-ancho"
-            title={t("editar.cambiarAncho")}
-            onPointerDown={p.onAncho}
-            onPointerMove={p.onSeguir}
-            onPointerUp={p.onSoltar}
-            onPointerCancel={p.onSoltar}
-          />
-        )}
-      </div>
-    </>
+    </div>
   );
 }

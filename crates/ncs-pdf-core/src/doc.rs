@@ -232,6 +232,7 @@ pub(crate) fn permisos(pdf: &PdfDocument) -> (bool, bool) {
 }
 
 /// `P` de la certificación DocMDP (`/Perms /DocMDP` → `/Reference` con `/TransformMethod /DocMDP`); 2 si no lo dice.
+/// La única fuente: la usan la interfaz (`info.docmdp`), la firma visual, la digital y la edición.
 pub(crate) fn docmdp(pdf: &PdfDocument) -> Option<i32> {
     let firma = pdf.catalog().ok()?.get_dict("Perms").ok()??.get_dict("DocMDP").ok()??;
     let refs = firma.get_dict("Reference").ok().flatten();

@@ -5,7 +5,9 @@ import type { BloqueTexto, DocInfo, EstiloTexto } from "../api";
 import {
   agregar, cajaDe, conEstilo, conMarca, conTapa, conTexto, crearMarca, deshacer, editarBloque, editarElemento, leerPref, mover,
   cambiarCaja, hayCambios, moverDesde, paraGuardar, permisos, PREF_DEFECTO, quitar, rehacer, seleccionar, terminarEdicion, vacio, type Elemento,
+  HOLGURA_CORTE, motivoBloqueo, ordenVista, paraRecordar, tapasSoloCubren,
 } from "./estado";
+import aplicarRs from "../../../crates/ncs-pdf-core/src/editar/aplicar.rs?raw";
 
 const estilo: EstiloTexto = { familia: "helvetica", negrita: false, cursiva: false, tamano: 12, color: [0, 0, 0], alineacion: "izquierda" };
 const A4 = { width: 595, height: 842 };
@@ -251,7 +253,8 @@ test("preferencias: lo inválido vuelve al valor por defecto", () => {
   expect(leerPref("{basura")).toEqual(PREF_DEFECTO);
   const p = leerPref(JSON.stringify({ estilo: { ...PREF_DEFECTO.estilo, tamano: 18, familia: "times" }, tapa: { color: [1, 2, 3], borrar: false } }));
   expect(p.estilo).toMatchObject({ tamano: 18, familia: "times" });
-  expect(p.tapa).toEqual({ color: [1, 2, 3], borrar: false });
+  // «Solo cubrir» no se recuerda: cada vez se empieza borrando de verdad.
+  expect(p.tapa).toEqual({ color: [1, 2, 3], borrar: true });
   expect(leerPref(JSON.stringify({ estilo: { familia: "comic", tamano: -3 } })).estilo).toEqual(PREF_DEFECTO.estilo);
 });
 
@@ -287,4 +290,58 @@ test("paraGuardar no manda párrafos sin cambios (p. ej., después de deshacer)"
   f = conTexto(f, "b1", bloque.texto);
   f = conEstilo(f, "b1", { tamano: 11 });
   expect(paraGuardar(f).bloques).toEqual([]);
+});
+
+test("«solo cubrir» no se guarda en las preferencias", () => {
+  const p = { ...PREF_DEFECTO, tapa: { color: [9, 9, 9] as [number, number, number], borrar: false } };
+  expect(paraRecordar(p).tapa).toEqual({ color: [9, 9, 9], borrar: true });
+  expect(leerPref(JSON.stringify(paraRecordar(p))).tapa.borrar).toBe(true);
+});
+
+test("tapasSoloCubren cuenta las tapas que dejan el contenido en el archivo", () => {
+  let f = agregar(vacio(), tapa("t1"));
+  expect(tapasSoloCubren(f)).toBe(0);
+  f = agregar(f, { ...tapa("t2"), borrar: false } as Elemento);
+  f = agregar(f, { ...tapa("t3"), borrar: false } as Elemento);
+  expect(tapasSoloCubren(f)).toBe(2);
+});
+
+test("las notas vacías no se guardan ni cuentan como cambios", () => {
+  const nota = (clave: string, t: string): Elemento => ({ clave, tipo: "marca", marca: { tipo: "nota", pagina: 0, x: 1, y: 2, texto: t, color: [1, 2, 3] } });
+  let f = agregar(vacio(), nota("n1", ""));
+  f = agregar(f, nota("n2", "  \n "));
+  expect(hayCambios(f)).toBe(false);
+  expect(paraGuardar(f).marcas).toEqual([]);
+  f = agregar(f, nota("n3", "ojo"));
+  expect(hayCambios(f)).toBe(true);
+  expect(paraGuardar(f).marcas).toEqual([{ tipo: "nota", pagina: 0, x: 1, y: 2, texto: "ojo", color: [1, 2, 3] }]);
+});
+
+test("ordenVista: como el motor, primero todas las tapas y después el texto (el fondo de un párrafo, debajo de todo)", () => {
+  let f = agregar(vacio(), texto("a"));
+  f = editarBloque(f, bloque, "b1");
+  f = conTexto(f, "b1", "Otro");
+  f = terminarEdicion(f);
+  f = agregar(f, tapa("t"));
+  const o = ordenVista(f.elementos);
+  expect(o.fondos.map((e) => e.clave)).toEqual(["b1"]);
+  expect(o.tapas.map((e) => e.clave)).toEqual(["t"]);
+  expect(o.escritos.map((e) => e.clave)).toEqual(["a", "b1"]);
+});
+
+test("la holgura del corte de un párrafo es la del motor", () => {
+  const m = /const HOLGURA_CORTE: f32 = ([\d.]+);/.exec(aplicarRs);
+  expect(m).not.toBeNull();
+  expect(HOLGURA_CORTE).toBe(Number(m![1]));
+});
+
+test("motivoBloqueo: por qué no se puede usar una herramienta", () => {
+  expect(motivoBloqueo(info(), "tapar")).toBeNull();
+  expect(motivoBloqueo(info({ firmas_digitales: true }), "tapar")).toBe("editar.avisoFirmadoBreve");
+  expect(motivoBloqueo(info({ firmas_digitales: true }), "resaltar")).toBeNull();
+  expect(motivoBloqueo(info({ permite_editar: false }), "editarTexto")).toBe("editar.avisoRestringido");
+  expect(motivoBloqueo(info({ docmdp: 1 }), "resaltar")).toBe("editar.avisoFirmadoSinMarcas");
+  expect(motivoBloqueo(info({ docmdp: 2 }), "agregarTexto")).toBe("editar.avisoFirmadoSinMarcas");
+  expect(motivoBloqueo(info({ permite_anotar: false }), "nota")).toBe("editar.avisoSinAnotar");
+  expect(motivoBloqueo(info({ permite_anotar: false }), "agregarTexto")).toBeNull();
 });

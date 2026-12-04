@@ -411,6 +411,23 @@ pub fn qpdf_check(ruta: &std::path::Path) -> Option<(bool, String)> {
     Some((out.status.code() == Some(0), texto))
 }
 
+/// Los bytes del PDF con todos los flujos descomprimidos y sin flujos de objetos (`qpdf --qdf
+/// --object-streams=disable`), para buscar texto que un flujo comprimido escondería. `None` si qpdf no está.
+pub fn descomprimido(ruta: &std::path::Path) -> Option<Vec<u8>> {
+    let qpdf = ["/opt/homebrew/bin/qpdf", "/usr/local/bin/qpdf", "/usr/bin/qpdf"].into_iter().find(|p| std::path::Path::new(p).exists())?;
+    let dir = tempfile::tempdir().expect("tempdir");
+    let salida = dir.path().join("qdf.pdf");
+    let out = std::process::Command::new(qpdf)
+        .args(["--qdf", "--object-streams=disable", "--decode-level=all"])
+        .arg(ruta)
+        .arg(&salida)
+        .output()
+        .ok()?;
+    // 0: bien; 3: con advertencias (el archivo se escribió igual).
+    assert!(matches!(out.status.code(), Some(0 | 3)), "qpdf --qdf falló: {}", String::from_utf8_lossy(&out.stderr));
+    Some(std::fs::read(&salida).expect("salida de qpdf"))
+}
+
 /// Cuántas veces aparece `aguja` en `bytes`.
 pub fn contar(bytes: &[u8], aguja: &[u8]) -> usize {
     bytes.windows(aguja.len()).filter(|w| *w == aguja).count()

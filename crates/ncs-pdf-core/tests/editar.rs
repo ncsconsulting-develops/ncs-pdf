@@ -98,6 +98,19 @@ fn comprobar_texto(salida: &Path, nuevo: &[&str], viejo: &[&str]) {
     }
 }
 
+/// Nada de lo `viejo` queda en el archivo, ni siquiera dentro de un flujo comprimido: se busca en los bytes
+/// descomprimidos por qpdf (si no está, se avisa y se omite).
+fn sin_rastro(salida: &Path, viejo: &[&str]) {
+    match descomprimido(salida) {
+        Some(b) => {
+            for v in viejo {
+                assert_eq!(contar(&b, v.as_bytes()), 0, "«{v}» quedó en el archivo (descomprimido)");
+            }
+        }
+        None => eprintln!("aviso: qpdf no está instalado; se omite la búsqueda en los bytes descomprimidos"),
+    }
+}
+
 const ESPANOL: &str = "Canción del pingüino y el ñandú: ¿qué tal? ¡Muy bien! — día útil, acción rápida y más";
 
 #[test]
@@ -336,6 +349,7 @@ BT /F1 12 Tf 72 650 Td (Nombre: Juan Perez) Tj ET";
     );
     let salida_bytes = std::fs::read(&salida).unwrap();
     assert_eq!(contar(&salida_bytes, b"1.250.000") + contar(&salida_bytes, b"Juan Perez"), 0, "lo viejo no queda en el archivo");
+    sin_rastro(&salida, &["1.250.000", "Juan Perez", "3 de diciembre"]);
     assert!(anotaciones(&salida_bytes).1.is_empty(), "sin anotaciones de redacción");
 }
 
@@ -380,6 +394,7 @@ fn tapar_borra_texto_e_imagen() {
     // redacción sin aplicar.
     assert_eq!(contar(&salida_bytes, b"secreto"), 0);
     assert!(contar(&bytes, b"secreto") > 0);
+    sin_rastro(&salida, &["secreto", "12.345.678-9"]);
     assert!(anotaciones(&salida_bytes).1.is_empty());
     // Se ven las tapas.
     let (m, id) = abrir(&salida);
@@ -651,6 +666,7 @@ fn tapar_borra_anotaciones_y_miniatura() {
     assert_eq!(contar(&salida_bytes, b"secreto"), 0, "el valor del campo no queda en el archivo");
     assert_eq!(contar(&salida_bytes, b"confidencial"), 0, "la nota tapada no queda en el archivo");
     assert!(contar(&salida_bytes, b"nota publica") > 0, "la nota de afuera sigue");
+    sin_rastro(&salida, &["secreto", "confidencial"]);
     let (doc, anots) = anotaciones(&salida_bytes);
     assert_eq!(anots.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["Text"]);
     // El campo tapado tampoco está en el formulario, y la página no tiene miniatura (mostraría lo tapado).
@@ -716,4 +732,140 @@ fn cifrado_conserva_contrasena() {
     assert!(doc.authenticate("clave").unwrap());
     let texto = doc.load_page(0).unwrap().to_text_page(mupdf::TextPageFlags::empty()).unwrap().to_text().unwrap();
     assert!(texto.contains("Agregado") && texto.contains("Texto cifrado"), "{texto}");
+}
+
+#[test]
+fn editar_bloque_quita_miniatura() {
+    // La miniatura y los datos privados de la aplicación que lo creó (/PieceInfo) mostrarían el texto viejo.
+    let bytes = pdf_una_pagina(
+        "BT /F1 12 Tf 72 730 Td (Texto viejo del bloque) Tj ET",
+        "/Thumb 6 0 R /PieceInfo << /Programa << /LastModified (D:20260101) /Private (Texto viejo del bloque) >> >>",
+        "",
+        &["<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 9 >>\nstream\n00000000>\nendstream"],
+    );
+    let b = bloque(&bloques(&bytes), "Texto viejo");
+    let (_d, salida, r) = editar(&bytes, Ediciones { bloques: vec![reescribir(&b, "Texto nuevo")], ..Default::default() });
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto nuevo"], &["viejo"]);
+    let doc = mupdf::pdf::PdfDocument::from_bytes(&std::fs::read(&salida).unwrap()).unwrap();
+    let pagina = doc.find_page(0).unwrap();
+    assert!(pagina.get_dict("Thumb").unwrap().is_none(), "sin miniatura");
+    assert!(pagina.get_dict("PieceInfo").unwrap().is_none(), "sin /PieceInfo");
+    sin_rastro(&salida, &["viejo"]);
+}
+
+/// Página con anotaciones tapadas que siguen alcanzables por otros caminos: respuestas (`/IRT`, una fuera de la tapa
+/// y otra que responde a esa), la ventana emergente fuera de la tapa y el árbol de estructura (PDF etiquetado) que
+/// apunta a la nota y a un vínculo con `/OBJR`. Tapa: vista x 60..340, y 115..150 (PDF y 692..727).
+fn pdf_con_respuestas_y_estructura() -> Vec<u8> {
+    pdf_una_pagina(
+        "BT /F1 12 Tf 72 600 Td (Texto visible) Tj ET",
+        "/Annots [6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 14 0 R] /StructParents 2",
+        "/StructTreeRoot 11 0 R /MarkInfo << /Marked true >> ",
+        &[
+            "<< /Type /Annot /Subtype /Text /Rect [300 700 320 720] /Contents (nota confidencial) /T (Autora reservada) /P 4 0 R /StructParent 0 /Popup 9 0 R >>",
+            "<< /Type /Annot /Subtype /Text /Rect [400 100 420 120] /IRT 6 0 R /Contents (respuesta reservada) /P 4 0 R >>",
+            "<< /Type /Annot /Subtype /Text /Rect [450 100 470 120] /IRT 7 0 R /Contents (contrarespuesta oculta) /P 4 0 R >>",
+            "<< /Type /Annot /Subtype /Popup /Rect [400 300 500 400] /Parent 6 0 R >>",
+            "<< /Type /Annot /Subtype /Link /Rect [72 700 200 715] /Border [0 0 0] /A << /S /URI /URI (https://enlace-privado.cl) >> /StructParent 1 >>",
+            "<< /Type /StructTreeRoot /K [12 0 R 13 0 R] /ParentTree << /Nums [0 12 0 R 1 13 0 R] >> /ParentTreeNextKey 3 >>",
+            "<< /Type /StructElem /S /Annot /P 11 0 R /Pg 4 0 R /K << /Type /OBJR /Obj 6 0 R /Pg 4 0 R >> >>",
+            "<< /Type /StructElem /S /Link /P 11 0 R /Pg 4 0 R /K << /Type /OBJR /Obj 10 0 R /Pg 4 0 R >> >>",
+            "<< /Type /Annot /Subtype /Text /Rect [300 100 320 120] /Contents (nota publica) /F 4 /P 4 0 R >>",
+        ],
+    )
+}
+
+#[test]
+fn tapar_borra_respuestas_y_estructura() {
+    let bytes = pdf_con_respuestas_y_estructura();
+    let secretos = ["confidencial", "reservada", "contrarespuesta", "enlace-privado"];
+    for s in secretos {
+        assert!(contar(&bytes, s.as_bytes()) > 0, "{s}");
+    }
+    let ed = Ediciones { tapas: vec![Tapa { pagina: 0, rect: rect(60.0, 115.0, 340.0, 150.0), color: [0, 0, 0], borrar: true }], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto visible"], &[]);
+    let salida_bytes = std::fs::read(&salida).unwrap();
+    for s in secretos {
+        assert_eq!(contar(&salida_bytes, s.as_bytes()), 0, "«{s}» quedó en el archivo");
+    }
+    sin_rastro(&salida, &secretos);
+    assert!(contar(&salida_bytes, b"nota publica") > 0, "la nota de afuera sigue");
+    let (_doc, anots) = anotaciones(&salida_bytes);
+    assert_eq!(anots.iter().map(|(t, _)| t.as_str()).collect::<Vec<_>>(), ["Text"]);
+}
+
+#[test]
+fn tapar_con_anotacion_ilegible() {
+    // Una entrada nula y una referencia a un objeto que no existe en /Annots: se saltan (no son un error).
+    let bytes = pdf_una_pagina(
+        "BT /F1 12 Tf 72 600 Td (Texto visible) Tj ET",
+        "/Annots [null 99 0 R 6 0 R]",
+        "",
+        &["<< /Type /Annot /Subtype /Text /Rect [300 700 320 720] /Contents (nota confidencial) /P 4 0 R >>"],
+    );
+    let ed = Ediciones { tapas: vec![Tapa { pagina: 0, rect: rect(60.0, 115.0, 340.0, 150.0), color: [0, 0, 0], borrar: true }], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto visible"], &[]);
+    sin_rastro(&salida, &["confidencial"]);
+}
+
+#[test]
+fn docmdp_sin_referencia_es_certificado() {
+    // /Perms /DocMDP sin /Reference legible: certificado sin cambios (lo más prudente), igual que lo que muestra la
+    // interfaz (`info.docmdp`).
+    let bytes = pdf_una_pagina(
+        "BT /F1 12 Tf 72 720 Td (Certificado) Tj ET",
+        "",
+        "/Perms << /DocMDP 6 0 R >> ",
+        &["<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /ByteRange [0 10 20 30] /Contents <3082> >>"],
+    );
+    let (_d, ruta) = escribir_tmp("cert.pdf", &bytes);
+    let (m, id) = abrir(&ruta);
+    assert_eq!(m.info(id).unwrap().docmdp, Some(2));
+    let (_d, salida, r) = editar(&bytes, Ediciones { marcas: todas_las_marcas(0), ..Default::default() });
+    assert_eq!(r.unwrap_err(), EngineError::Certificado);
+    assert!(!salida.exists());
+    let texto = Ediciones {
+        textos: vec![TextoNuevo { pagina: 0, rect: rect(72.0, 300.0, 300.0, 340.0), texto: "x".into(), estilo: estilo(Familia::Helvetica, 12.0) }],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, texto);
+    assert_eq!(r.unwrap_err(), EngineError::Firmado);
+    assert!(!salida.exists());
+}
+
+#[test]
+fn caja_con_origen_y_recorte() {
+    // MediaBox con el origen corrido y un CropBox más chico: la vista mide 495 × 742 y su (0, 0) es el PDF (150, 992).
+    let bytes = pdf_una_pagina(
+        "BT /F1 12 Tf 200 900 Td (Referencia) Tj ET",
+        "/MediaBox [100 200 695 1042] /CropBox [150 250 645 992] ",
+        "",
+        &[],
+    );
+    let r0 = bloque(&bloques(&bytes), "Referencia");
+    assert!((r0.rect.x0 - 50.0).abs() < 1.0 && (r0.lineas[0].base - 92.0).abs() < 0.5, "{r0:?}");
+    let ed = Ediciones {
+        textos: vec![TextoNuevo { pagina: 0, rect: rect(100.0, 300.0, 400.0, 340.0), texto: "MMMM".into(), estilo: estilo(Familia::Helvetica, 30.0) }],
+        tapas: vec![Tapa { pagina: 0, rect: rect(300.0, 500.0, 350.0, 550.0), color: [0, 0, 0], borrar: true }],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["MMMM", "Referencia"], &[]);
+    // Leído de nuevo: donde se pidió (base a 0,8 × 30 del borde de arriba).
+    let n = bloque(&bloques(&std::fs::read(&salida).unwrap()), "MMMM");
+    assert!((n.rect.x0 - 100.0).abs() < 1.5 && (n.lineas[0].base - 324.0).abs() < 0.5, "{n:?}");
+    // Y en los píxeles (el dibujo de MuPDF no pasa por la inversa de `ctm` del motor).
+    let (m, id) = abrir(&salida);
+    let img = pixeles(&m, id, 0);
+    assert_eq!((img.0, img.1), (495, 742));
+    assert!(oscuro(&img, 302, 502, 348, 548) > 0.95, "la tapa donde se pidió");
+    assert!(oscuro(&img, 102, 304, 200, 322) > 0.3, "el texto donde se pidió");
+    assert!(oscuro(&img, 102, 340, 200, 400) < 0.01, "nada debajo del texto");
+    assert!(oscuro(&img, 250, 500, 298, 550) < 0.01, "nada al lado de la tapa");
 }
