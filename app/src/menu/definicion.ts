@@ -4,7 +4,8 @@
 export type IdMenu =
   | "acerca" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
   | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar" | "salir"
-  | "cintaInicio" | "cintaFirmar" | "dibujarFirma" | "importarFirma" | "lugaresFirma" | "guardarFirmado";
+  | "cintaInicio" | "cintaFirmar" | "dibujarFirma" | "importarFirma" | "lugaresFirma" | "guardarFirmado"
+  | "firmaDigital" | "verificarFirmas";
 export interface Item {
   id: IdMenu;
   texto: string;
@@ -92,6 +93,9 @@ export function definicionMenu(t: T): Submenu[] {
         { id: "lugaresFirma", texto: t("menu.lugaresFirma") },
         { predef: "Separator" },
         { id: "guardarFirmado", texto: t("menu.guardarFirmado") },
+        { predef: "Separator" },
+        { id: "firmaDigital", texto: t("menu.firmaDigital") },
+        { id: "verificarFirmas", texto: t("menu.verificarFirmas") },
       ],
     },
     { titulo: t("menu.ventana"), items: [{ predef: "Minimize" }, { predef: "CloseWindow" }] },

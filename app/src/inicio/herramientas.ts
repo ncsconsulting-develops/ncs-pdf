@@ -26,7 +26,7 @@ const prox = (...ids: IdHerramienta[]): Herramienta[] => ids.map((id) => ({ id, 
 export const GRUPOS: Grupo[] = [
   { id: "leer", herramientas: h("abrir", "imprimir") },
   { id: "organizar", herramientas: h("juntar", "organizar", "separar", "extraer", "rotar") },
-  { id: "firmar", herramientas: [...h("firmaDibujada", "timbre"), ...prox("firmaDigital")] },
+  { id: "firmar", herramientas: h("firmaDibujada", "timbre", "firmaDigital") },
   { id: "convertir", herramientas: prox("aWord", "aPdf") },
 ];
 

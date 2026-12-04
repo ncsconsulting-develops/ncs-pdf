@@ -40,6 +40,9 @@ import { DialogoImportar } from "./firmar/DialogoImportar";
 import * as firmas from "./firmar/estado";
 import { formatearFecha, TAMANO_FECHA, type FormatoFecha, type LadoFecha } from "./firmar/fecha";
 import { PanelFirmas } from "./firmar/PanelFirmas";
+import { DialogoFirmaDigital, type ColocadaDigital } from "./firmar/DialogoFirmaDigital";
+import { AvisoFirmado, PanelFirmasDigitales } from "./firmar/PanelFirmasDigitales";
+import { campoDeColocada } from "./firmar/digital";
 
 let contador = 0;
 const nuevaClave = () => `p${++contador}`;
@@ -117,6 +120,11 @@ export function App() {
   const [prefFirma, setPrefFirma] = useState<PrefFirma>(leerPrefFirma);
   const [dibujando, setDibujando] = useState(false);
   const [importando, setImportando] = useState<string | null>(null);
+  /** Pestaña para la que está abierto el diálogo de firma con certificado. */
+  const [firmandoDigital, setFirmandoDigital] = useState<string | null>(null);
+  const [panelDigital, setPanelDigital] = useState(false);
+  /** Estado de las firmas digitales de cada documento abierto (se comprueban una vez, sin red). */
+  const [verificaciones, setVerificaciones] = useState<Record<api.DocId, api.EstadoFirma[]>>({});
   /** Lugar elegido cuando todavía no había firmas: se firma ahí apenas se guarde la primera. */
   const lugarPendiente = useRef<{ clave: string; lugar: api.LugarFirma } | null>(null);
   useEffect(() => {
@@ -628,6 +636,58 @@ export function App() {
     [confirmar, confirmarPerder, pedirDestino, confirmarSobrescribir, prefFirma.formato, prefFirma.lado, recargarRuta, abrirRuta],
   );
 
+  /** Firma con certificado y guarda una copia (`<nombre>-firmado.pdf`). Devuelve el error para el diálogo,
+   * `""` si se canceló el guardado o `null` si salió bien. */
+  const firmarDigitalmente = useCallback(
+    async (clave: string, origen: api.Origen, apariencia: api.AparienciaUi | null, campo: string | null, colocada: string | null): Promise<string | null> => {
+      const p = estadoRef.current.pestanas.find((x) => x.clave === clave);
+      if (!p || p.id == null) return null;
+      const destino = await pedirDestino(await dirname(p.ruta), `${sinExtension(p.titulo)}-${t("digital.sufijo")}.pdf`);
+      if (!destino) return "";
+      if (destino === p.ruta && conCambios(p) && !(await confirmarPerder("firmar.perderOrganizar"))) return "";
+      if (!(await confirmarSobrescribir(destino, destino === p.ruta ? clave : undefined))) return "";
+      let r: api.ResultadoFirma;
+      try {
+        r = await api.firmarDigital(p.id, origen, campo, apariencia, destino);
+      } catch (e) {
+        const err = e as api.ErrorFirma;
+        if (err?.tipo === "Motor" && api.comoError(err.detalle).tipo === "Certificado") return t("digital.certificadoDocumento");
+        return api.mensajeErrorFirma(e, t);
+      }
+      if (apariencia && colocada) firmasDe(clave, (f) => firmas.quitar(f, colocada));
+      setFirmandoDigital(null);
+      const avisos = r.avisos.map((a) =>
+        a.tipo === "TsaFallo" ? t("digital.avisoTsaFallo", { detalle: a.detalle })
+        : a.tipo === "LtvSinSello" ? t("digital.avisoLtvSinSello")
+        : a.tipo === "LtvIncompleto" ? t("digital.avisoLtvIncompleto", { nombres: a.detalle.join(", ") })
+        : t("digital.avisoRevocado", { nombres: a.detalle.join(", ") }),
+      );
+      setRevelar(destino);
+      setAviso([t("digital.guardado", { ruta: destino, nivel: r.nivel }), ...avisos].join(" "));
+      await recargarRuta(destino);
+      if (destino !== p.ruta) await abrirRuta(destino);
+      setPanelDigital(true);
+      return null;
+    },
+    [pedirDestino, confirmarPerder, confirmarSobrescribir, recargarRuta, abrirRuta],
+  );
+
+  // Las firmas digitales de un documento se comprueban al abrirlo (o al abrir el panel), una vez y sin red.
+  const activaVerif = estado.pestanas.find((x) => x.clave === estado.activa);
+  const idVerif = activaVerif?.estado === "lista" ? activaVerif.id : null;
+  const conFirmasVerif = !!activaVerif?.info?.firmas_digitales;
+  useEffect(() => {
+    if (idVerif == null || (!conFirmasVerif && !panelDigital) || idVerif in verificaciones) return;
+    let vivo = true;
+    api
+      .verificarFirmas(idVerif)
+      .then((e) => vivo && setVerificaciones((v) => ({ ...v, [idVerif]: e })))
+      .catch(() => vivo && setVerificaciones((v) => ({ ...v, [idVerif]: [] })));
+    return () => {
+      vivo = false;
+    };
+  }, [idVerif, conFirmasVerif, panelDigital, verificaciones]);
+
   // Cerrar la ventana con cambios sin guardar: preguntar antes.
   useEffect(() => {
     let quitar: (() => void) | null = null;
@@ -767,6 +827,11 @@ export function App() {
       imprimirPestana(p);
       return;
     }
+    if (pendiente.accion === "firmaDigital") {
+      irACinta(p.clave, "firmar");
+      setFirmandoDigital(p.clave);
+      return;
+    }
     if (pendiente.accion === "firmaDibujada" || pendiente.accion === "timbre") {
       irACinta(p.clave, "firmar");
       if (pendiente.accion === "firmaDibujada") setDibujando(true);
@@ -834,6 +899,11 @@ export function App() {
       const p = pestanaActiva();
       if (p) guardarFirmado(p.clave);
     },
+    firmaDigital: () => {
+      const p = pestanaActiva();
+      if (p?.estado === "lista" && p.id != null) setFirmandoDigital(p.clave);
+    },
+    verificarFirmas: () => setPanelDigital((x) => !x),
     salir: async () => {
       if (estadoRef.current.pestanas.some(conCambios)) {
         const si = await confirmar({
@@ -902,6 +972,8 @@ export function App() {
       lugares: { activa: mostrarLugares },
       quitarTodas: { deshabilitada: sinFirmas },
       guardarFirmado: { deshabilitada: sinFirmas },
+      verificarFirmas: { activa: panelDigital },
+      firmaDigital: { deshabilitada: p.id == null },
     };
   };
 
@@ -937,6 +1009,8 @@ export function App() {
       case "lugares": return setMostrarLugares((m) => !m);
       case "quitarTodas": return firmasDe(c, () => firmas.vacio());
       case "guardarFirmado": return guardarFirmado(c);
+      case "verificarFirmas": return setPanelDigital((x) => !x);
+      case "firmaDigital": return setFirmandoDigital(c);
     }
   };
 
@@ -1087,6 +1161,10 @@ export function App() {
             </div>
           )}
         </>
+      )}
+
+      {activa?.estado === "lista" && activa.info?.firmas_digitales && activa.id != null && !panelDigital && (
+        <AvisoFirmado estados={verificaciones[activa.id] ?? null} onVer={() => setPanelDigital(true)} />
       )}
 
       <main className="cuerpo">
@@ -1266,7 +1344,31 @@ export function App() {
             </div>
           </>
         )}
+        {activa?.estado === "lista" && activa.id != null && panelDigital && (
+          <PanelFirmasDigitales
+            estados={verificaciones[activa.id] ?? null}
+            onCerrar={() => setPanelDigital(false)}
+            onIrAPagina={(n) => irA(activa.clave, n)}
+          />
+        )}
       </main>
+      {firmandoDigital && (() => {
+        const p = estado.pestanas.find((x) => x.clave === firmandoDigital);
+        if (!p || p.id == null || !p.info) return null;
+        const cols = p.firmar?.colocadas ?? [];
+        const c = cols.find((x) => x.clave === p.firmar?.seleccion) ?? (cols.length === 1 ? cols[0] : null);
+        const colocada: ColocadaDigital | null = c ? { pagina: c.pagina, caja: c.caja, firma: c.firma, tam: p.info.pages[c.pagina] } : null;
+        return (
+          <DialogoFirmaDigital
+            key={firmandoDigital}
+            colocada={colocada}
+            variasColocadas={cols.length > 1}
+            campo={c ? campoDeColocada(c, lugares[p.id] ?? []) : null}
+            onCancelar={() => setFirmandoDigital(null)}
+            onFirmar={(origen, ap, campo) => firmarDigitalmente(p.clave, origen, ap, campo, c?.clave ?? null)}
+          />
+        );
+      })()}
       {acercaDe && <AcercaDe onCerrar={() => setAcercaDe(false)} />}
       {separando && estado.pestanas.find((p) => p.clave === separando)?.organizar && (
         <DialogoSeparar

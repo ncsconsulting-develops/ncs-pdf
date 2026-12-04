@@ -46,3 +46,9 @@ test("pestaña de la cinta y modo del documento son lo mismo", () => {
   expect(pestanaDeModo("firmar")).toBe("firmar");
   for (const p of pestanasVisibles()) expect(pestanaDeModo(modoDePestana(p.id))).toBe(p.id);
 });
+
+test("la pestaña Firmar suma la firma con certificado y la verificación (etapa 4)", () => {
+  const firmar = PESTANAS_CINTA.find((p) => p.id === "firmar")!.herramientas;
+  expect(firmar.map((h) => h.id)).toEqual(["colocar", "dibujar", "importar", "lugares", "quitarTodas", "verificarFirmas", "guardarFirmado", "firmaDigital"]);
+  expect(firmar.filter((h) => h.principal).map((h) => h.id)).toEqual(["guardarFirmado", "firmaDigital"]);
+});

@@ -154,6 +154,20 @@ const DIBUJOS: Record<IdHerramientaCinta, ReactNode> = {
       <path d="m16 4 5 5m0-5-5 5" />
     </>
   ),
+  verificarFirmas: (
+    <>
+      <path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6z" />
+      <path d="m8.5 12 2.5 2.5 4.5-5" />
+    </>
+  ),
+  firmaDigital: (
+    <>
+      <rect x="3" y="5" width="13" height="10" rx="1.5" />
+      <path d="M6 9h7M6 12h4" />
+      <circle cx="17.5" cy="15.5" r="3" />
+      <path d="m16 18.2-.8 3.3 2.3-1.2 2.3 1.2-.8-3.3" />
+    </>
+  ),
   guardarFirmado: (
     <>
       <path d="M5 3h11l3 3v15H5z" />

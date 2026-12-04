@@ -56,6 +56,72 @@ export const firmasBorrar = (id: string) => invoke<void>("firmas_borrar", { id }
 export const firmar = (id: DocId, estampas: EstampaUi[], textos: TextoFecha[], destino: string) =>
   invoke<ModoFirma>("firmar", { id, estampas, textos, destino });
 
+// ── Firma digital (etapa 4) ─────────────────────────────────────────────────────────────────────────────
+
+/** Ajustes de la firma digital. Sin TSA ni LTV, firmar no usa la red. */
+export interface AjustesFirma { tsa: string; ltv: boolean; pkcs11: string }
+export interface InfoCertificado {
+  nombre: string; emisor: string; identificador: string | null; serie: string; desde: string; hasta: string; huella: string; uso_firma: boolean;
+}
+export interface IdentidadLlavero { huella: string; info: InfoCertificado }
+export interface CertToken { ranura: number; token: string; id: string; info: InfoCertificado }
+/** De dónde sale la clave. La contraseña y el PIN no se guardan. */
+export type Origen =
+  | { tipo: "p12"; ruta: string; contrasena: string }
+  | { tipo: "llavero"; huella: string }
+  | { tipo: "token"; modulo: string; ranura: number; id: string; pin: string };
+/** Apariencia visible: una firma de la biblioteca (opcional) y líneas de texto, en `rect` (puntos de vista). */
+export interface AparienciaUi { pagina: number; rect: RectPt; firma: string | null; lineas: string[] }
+export type Nivel = "B-B" | "B-T" | "B-LT";
+export type AvisoFirma =
+  | { tipo: "TsaFallo"; detalle: string }
+  | { tipo: "LtvSinSello" }
+  | { tipo: "LtvIncompleto"; detalle: string[] }
+  | { tipo: "Revocado"; detalle: string[] };
+export interface ResultadoFirma { nivel: Nivel; avisos: AvisoFirma[]; firmante: InfoCertificado }
+export type TipoErrorFirma =
+  | "Contrasena" | "SinClave" | "Formato" | "Algoritmo" | "Cancelado" | "Pin" | "PinBloqueado" | "Dispositivo" | "Red"
+  | "SelloInvalido" | "Motor" | "Interno";
+export interface ErrorFirma { tipo: TipoErrorFirma; detalle?: unknown }
+export interface EstadoFirma {
+  campo: string;
+  firmante: InfoCertificado | null;
+  nombre_declarado: string | null;
+  hora_declarada: string | null;
+  hora_sello: string | null;
+  sello_valido: boolean | null;
+  integridad: "intacta" | "alterada" | "ilegible";
+  cubre_todo: boolean;
+  firmas_despues: number;
+  validacion_despues: number;
+  otros_cambios_despues: number;
+  confianza: { estado: "confiable" } | { estado: "no_confiable"; detalle: string } | { estado: "no_comprobada" };
+  nivel: string | null;
+  sub_filter: string;
+  pagina: number | null;
+  visible: boolean;
+  sello_documento: boolean;
+}
+
+export const firmaAjustes = () => invoke<AjustesFirma>("firma_ajustes");
+export const firmaGuardarAjustes = (nuevos: AjustesFirma) => invoke<AjustesFirma>("firma_guardar_ajustes", { nuevos });
+export const certificadoP12 = (ruta: string, contrasena: string) => invoke<InfoCertificado>("certificado_p12", { ruta, contrasena });
+export const llaveroIdentidades = () => invoke<IdentidadLlavero[]>("llavero_identidades");
+export const pkcs11Bibliotecas = () => invoke<string[]>("pkcs11_bibliotecas");
+export const pkcs11Certificados = (modulo: string, pin: string) => invoke<CertToken[]>("pkcs11_certificados", { modulo, pin });
+export const firmarDigital = (id: DocId, origen: Origen, campo: string | null, apariencia: AparienciaUi | null, destino: string) =>
+  invoke<ResultadoFirma>("firmar_digital", { id, origen, campo, apariencia, destino });
+export const verificarFirmas = (id: DocId) => invoke<EstadoFirma[]>("verificar_firmas", { id });
+
+/** Texto de un error de la firma digital (los del motor se traducen como siempre). */
+export function mensajeErrorFirma(e: unknown, t: (clave: string, v?: Record<string, string | number>) => string): string {
+  const err = (e && typeof e === "object" && "tipo" in e ? e : { tipo: "Interno", detalle: String(e) }) as ErrorFirma;
+  if (err.tipo === "Motor") return mensajeError(comoError(err.detalle), t);
+  const base = t(`errorFirma.${err.tipo}`);
+  const conDetalle = ["Formato", "Algoritmo", "Dispositivo", "Red", "SelloInvalido", "Interno"];
+  return conDetalle.includes(err.tipo) && typeof err.detalle === "string" && err.detalle ? `${base} (${err.detalle})` : base;
+}
+
 const enWindows = typeof navigator !== "undefined" && /Windows/.test(navigator.userAgent);
 
 /** URL de la imagen de una página (base 0). `escala` = píxeles por punto PDF. */

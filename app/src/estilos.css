@@ -318,3 +318,42 @@ button.biblioteca-firma { width: 100%; padding: 0; border: none; background: tra
   background: #fff linear-gradient(45deg, #eee 25%, transparent 25%, transparent 75%, #eee 75%) 0 0 / 16px 16px;
 }
 .vista-imagen img { max-width: 100%; max-height: 236px; }
+
+/* ── Firma digital (etapa 4) ───────────────────────────────────────────────────────────────────────── */
+.dialogo-digital { max-height: 92vh; overflow: auto; }
+.dialogo-digital fieldset.opciones { border: 1px solid var(--borde); border-radius: 8px; padding: 8px 12px 10px; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.dialogo-digital legend { padding: 0 4px; font-size: 13px; color: var(--tenue); }
+.dialogo-digital .seccion-origen { display: flex; flex-direction: column; gap: 8px; }
+.dialogo-digital .seccion-origen > button { align-self: flex-start; }
+.dialogo-digital select { min-height: 32px; padding: 4px 6px; background: var(--panel-2); color: var(--texto); border: 1px solid var(--borde); border-radius: 6px; }
+.dialogo-digital .nota { font-size: 12px; margin: 0; }
+.dialogo-digital .ruta-corta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.lista-certificados { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 160px; overflow: auto; }
+.lista-certificados label.casilla { align-items: flex-start; font-size: 13px; line-height: 1.4; }
+.certificado-elegido { font-size: 13px; padding: 6px 8px; background: var(--panel-2); border-radius: 6px; }
+.nota-red { font-size: 13px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--borde); background: color-mix(in srgb, #2e9e5b 12%, var(--panel)); }
+.nota-red.con-red { background: color-mix(in srgb, #d99a1e 16%, var(--panel)); }
+.ajustes-firma { border: 1px solid var(--borde); border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+.ajustes-firma[open] { padding-bottom: 12px; }
+.ajustes-firma summary { cursor: pointer; font-size: 13px; color: var(--tenue); }
+.ajustes-firma > label, .ajustes-firma > p, .ajustes-firma > div { margin-top: 8px; }
+
+.aviso-firmado { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.aviso-firmado.valida { background: color-mix(in srgb, #2e9e5b 16%, var(--panel)); }
+.aviso-firmado.advertencia { background: color-mix(in srgb, #d99a1e 18%, var(--panel)); }
+.aviso-firmado.invalida { background: color-mix(in srgb, var(--acento) 20%, var(--panel)); }
+
+.panel-digital { width: 300px; flex: none; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--borde); min-height: 0; }
+.panel-digital-cabecera { flex-direction: row; align-items: center; justify-content: space-between; }
+.panel-digital .nota { font-size: 12px; line-height: 1.45; margin: 12px 4px 4px; }
+.firmas-digitales { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.firma-digital { border: 1px solid var(--borde); border-radius: 8px; padding: 8px 10px; background: var(--panel-2); }
+.firma-digital-cabecera { display: flex; flex-direction: column; gap: 4px; margin-bottom: 6px; }
+.firma-digital-detalle { list-style: none; margin: 0; padding: 0; font-size: 12px; line-height: 1.5; color: var(--tenue); }
+.firma-digital-detalle .mal { color: var(--acento); }
+.firma-digital-detalle .regular { color: #c98a12; }
+.insignia { align-self: flex-start; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px; color: #fff; }
+.insignia.valida { background: #23804a; }
+.insignia.advertencia { background: #9a6a08; }
+.insignia.invalida { background: var(--acento-fondo); }
+.enlace { background: none; border: none; padding: 0; color: var(--foco); text-decoration: underline; cursor: pointer; font: inherit; }

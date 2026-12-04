@@ -60,5 +60,5 @@ test("cinta: pestañas con atajo y menú Firmar", () => {
   const por = Object.fromEntries(items(d).map((i) => [i.id, i.atajo]));
   expect(por).toMatchObject({ cintaInicio: "CmdOrCtrl+Alt+1", organizar: "CmdOrCtrl+Alt+O", cintaFirmar: "CmdOrCtrl+Alt+S" });
   const firmar = d.find((s) => s.titulo === "menu.firmar")!;
-  expect(firmar.items.filter((i): i is Item => "id" in i).map((i) => i.id)).toEqual(["dibujarFirma", "importarFirma", "lugaresFirma", "guardarFirmado"]);
+  expect(firmar.items.filter((i): i is Item => "id" in i).map((i) => i.id)).toEqual(["dibujarFirma", "importarFirma", "lugaresFirma", "guardarFirmado", "firmaDigital", "verificarFirmas"]);
 });
