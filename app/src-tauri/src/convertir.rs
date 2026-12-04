@@ -80,6 +80,7 @@ impl Conversion {
         Ok(Guardia { estado: self.clone(), cancelar })
     }
 
+    #[cfg(test)]
     /// Corre `f` con el lugar reservado, dándole la bandera de cancelación.
     pub fn ejecutar<R>(&self, f: impl FnOnce(&AtomicBool) -> Result<R, ErrorConversion>) -> Result<R, ErrorConversion> {
         let g = self.iniciar()?;
@@ -398,7 +399,7 @@ mod pruebas {
         std::fs::write(&png, png_negro(20, 10)).unwrap();
         let destino = d.path().join("s.pdf");
         let e = Conversion::default();
-        e.ejecutar(|c| a_pdf_desde(&[png.clone()], &destino, &d.path().join("datos"), std::path::Path::new("/no"), c, &mut |_| {})).unwrap();
+        e.ejecutar(|c| a_pdf_desde(std::slice::from_ref(&png), &destino, &d.path().join("datos"), std::path::Path::new("/no"), c, &mut |_| {})).unwrap();
         let m = Engine::start();
         assert_eq!(m.info(m.open(&destino).unwrap().id).unwrap().page_count, 1);
     }
@@ -413,7 +414,7 @@ mod pruebas {
         assert!(std::process::Command::new("sips").args(["-s", "format", "heic"]).arg(&png).arg("--out").arg(&heic).output().unwrap().status.success());
         let destino = d.path().join("s.pdf");
         let e = Conversion::default();
-        e.ejecutar(|c| a_pdf_desde(&[heic.clone()], &destino, &d.path().join("datos"), std::path::Path::new("/no"), c, &mut |_| {})).unwrap();
+        e.ejecutar(|c| a_pdf_desde(std::slice::from_ref(&heic), &destino, &d.path().join("datos"), std::path::Path::new("/no"), c, &mut |_| {})).unwrap();
         let m = Engine::start();
         assert_eq!(m.info(m.open(&destino).unwrap().id).unwrap().page_count, 1);
     }
