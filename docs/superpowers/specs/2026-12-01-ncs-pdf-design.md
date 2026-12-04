@@ -24,6 +24,9 @@ certificado salen **válidos al abrirlos en Adobe Acrobat Reader** de la otra pa
    - **Con timbre de imagen**: subir la imagen de la firma o del timbre de la empresa (PNG con transparencia),
      guardarla en una biblioteca local y reutilizarla.
    - Mover, escalar y colocar en cualquier página; poner la fecha opcional junto a la firma.
+   - **Lugar de la firma detectado** (2026-12-04): campos de firma del PDF, textos como «Firma», «Firma del
+     trabajador», «p.p.», «Signature», y líneas `____` cerca de un nombre o RUT. Se marcan en la página y la firma
+     se coloca ahí con un clic; colocarla a mano sigue siendo posible.
 7. **Firma digital con certificado** (PAdES), con el **origen elegido por el usuario**:
    - Archivo **.p12 / .pfx** (con contraseña).
    - Certificados del **Llavero de macOS**.
@@ -31,12 +34,19 @@ certificado salen **válidos al abrirlos en Adobe Acrobat Reader** de la otra pa
    - La firma digital puede llevar apariencia visible (la firma dibujada o el timbre) o ser invisible.
    - Sello de tiempo (TSA) opcional, con una URL configurable.
    - **Verificar** firmas de un PDF abierto: quién firmó, cuándo, y si el documento cambió después.
-8. Interfaz en **español** (rioplatense/chileno neutro, como NCS Studio) e **inglés**.
+8. **Escribir y editar** (2026-12-04, pedido de Nico; el resultado es un PDF real, no una capa aparte):
+   - Cuadros de texto nuevos: tipo de letra, tamaño, color, negrita/cursiva, alineación.
+   - **Editar el texto existente** por párrafo (doble clic): se reemplaza el bloque en el contenido de la página
+     con la letra original si el PDF la trae completa; si faltan caracteres, con la más parecida disponible. El
+     texto se reacomoda dentro del bloque, no entre páginas.
+   - Tapar (rectángulo de color de fondo), resaltar, subrayar, tachar, rectángulos, líneas y notas.
+   - Al guardar, lo escrito y editado queda **en el contenido de la página** (cualquier lector lo ve igual y no
+     se puede quitar como un comentario); resaltados y notas, como anotaciones estándar. Siempre en una copia
+     salvo que se elija sobrescribir. Un PDF con firma digital no se edita (se avisa: invalidaría la firma).
+9. Interfaz en **español** (rioplatense/chileno neutro, como NCS Studio) e **inglés**.
 
 ## 3. Fuera de la versión 1 (no-objetivos)
 
-- Editar el texto existente del PDF.
-- Comentarios, subrayado, notas.
 - Rellenar formularios (AcroForm/XFA).
 - OCR de documentos escaneados.
 - Firma con servicios en línea (E-Sign, Acepta, FirmaGob…): la arquitectura de firmas deja un punto de
@@ -162,9 +172,13 @@ Descartado: partir de un lector abierto existente (Okular, etc.): arrastra su ar
 - **Firma visual sobre un PDF ya firmado digitalmente**: no se toca el contenido de las páginas; la imagen va
   como anotación de sello en un **guardado incremental** (no invalida firmas anteriores) y se avisa. En PDF sin
   firmas, se incrusta en el contenido (§6.4).
-- **Entrega por etapas**, cada una usable: (1) lector + impresión, (2) organizar páginas, (3) firma visual,
-  (4) firma digital + verificación, (5) conversiones. La firma digital antes que las conversiones porque firmar
-  contratos es el uso principal.
+- **Entrega por etapas**, cada una usable: (1) lector + impresión, (2) organizar páginas, (3) firma visual con
+  lugar de firma detectado, (4) firma digital + verificación, (5) escribir y editar, (6) conversiones,
+  (7) terminación (inglés, actualizador, rendimiento). Prioridad de Nico (2026-12-04): asegurar la firma
+  (visual y digital) y poder escribir y editar con resultado de PDF real. Etapas 1 y 2 hechas.
+- **Lista cerrada** (2026-12-04): las ideas nuevas no entran a la etapa en curso; van a `docs/ideas-1.1.md` y se
+  revisan al cerrar cada etapa. Cada etapa: plan → construcción con pruebas → revisión independiente →
+  instalador en el Mac de Nico.
 - **No se copia código de NCS Studio** (es de pago y cerrado): se reutilizan la experiencia, las lecciones y los
   plugins oficiales de Tauri (actualizador, diálogos); los scripts necesarios se escriben de nuevo en este repo.
 
