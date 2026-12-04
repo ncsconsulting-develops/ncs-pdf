@@ -33,30 +33,30 @@
     "campo": "Password",
     "abrir": "Open",
     "cancelar": "Cancel",
-    "incorrecta": "That password isn't right. Try again."
+    "incorrecta": "That password isn't correct. Try again."
   },
   "errores": {
     "titulo": "Couldn't open {nombre}",
     "NotFound": "The file is no longer at that location. Check whether it was moved or deleted.",
     "NotAPdf": "The file isn't a PDF. Choose another one.",
-    "Corrupt": "The PDF is damaged and can't be read. Try another copy of the file.",
+    "Corrupt": "The file is damaged and can't be read. Try another copy.",
     "Locked": "The PDF requires a password.",
     "NoSuchDoc": "The document was closed. Open it again.",
     "PageOutOfRange": "That page doesn't exist.",
     "Internal": "Something unexpected went wrong. Close the tab and try again.",
     "cerrar": "Close tab",
     "SinPaginas": "There are no pages to save.",
-    "Escritura": "Could not write the file. Check that the folder exists and that you have permission.",
-    "Certificado": "The PDF is certified and its author does not allow adding visual signatures: the certification would become invalid.",
+    "Escritura": "Couldn't write the file. Check that the folder exists and that you have permission to save there.",
+    "Certificado": "This PDF is certified, and its author doesn't allow visual signatures to be added: doing so would invalidate the certification.",
     "ImagenGrande": "The image is too large. Use one under 50 megapixels.",
-    "CertificadoSoloCampos": "The PDF is certified and its author only allows signing in its existing signature fields. Place the signature on one of them.",
-    "ReservaChica": "The signature did not fit in the space reserved in the file.",
-    "CampoFirma": "That empty signature field was not found in the document.",
-    "Firmado": "The PDF has digital signatures: its content cannot be changed without invalidating them. Only markup can be added.",
-    "Restringido": "The author of the PDF does not allow this change.",
-    "BloqueCambio": "The text on the page changed since it was read. Close and reopen the document and try again.",
-    "Cancelado": "It was cancelled.",
-    "FormatoNoAdmitido": "The file is not in a format that can be converted."
+    "CertificadoSoloCampos": "This PDF is certified, and its author only allows signing in its existing signature fields. Place the signature on one of them.",
+    "ReservaChica": "The signature didn't fit in the space reserved for it in the file.",
+    "CampoFirma": "Couldn't find that empty signature field in the document.",
+    "Firmado": "This PDF is digitally signed, so its content can't be changed without invalidating the signatures. You can only add markup.",
+    "Restringido": "The PDF's author doesn't allow this change.",
+    "BloqueCambio": "The text on the page has changed since it was read. Close and reopen the document, then try again.",
+    "Cancelado": "Canceled.",
+    "FormatoNoAdmitido": "This file's format can't be converted."
   },
   "lateral": {
     "miniaturas": "Pages",
@@ -67,19 +67,28 @@
     "campo": "Find in document",
     "anterior": "Previous (⇧↩)",
     "siguiente": "Next (↩)",
-    "cerrar": "Close find (Esc)",
+    "cerrar": "Close search (Esc)",
     "contador": "{actual} of {total}",
     "ninguno": "No results",
     "buscando": "Searching…"
   },
   "imprimir": {
-    "error": "Couldn't print: {motivo}"
+    "error": "Couldn't print: {motivo}",
+    "errores": {
+      "Ilegible": "The PDF couldn't be read.",
+      "Contrasena": "The PDF requires a password.",
+      "Restringido": "The PDF's author doesn't allow printing.",
+      "Ocupado": "Another print job is already in progress.",
+      "NoDisponible": "Printing isn't available on this system yet.",
+      "Documento": "The document was closed. Open it again.",
+      "Interno": "Something unexpected went wrong."
+    }
   },
   "acerca": {
     "titulo": "About NCS PDF",
     "version": "Version {version}",
     "copyright": "© 2026 NCS Developer",
-    "licencia": "Free software under the GNU AGPL-3.0 or later. You may use, study, modify and share it.",
+    "licencia": "Free software licensed under the GNU AGPL-3.0 or later. You're free to use, study, modify, and share it.",
     "codigo": "Source code",
     "terceros": "Third-party components",
     "cerrar": "Close"
@@ -102,47 +111,51 @@
     "guardarComo": "Save As…",
     "deshacer": "Undo",
     "rehacer": "Redo",
-    "organizar": "Organize pages",
+    "organizar": "Organize Pages",
     "salir": "Quit NCS PDF",
-    "cintaInicio": "Home tab",
+    "cintaInicio": "Home Tab",
     "cintaFirmar": "Sign",
     "firmar": "Sign",
-    "dibujarFirma": "Draw a signature…",
-    "importarFirma": "Import a signature or stamp…",
-    "lugaresFirma": "Show signature spots",
-    "guardarFirmado": "Save signed…",
-    "firmaDigital": "Sign with certificate…",
-    "verificarFirmas": "Digital signatures",
+    "dibujarFirma": "Draw a Signature…",
+    "importarFirma": "Import a Signature or Stamp…",
+    "lugaresFirma": "Show Signature Spots",
+    "guardarFirmado": "Save Signed Copy…",
+    "firmaDigital": "Sign with Certificate…",
+    "verificarFirmas": "Digital Signatures",
     "cintaEditar": "Edit",
     "editarPdf": "Edit PDF",
-    "agregarTexto": "Add text",
-    "editarTexto": "Edit text",
-    "tapar": "Cover",
+    "agregarTexto": "Add Text",
+    "editarTexto": "Edit Text",
+    "tapar": "Redact",
     "resaltar": "Highlight",
     "subrayar": "Underline",
-    "tachar": "Strike out",
+    "tachar": "Strikethrough",
     "rectangulo": "Rectangle",
     "linea": "Line",
     "flecha": "Arrow",
     "lapiz": "Pencil",
     "nota": "Note",
-    "guardarEditado": "Save edited…",
+    "guardarEditado": "Save Edited Copy…",
     "convertirWord": "Convert to Word…",
     "convertirImagenes": "Convert to Images…",
     "convertirTexto": "Convert to Text…",
     "convertirAPdf": "Convert to PDF…",
-    "cintaConvertir": "Convert"
+    "cintaConvertir": "Convert",
+    "idioma": "Language",
+    "idiomaSistema": "System",
+    "idiomaEs": "Español",
+    "idiomaEn": "English"
   },
   "organizar": {
-    "barra": "Page organizing tools",
-    "cuadricula": "Document pages. Arrows to move around, space to select, ⌥ + arrows to move, R to rotate, ⌫ to delete.",
+    "barra": "Tools for organizing pages",
+    "cuadricula": "Document pages. Use the arrow keys to move around, Space to select, ⌥ + arrow keys to move pages, R to rotate, and ⌫ to delete.",
     "celda": "Position {n}: page {pagina} of {archivo}",
     "sinPaginas": "No pages left. Undo (⌘Z) or insert a PDF.",
     "rotarIzq": "Rotate left (⇧R)",
     "rotarDer": "Rotate right (R)",
     "borrar": "Delete the selected pages (⌫)",
     "borrarCorto": "Delete",
-    "insertar": "Insert the pages of another PDF after the selection",
+    "insertar": "Insert pages from another PDF after the selection",
     "insertarCorto": "Insert PDF…",
     "extraer": "Save only the selected pages as a new PDF",
     "extraerCorto": "Extract…",
@@ -152,27 +165,27 @@
     "rehacer": "Redo (⇧⌘Z)",
     "seleccionadas": "{n} of {total} selected",
     "total": "{total} pages",
-    "guardar": "Save as…",
+    "guardar": "Save As…",
     "sufijo": "organized",
     "sufijoPaginas": "pages",
     "sufijoExtracto": "extract",
     "nombreCombinado": "merged",
     "sinTitulo": "Untitled",
     "guardado": "Saved to {ruta}",
-    "errorGuardar": "Could not save: {motivo}",
+    "errorGuardar": "Couldn't save: {motivo}",
     "avisoTitulo": "Before saving",
-    "avisoFirmas": "The document has digital signatures. Reorganizing it invalidates them: readers will show that the document changed after it was signed.",
+    "avisoFirmas": "The document has digital signatures. Reorganizing it invalidates them: PDF readers will show that the document changed after it was signed.",
     "avisoContrasena": "One of the PDFs has a password or usage restrictions. The merged document is saved without them.",
     "continuar": "Continue",
     "cancelar": "Cancel",
     "descartarTitulo": "Discard changes?",
-    "descartarTexto": "The changes to {nombre} were not saved. If you close it, they are lost.",
-    "descartarVentana": "Some tabs have unsaved changes. If you quit NCS PDF, they are lost.",
+    "descartarTexto": "Your changes to {nombre} haven't been saved. If you close it, they'll be lost.",
+    "descartarVentana": "Some tabs have unsaved changes. If you quit NCS PDF, they'll be lost.",
     "descartar": "Discard",
     "omitido": "Skipped {nombre}: no password was entered.",
-    "sobrescribirTexto": "{nombre} has unsaved changes in another tab. If you save over it, those changes are lost.",
+    "sobrescribirTexto": "{nombre} has unsaved changes in another tab. If you save over it, those changes will be lost.",
     "reemplazarTitulo": "Replace “{nombre}”?",
-    "reemplazarTexto": "A file with that name already exists in the folder. Replacing it overwrites its contents.",
+    "reemplazarTexto": "A file with that name already exists in this folder. Replacing it will overwrite its contents.",
     "reemplazar": "Replace"
   },
   "separar": {
@@ -182,20 +195,20 @@
     "cadaNSufijo": "pages",
     "rangos": "By ranges",
     "rangosAyuda": "For example: 1-3, 5, 8- (each range is one file)",
-    "vacio": "Type at least one range.",
-    "formato": "Can't read “{detalle}”. Use numbers and dashes, e.g. 1-3, 5, 8-.",
-    "fuera": "“{detalle}” goes past the {total} pages.",
-    "nInvalido": "Type a number of pages greater than zero.",
+    "vacio": "Enter at least one range.",
+    "formato": "“{detalle}” isn't a valid range. Use numbers and hyphens, e.g., 1-3, 5, 8-.",
+    "fuera": "“{detalle}” goes beyond the last page ({total}).",
+    "nInvalido": "Enter a number of pages greater than zero.",
     "resumen": "{n} files will be created.",
     "elegirCarpeta": "Choose folder and split…",
     "cancelar": "Cancel",
-    "listo": "Saved {n} files in {carpeta}.",
+    "listo": "Saved {n} files to {carpeta}.",
     "parcial": "Saved {n} files; the next one failed: {motivo}",
     "mostrar": "Show in Finder"
   },
   "inicio": {
     "pestana": "Home",
-    "titulo": "What do you want to do?",
+    "titulo": "What would you like to do?",
     "privacidad": "Your documents never leave this computer.",
     "soltar": "You can also drag a PDF onto this window to open it, or images and documents to convert them to PDF.",
     "proximamente": "Coming soon",
@@ -209,7 +222,7 @@
     "herramientas": {
       "abrir": {
         "titulo": "Open a PDF",
-        "texto": "Read, search and browse the outline."
+        "texto": "Read, search, and browse the table of contents."
       },
       "imprimir": {
         "titulo": "Print",
@@ -217,15 +230,15 @@
       },
       "juntar": {
         "titulo": "Merge PDFs",
-        "texto": "Combine several files into one, in any order."
+        "texto": "Combine several files into one, in the order you choose."
       },
       "organizar": {
         "titulo": "Organize pages",
-        "texto": "Reorder by dragging, delete or insert pages."
+        "texto": "Drag to reorder, or delete and insert pages."
       },
       "separar": {
         "titulo": "Split",
-        "texto": "By page, every few pages or by ranges."
+        "texto": "By page, every few pages, or by ranges."
       },
       "extraer": {
         "titulo": "Extract pages",
@@ -236,16 +249,16 @@
         "texto": "Straighten scanned or landscape pages."
       },
       "firmaDibujada": {
-        "titulo": "Hand signature",
+        "titulo": "Handwritten signature",
         "texto": "Draw it with your mouse or trackpad."
       },
       "timbre": {
         "titulo": "Stamp or scanned signature",
-        "texto": "Use an image and reuse it."
+        "texto": "Use an image and save it for next time."
       },
       "firmaDigital": {
         "titulo": "Digital signature",
-        "texto": "With a .p12 certificate, Keychain or USB token."
+        "texto": "With a .p12 certificate, Keychain, or a USB token."
       },
       "aWord": {
         "titulo": "PDF to Word",
@@ -253,11 +266,11 @@
       },
       "aPdf": {
         "titulo": "Convert to PDF",
-        "texto": "From Word, Excel, PowerPoint and images."
+        "texto": "From Word, Excel, PowerPoint, and images."
       },
       "editarTexto": {
         "titulo": "Edit text",
-        "texto": "Change paragraphs of the document in place."
+        "texto": "Edit the document's paragraphs right on the page."
       },
       "agregarTexto": {
         "titulo": "Add text",
@@ -265,7 +278,7 @@
       },
       "anotar": {
         "titulo": "Highlight and mark up",
-        "texto": "Highlight, underline, draw or leave notes."
+        "texto": "Highlight, underline, draw, or leave notes."
       },
       "aImagenes": {
         "titulo": "PDF to images",
@@ -279,10 +292,10 @@
     "recientes": "Recent",
     "sinRecientes": "PDFs you open will show up here.",
     "limpiar": "Clear list",
-    "quitar": "Remove {nombre} from recent",
-    "noEsta": "{nombre} is no longer at that location. Removed it from recent.",
+    "quitar": "Remove {nombre} from Recent",
+    "noEsta": "{nombre} is no longer at that location, so it was removed from Recent.",
     "pista": {
-      "extraer": "Select pages (⌘ or ⇧ and click), then choose “Extract…”.",
+      "extraer": "Select pages (⌘-click or ⇧-click), then choose “Extract…”.",
       "rotar": "Select pages and choose ↻ (or press R).",
       "organizar": "Drag pages to reorder them. ⌫ deletes the selection.",
       "editarTexto": "Click a paragraph to edit it.",
@@ -346,7 +359,7 @@
       },
       "insertar": {
         "nombre": "Insert",
-        "ayuda": "Insert the pages of another PDF after the selection"
+        "ayuda": "Insert pages from another PDF after the selection"
       },
       "extraer": {
         "nombre": "Extract",
@@ -357,8 +370,8 @@
         "ayuda": "Split into several PDFs"
       },
       "juntar": {
-        "nombre": "Combine",
-        "ayuda": "Combine several PDFs into one (⇧⌘J)"
+        "nombre": "Merge",
+        "ayuda": "Merge several PDFs into one (⇧⌘J)"
       },
       "deshacer": {
         "nombre": "Undo",
@@ -370,7 +383,7 @@
       },
       "guardar": {
         "nombre": "Save as",
-        "ayuda": "Save the organized document (⇧⌘S)"
+        "ayuda": "Save the reorganized document (⇧⌘S)"
       },
       "colocar": {
         "nombre": "Place signature",
@@ -382,7 +395,7 @@
       },
       "importar": {
         "nombre": "Import image",
-        "ayuda": "Use a PNG or JPG image: scanned signature or stamp"
+        "ayuda": "Use a PNG or JPG image of a scanned signature or stamp"
       },
       "iniciales": {
         "nombre": "Initials",
@@ -405,16 +418,16 @@
         "ayuda": "Remove all placed signatures (not saved yet)"
       },
       "guardarFirmado": {
-        "nombre": "Save signed",
+        "nombre": "Save signed copy",
         "ayuda": "Save a signed copy of the document"
       },
       "verificarFirmas": {
         "nombre": "Digital signatures",
-        "ayuda": "View and check the document's digital signatures"
+        "ayuda": "View and verify the document's digital signatures"
       },
       "firmaDigital": {
         "nombre": "Sign with certificate",
-        "ayuda": "Sign digitally with a certificate (.p12/.pfx, Keychain or USB token)"
+        "ayuda": "Sign digitally with a certificate (.p12/.pfx, Keychain, or USB token)"
       },
       "agregarTexto": {
         "nombre": "Text",
@@ -422,11 +435,11 @@
       },
       "editarTexto": {
         "nombre": "Edit text",
-        "ayuda": "Edit a paragraph of the document: click it (or double-click with no tool)"
+        "ayuda": "Edit a paragraph of the document: click it (or double-click when no tool is selected)"
       },
       "tapar": {
-        "nombre": "Cover",
-        "ayuda": "Cover an area by dragging: what is underneath is removed from the file (unless “Cover only”)"
+        "nombre": "Redact",
+        "ayuda": "Redact an area by dragging: what's underneath is removed from the file (unless “Cover only” is on)"
       },
       "resaltar": {
         "nombre": "Highlight",
@@ -437,8 +450,8 @@
         "ayuda": "Underline text: drag over it"
       },
       "tachar": {
-        "nombre": "Strike out",
-        "ayuda": "Strike out text: drag over it"
+        "nombre": "Strikethrough",
+        "ayuda": "Strike through text: drag over it"
       },
       "rectangulo": {
         "nombre": "Rectangle",
@@ -450,7 +463,7 @@
       },
       "flecha": {
         "nombre": "Arrow",
-        "ayuda": "Draw an arrow by dragging (the head goes where you release)"
+        "ayuda": "Draw an arrow by dragging (the arrowhead goes where you let go)"
       },
       "lapiz": {
         "nombre": "Pencil",
@@ -469,8 +482,8 @@
         "ayuda": "Redo (⇧⌘Z)"
       },
       "guardarEditado": {
-        "nombre": "Save edited",
-        "ayuda": "Save a copy with what you wrote and edited"
+        "nombre": "Save edited copy",
+        "ayuda": "Save a copy with your text and edits"
       },
       "aWord": {
         "nombre": "To Word",
@@ -482,11 +495,11 @@
       },
       "aTexto": {
         "nombre": "To text",
-        "ayuda": "Save the text of the PDF to a .txt file"
+        "ayuda": "Save the PDF's text to a .txt file"
       },
       "aPdf": {
         "nombre": "To PDF",
-        "ayuda": "Convert images or a Word, Excel or PowerPoint document to PDF"
+        "ayuda": "Convert images or a Word, Excel, or PowerPoint document to PDF"
       }
     }
   },
@@ -498,39 +511,39 @@
     "renombrarCampo": "New name for {nombre}",
     "borrar": "Delete",
     "borrarTitulo": "Delete “{nombre}”?",
-    "borrarTexto": "It is removed from the library on this computer. Documents already signed do not change.",
-    "lugaresTitulo": "Detected spots",
-    "lugaresNinguno": "No signature spots were detected. You can place the signature by hand with “Place signature”.",
+    "borrarTexto": "It's removed from the library on this computer. Documents you've already signed don't change.",
+    "lugaresTitulo": "Detected signature spots",
+    "lugaresNinguno": "No signature spots were found. You can place the signature yourself with “Place signature”.",
     "lugaresBuscando": "Searching the rest of the document… ({n} of {total} pages)",
     "lugarN": "Page {pagina}: {etiqueta}",
     "lugarCampo": "signature field",
     "firmarAqui": "Sign here",
-    "colocando": "Click on the page where the signature goes. Esc to cancel.",
-    "elijaFirma": "First draw or import a signature.",
+    "colocando": "Click the page where the signature goes. Press Esc to cancel.",
+    "elijaFirma": "Draw or import a signature first.",
     "propiedades": "Signature properties",
     "seleccionada": "Selected signature",
     "proxima": "Next signature",
     "ancho": "Width",
     "mm": "mm",
-    "fecha": "Add the date",
+    "fecha": "Add date",
     "formato": "Date format",
     "quitar": "Remove",
     "quitarFirma": "Remove this signature",
     "escalar": "Resize",
-    "colocada": "Signature “{nombre}” on page {pagina}. Arrow keys move it, R rotates it, ⌫ removes it.",
+    "colocada": "Signature “{nombre}” on page {pagina}. Use the arrow keys to move it, R to rotate it, and ⌫ to remove it.",
     "sufijo": "signed",
     "ninguna": "Place at least one signature before saving.",
     "avisoDigitalTitulo": "This PDF has digital signatures",
-    "avisoDigitalTexto": "To keep those signatures valid, the visual signature is added as a stamp in an update to the file, without changing the page content. Some readers may show that there were changes after the digital signature.",
+    "avisoDigitalTexto": "To keep those signatures valid, the visual signature is added as a stamp in an incremental update to the file, without changing the page content. Some PDF readers may show that the document changed after it was digitally signed.",
     "guardado": "Signed copy saved to {ruta}.",
-    "guardadoIncremental": "Signed copy saved to {ruta}. The earlier digital signatures are kept.",
-    "error": "Could not save the signed copy: {motivo}",
-    "errorBiblioteca": "Could not save the signature: {motivo}",
-    "errorImagen": "Could not read the image. Use a PNG or JPG file.",
-    "cifrado": "The document is password-protected: the signed copy keeps the same protection.",
+    "guardadoIncremental": "Signed copy saved to {ruta}. The existing digital signatures are preserved.",
+    "error": "Couldn't save the signed copy: {motivo}",
+    "errorBiblioteca": "Couldn't save the signature: {motivo}",
+    "errorImagen": "Couldn't read the image. Use a PNG or JPG file.",
+    "cifrado": "The document is password-protected; the signed copy keeps the same protection.",
     "dibujarTitulo": "Draw a signature",
-    "dibujarAyuda": "Sign inside the box with the mouse or trackpad.",
-    "lienzo": "Box to draw the signature",
+    "dibujarAyuda": "Sign inside the box with your mouse or trackpad.",
+    "lienzo": "Signature drawing area",
     "color": "Ink color",
     "negro": "Black",
     "azul": "Blue",
@@ -539,7 +552,7 @@
     "nombreFirma": "My signature",
     "guardar": "Save",
     "cancelar": "Cancel",
-    "dibujoVacio": "The box is empty: draw the signature before saving it.",
+    "dibujoVacio": "The box is empty. Draw your signature before saving it.",
     "importarTitulo": "Import a signature or stamp",
     "quitarFondo": "Remove the white background (for scanned or photographed signatures)",
     "vistaPrevia": "Image preview",
@@ -549,16 +562,16 @@
       "derecha": "To the right",
       "debajo": "Below"
     },
-    "perderFirmas": "The signatures placed on this document have not been saved yet and will be lost when the file is replaced.",
-    "perderOrganizar": "The page changes in this document have not been saved yet and will be lost when the file is replaced.",
+    "perderFirmas": "The signatures placed on this document haven't been saved yet and will be lost if you replace the file.",
+    "perderOrganizar": "The page changes in this document haven't been saved yet and will be lost if you replace the file.",
     "giro": "Rotation",
     "giroGrados": "Rotation in degrees (clockwise)",
     "girarIzq": "Rotate 90° left (⇧R)",
     "girarDer": "Rotate 90° right (R)",
-    "girarManija": "Drag to rotate (⇧: 15° steps)",
+    "girarManija": "Drag to rotate (⇧ for 15° steps)",
     "iniciales": {
       "titulo": "Initials on every page",
-      "ayuda": "The same signature or your initials on every page, at the same distance from a corner. Before saving you can move or remove any of them.",
+      "ayuda": "The same signature or your initials on every page, at the same distance from a corner. You can move or remove any of them before saving.",
       "firma": "Signature or initials",
       "paginas": "Pages",
       "todas": "All ({total})",
@@ -578,59 +591,59 @@
   "digital": {
     "titulo": "Sign with certificate",
     "origen": "Certificate",
-    "origenP12": "A .p12 or .pfx file",
+    "origenP12": ".p12 or .pfx file",
     "origenLlavero": "macOS Keychain",
     "origenToken": "USB token",
     "elegirArchivo": "Choose file…",
     "archivoCertificado": "Certificates",
     "ningunArchivo": "No file chosen",
     "contrasena": "Certificate password",
-    "contrasenaNota": "It is not stored: it is asked each time and wiped from memory when done.",
+    "contrasenaNota": "It isn't stored: you're asked for it each time, and it's wiped from memory when signing is done.",
     "abrirCertificado": "Open certificate",
     "llaveroCargando": "Looking for certificates in the Keychain…",
     "llaveroNinguno": "The Keychain has no certificates with a private key for signing.",
     "llaveroNota": "The private key never leaves the Keychain: macOS will ask your permission to use it.",
     "biblioteca": "Token library (PKCS#11)",
-    "bibliotecaNinguna": "No token library was found in the usual locations. Choose the one your vendor installed.",
+    "bibliotecaNinguna": "No token library was found in the usual locations. Choose the one your token's vendor installed.",
     "elegirBiblioteca": "Choose library…",
     "pin": "Token PIN",
-    "pinNota": "The PIN is not stored: it is asked each time.",
+    "pinNota": "The PIN isn't stored: you're asked for it each time.",
     "buscarToken": "Find certificates",
     "tokenNinguno": "The token has no certificates for signing.",
     "certificado": "{nombre} · issued by {emisor} · valid until {hasta}",
-    "vencido": "This certificate has expired or is not valid yet: the signature will not be valid.",
+    "vencido": "This certificate has expired or isn't valid yet, so the signature won't be valid.",
     "apariencia": "Appearance",
     "invisible": "Invisible (only in the reader's signature panel)",
-    "visible": "Visible, on the signature placed on the page",
+    "visible": "Visible, using the signature placed on the page",
     "visibleTexto": "Visible, text only (on the placed signature)",
     "sinColocada": "For a visible signature, first place your signature on the page (Sign tab) and select it.",
-    "variasColocadas": "Several signatures are placed: the selected one will be the appearance. The others are not saved with the digital signature.",
-    "enCampo": "It will be signed in the document's “{campo}” field.",
+    "variasColocadas": "Several signatures are placed: the selected one will be used as the appearance. The others aren't saved with the digital signature.",
+    "enCampo": "The document will be signed in its “{campo}” field.",
     "firmadoPor": "Digitally signed by",
-    "redNinguna": "No server will be contacted: signing happens only on this computer (no timestamp).",
+    "redNinguna": "No server will be contacted: signing happens entirely on this computer (no timestamp).",
     "redTsa": "{url} will be contacted for the timestamp (only a digest of the signature is sent, never the document).",
     "redTsaLtv": "{url} will be contacted for the timestamp, plus your certificate's revocation servers (OCSP/CRL).",
-    "redLtv": "Your certificate's revocation servers (OCSP/CRL) will be contacted. Without a timestamp the signature stays at the basic level.",
+    "redLtv": "Your certificate's revocation servers (OCSP/CRL) will be contacted. Without a timestamp, the signature stays at the basic level.",
     "ajustes": "Digital signature settings",
     "tsa": "Timestamp server (TSA)",
-    "tsaAyuda": "Address given by your signature provider (for example, https://…). Leave it empty to stay offline.",
-    "ltv": "Add revocation information (LTV) so the signature can be validated in the long term",
+    "tsaAyuda": "The address your signature provider gives you (for example, https://…). Leave it empty to stay offline.",
+    "ltv": "Add revocation information (LTV) so the signature can be validated long-term",
     "guardarAjustes": "Save settings",
     "ajustesGuardados": "Settings saved.",
     "firmar": "Sign and save…",
     "firmando": "Signing…",
     "cancelar": "Cancel",
     "sufijo": "signed",
-    "certificadoDocumento": "This document is certified by its author and allows no more changes: signing it would invalidate the certification.",
+    "certificadoDocumento": "This document is certified by its author and doesn't allow further changes: signing it would invalidate the certification.",
     "guardado": "Digital signature saved to {ruta} (PAdES level {nivel}).",
-    "avisoTsaFallo": "The timestamp could not be obtained ({detalle}): the signature has no timestamp.",
+    "avisoTsaFallo": "Couldn't get the timestamp ({detalle}), so the signature has no timestamp.",
     "avisoLtvSinSello": "Revocation information was added, but without a timestamp the signature stays at level B-B.",
-    "avisoLtvIncompleto": "Revocation information could not be obtained for: {nombres}. The signature lacks complete LTV.",
+    "avisoLtvIncompleto": "Couldn't get revocation information for: {nombres}. The signature doesn't have complete LTV.",
     "avisoRevocado": "Warning! The revocation server says this certificate is revoked: {nombres}.",
     "banda": "This document has {n} digital signature(s).",
     "bandaValidas": "All signatures are valid.",
     "bandaAdvertencia": "Some signatures have warnings.",
-    "bandaInvalida": "Some signatures are not valid: the document changed after signing.",
+    "bandaInvalida": "Some signatures aren't valid: the document changed after it was signed.",
     "verFirmas": "View signatures",
     "panelTitulo": "Digital signatures",
     "panelVacio": "This document has no digital signatures.",
@@ -645,53 +658,54 @@
     "emisor": "Issued by",
     "horaDeclarada": "Time claimed by the signer",
     "horaSello": "Timestamp",
-    "selloInvalido": "The timestamp is not valid.",
-    "intacta": "The document has not changed since it was signed.",
-    "alterada": "The document changed after signing or the signature does not match: it is not valid.",
-    "ilegible": "The signature could not be read (damaged or unsupported format).",
+    "selloInvalido": "The timestamp isn't valid.",
+    "intacta": "The document hasn't changed since it was signed.",
+    "alterada": "The document changed after it was signed, or the signature doesn't match: it isn't valid.",
+    "ilegible": "Couldn't read the signature (damaged or unsupported format).",
     "cubreTodo": "The signature covers the whole document.",
     "firmasDespues": "{n} signature(s) were added later.",
     "validacionDespues": "Validation information (LTV) was added later.",
-    "otrosCambios": "After signing, the document had {n} change(s) that are not signatures (annotations, forms or others).",
+    "otrosCambios": "After it was signed, the document had {n} change(s) that aren't signatures (annotations, forms, or other).",
     "confiable": "The certificate is trusted on this Mac.",
-    "noConfiable": "The certificate is not trusted on this Mac ({detalle}). It may still be valid: check the issuer.",
-    "noComprobada": "The certificate's trust could not be checked.",
+    "noConfiable": "The certificate isn't trusted on this Mac ({detalle}). It may still be valid: check the issuer.",
+    "noComprobada": "Couldn't check whether the certificate is trusted.",
     "nivel": "PAdES level: {nivel}",
     "noPades": "{tipo} signature (not PAdES).",
     "pagina": "On page {n}",
-    "adobe": "The final test of validity is Adobe Acrobat Reader: the green check depends on the certificate issuer being on Adobe's trust list.",
-    "ilegibleResumen": "Could not be checked",
-    "bandaIlegible": "Some signatures could not be read (damaged or unsupported format).",
-    "selloNoConfiable": "The timestamp authority is not trusted on this Mac: its time was not used to validate the certificate.",
-    "errorVerificar": "The signatures of this document could not be checked.",
+    "adobe": "The definitive validity check is Adobe Acrobat Reader: the green check mark depends on the certificate issuer being on Adobe's trust list.",
+    "ilegibleResumen": "Couldn't be checked",
+    "bandaIlegible": "Some signatures couldn't be read (damaged or unsupported format).",
+    "selloNoConfiable": "The timestamp authority isn't trusted on this Mac, so its time wasn't used to validate the certificate.",
+    "errorVerificar": "Couldn't check the signatures in this document.",
     "token": "Token",
     "buscarTokens": "Find connected tokens",
-    "tokensNinguno": "No tokens are connected with that library. Plug in the token and search again."
+    "tokensNinguno": "No tokens were found with that library. Plug in the token and search again.",
+    "tsaEjemplo": "https://"
   },
   "errorFirma": {
-    "Contrasena": "The password is not correct.",
-    "SinClave": "The file has no private key with its certificate.",
-    "Formato": "The file is not a valid .p12/.pfx certificate",
+    "Contrasena": "That password isn't correct.",
+    "SinClave": "The file doesn't include a private key for its certificate.",
+    "Formato": "The file isn't a valid .p12/.pfx certificate",
     "Algoritmo": "The certificate uses an unsupported algorithm",
-    "Cancelado": "Permission to use the key was cancelled.",
-    "Pin": "The PIN is not correct.",
-    "PinBloqueado": "The token PIN is locked: unlock it with the vendor's software.",
+    "Cancelado": "Permission to use the key was canceled.",
+    "Pin": "That PIN isn't correct.",
+    "PinBloqueado": "The token PIN is locked. Unlock it with the vendor's software.",
     "Dispositivo": "Token or Keychain error",
-    "Red": "Could not connect",
-    "SelloInvalido": "The timestamp is not valid",
+    "Red": "Couldn't connect",
+    "SelloInvalido": "The timestamp isn't valid",
     "Motor": "Document error",
     "Interno": "Internal error",
-    "Revocado": "The certificate is revoked ({nombres}): the document was not signed."
+    "Revocado": "The certificate has been revoked ({nombres}), so the document wasn't signed."
   },
   "editar": {
     "propiedades": "Edit properties",
     "pista": "Choose a tool in the ribbon. Double-click a paragraph to edit it.",
-    "pistaEditarTexto": "Click a paragraph to edit it. Esc finishes.",
+    "pistaEditarTexto": "Click a paragraph to edit it. Press Esc when you're done.",
     "titulos": {
       "texto": "Selected text",
       "textoProximo": "Next text",
-      "tapa": "Selected cover",
-      "tapaProximo": "Next cover",
+      "tapa": "Selected redaction",
+      "tapaProximo": "Next redaction",
       "marca": "Selected markup",
       "marcaProximo": "Next markup"
     },
@@ -712,7 +726,7 @@
     "cursiva": "Italic",
     "negritaCorta": "B",
     "cursivaCorta": "I",
-    "estiloOriginal": "With the Original font the paragraph keeps its bold and italic. Choose another font to change them.",
+    "estiloOriginal": "With the Original font, the paragraph keeps its bold and italics. Choose another font to change them.",
     "alineacion": "Alignment",
     "alineaciones": {
       "izquierda": "Left",
@@ -720,50 +734,50 @@
       "derecha": "Right",
       "justificada": "Justified"
     },
-    "letraNoSirve": "The original font cannot be reused: the paragraph will be written in {familia}.",
-    "letraFaltan": "The original font does not have “{letras}”: the paragraph will be written in {familia}.",
-    "signos": "These characters are not in the font and will come out as “?”: {letras}.",
+    "letraNoSirve": "The original font can't be reused, so the paragraph will be set in {familia}.",
+    "letraFaltan": "The original font doesn't include “{letras}”, so the paragraph will be set in {familia}.",
+    "signos": "These characters aren't in the font and will appear as “?”: {letras}.",
     "colorFondo": "Background color",
     "soloCubrir": "Cover only",
-    "soloCubrirAyuda": "Leaves the content under the rectangle: it can be copied, or the rectangle removed, with another program.",
-    "taparBorra": "What is underneath is removed from the file: text, images, lines fully covered, notes and form fields. Lines only partly covered are kept.",
-    "taparCubre": "Cover only: the content stays in the file under the rectangle (it can be copied, or the rectangle removed, with another program).",
-    "soloCubrenTitulo": "Some boxes only cover",
-    "soloCubrenTexto": "{n} box(es) only cover: the content stays in the file under the rectangle and can be copied or uncovered with another program. To really erase it, uncheck “Cover only” on those boxes.",
-    "grosor": "Width",
+    "soloCubrirAyuda": "Leaves the content under the rectangle in place: another program can copy it or remove the rectangle.",
+    "taparBorra": "Everything underneath is removed from the file: text, images, fully covered lines and shapes, notes, and form fields. Lines and shapes that are only partly covered are kept.",
+    "taparCubre": "Cover only: the content stays in the file under the rectangle (another program can copy it or remove the rectangle).",
+    "soloCubrenTitulo": "Some redactions only cover",
+    "soloCubrenTexto": "{n} redaction(s) only cover the content: it stays in the file under the rectangle, and another program can copy or uncover it. To really erase it, uncheck “Cover only” on those redactions.",
+    "grosor": "Thickness",
     "opacidad": "Opacity",
     "conFlecha": "With arrow",
     "quitar": "Remove",
-    "cambiarAncho": "Change the width",
+    "cambiarAncho": "Change width",
     "dobleClic": "Double-click to edit this paragraph",
     "areaTexto": "Text box text",
     "areaBloque": "Paragraph text",
     "notaTexto": "Note text",
-    "notaPlaceholder": "Type the note…",
+    "notaPlaceholder": "Type a note…",
     "notaVacia": "Note",
-    "avisoFirmado": "This PDF has digital signatures: its content cannot be changed (the signatures would become invalid). You can add markup; it will be saved in an update to the file that keeps the signatures.",
-    "avisoFirmadoSinMarcas": "This PDF has digital signatures and is certified with no changes allowed: it cannot be edited or marked up without invalidating the certification.",
-    "avisoFirmadoBreve": "This PDF has digital signatures: its content cannot be changed (the signatures would become invalid).",
-    "avisoRestringido": "The author of the PDF does not allow changing its content: you cannot write, edit or cover.",
-    "avisoCertificado": "The PDF is certified and its author does not allow adding markup.",
-    "avisoSinAnotar": "The author of the PDF does not allow adding markup (highlights, drawings or notes).",
-    "cifrado": "The document is password protected: the edited copy keeps the same protection.",
-    "ninguna": "Write, edit, cover or mark up something before saving.",
+    "avisoFirmado": "This PDF is digitally signed, so its content can't be changed (the signatures would become invalid). You can add markup; it will be saved in an incremental update that keeps the signatures.",
+    "avisoFirmadoSinMarcas": "This PDF is digitally signed and certified with no changes allowed: it can't be edited or marked up without invalidating the certification.",
+    "avisoFirmadoBreve": "This PDF is digitally signed, so its content can't be changed (the signatures would become invalid).",
+    "avisoRestringido": "The PDF's author doesn't allow changes to its content: you can't add text, edit, or redact.",
+    "avisoCertificado": "This PDF is certified, and its author doesn't allow markup to be added.",
+    "avisoSinAnotar": "The PDF's author doesn't allow markup (highlights, drawings, or notes).",
+    "cifrado": "The document is password-protected; the edited copy keeps the same protection.",
+    "ninguna": "Add text, edit, redact, or mark up something before saving.",
     "incrementalTitulo": "This PDF has digital signatures",
-    "incrementalTexto": "To keep the signatures valid, the markup is added in an update to the file, without changing the page content. Some readers may show that there were changes after the digital signature.",
-    "sinLetraTitulo": "Some characters cannot be written",
-    "sinLetraTexto": "These characters are not in the chosen font and will come out as “?”: {letras}. To avoid it, change them or choose another font.",
+    "incrementalTexto": "To keep the signatures valid, the markup is added in an incremental update to the file, without changing the page content. Some PDF readers may show that the document changed after it was digitally signed.",
+    "sinLetraTitulo": "Some characters can't be typed in this font",
+    "sinLetraTexto": "These characters aren't in the chosen font and will appear as “?”: {letras}. To avoid this, change them or choose another font.",
     "sufijo": "edited",
     "guardado": "Edited copy saved to {ruta}.",
-    "guardadoIncremental": "Copy saved to {ruta}. The markup was added in an update to the file and the digital signatures are kept.",
-    "avisoSustituidas": "{n} paragraph(s) were written in a similar font because the original did not have all the characters.",
-    "avisoSinLetra": "Some characters were not in the font and came out as “?”.",
-    "error": "Could not save the edited copy: {motivo}",
-    "perderEdiciones": "What you wrote and edited in this document has not been saved yet and will be lost when the file is replaced."
+    "guardadoIncremental": "Copy saved to {ruta}. The markup was added in an incremental update, and the digital signatures are preserved.",
+    "avisoSustituidas": "{n} paragraph(s) were set in a similar font because the original didn't include all the characters.",
+    "avisoSinLetra": "Some characters weren't in the font and appear as “?”.",
+    "error": "Couldn't save the edited copy: {motivo}",
+    "perderEdiciones": "Your text and edits in this document haven't been saved yet and will be lost if you replace the file."
   },
   "convertir": {
-    "cambiosTitulo": "There are unsaved changes",
-    "cambiosTexto": "The saved file is converted: unsaved changes are not included. Do you want to continue?",
+    "cambiosTitulo": "You have unsaved changes",
+    "cambiosTexto": "The saved file is what gets converted, so unsaved changes aren't included. Continue?",
     "cambiosSeguir": "Convert anyway",
     "titulo": {
       "word": "Convert to Word",
@@ -779,9 +793,9 @@
       "convirtiendo": "Converting {nombre}…",
       "mb": "{hecho} of {total} MB",
       "instalando": "Installing LibreOffice…",
-      "instalandoNota": "This may take a minute. This step cannot be cancelled.",
+      "instalandoNota": "This may take a minute. This step can't be canceled.",
       "cancelar": "Cancel",
-      "cancelando": "Cancelling…",
+      "cancelando": "Canceling…",
       "seguirLeyendo": "You can keep reading in the meantime."
     },
     "imagenes": {
@@ -794,7 +808,7 @@
       "ppp300": "300 dpi (print)",
       "paginas": "Pages",
       "todas": "All ({total})",
-      "rango": "Some",
+      "rango": "Range",
       "rangoAyuda": "For example: 1-3, 5, 8-",
       "resumen": "{n} images will be created.",
       "resumenUna": "1 image will be created.",
@@ -802,38 +816,53 @@
       "cancelar": "Cancel",
       "existen": "{n} files with those names already exist. Replace them?",
       "existeUno": "A file with that name already exists. Replace it?",
-      "existenTexto": "For example, “{nombre}”. If you replace them, their contents are lost.",
+      "existenTexto": "For example, “{nombre}”. If you replace them, their contents will be lost.",
       "reemplazar": "Replace"
     },
     "libreoffice": {
-      "titulo": "LibreOffice is needed",
-      "texto": "To convert office documents, NCS PDF uses LibreOffice, free and open source. It is downloaded only once (about 300 MB) from the official LibreOffice website. Download it now?",
+      "titulo": "LibreOffice is required",
+      "texto": "To convert office documents, NCS PDF uses LibreOffice, which is free and open source. It's downloaded once (about 300 MB) from the official LibreOffice website. Download it now?",
       "bajar": "Download LibreOffice",
       "ahoraNo": "Not now",
-      "manual": "To convert office documents, NCS PDF uses LibreOffice, free and open source. Install it from libreoffice.org and try again.",
+      "manual": "To convert office documents, NCS PDF uses LibreOffice, which is free and open source. Install it from libreoffice.org and try again.",
       "entendido": "OK"
     },
     "guardado": "Saved {nombre}.",
-    "sinTexto": "The PDF has no text that can be copied (it may be a scan).",
-    "imagenesGuardadas": "Saved {n} images in {carpeta}.",
-    "fallo": "Could not convert. {motivo}",
+    "sinTexto": "The PDF has no text that can be copied (it may be a scanned document).",
+    "imagenesGuardadas": "Saved {n} images to {carpeta}.",
+    "fallo": "Couldn't convert. {motivo}",
     "filtro": "Images and documents",
     "filtroTexto": "Text",
     "plan": {
-      "mezcla": "Images and office documents cannot be mixed. Convert them separately.",
-      "variasOficina": "Office documents are converted one at a time. Choose only one.",
-      "noAdmitido": "“{nombre}” cannot be converted to PDF. Choose images (PNG, JPG, TIFF or HEIC) or a Word, Excel, PowerPoint or OpenDocument document."
+      "mezcla": "Images and office documents can't be converted together. Convert them separately.",
+      "variasOficina": "Office documents are converted one at a time. Choose just one.",
+      "noAdmitido": "“{nombre}” can't be converted to PDF. Choose images (PNG, JPG, TIFF, or HEIC) or a Word, Excel, PowerPoint, or OpenDocument file."
     },
     "error": {
-      "Cancelado": "It was cancelled.",
-      "Ocupado": "A conversion is already running. Wait for it to finish.",
-      "SinLibreOffice": "LibreOffice is needed to convert office documents.",
-      "LibreOffice": "LibreOffice could not convert the document.",
-      "TiempoAgotado": "LibreOffice took too long and the conversion was stopped. Try again or with a smaller document.",
-      "NoDisponible": "This conversion is not available on this system yet.",
-      "Descarga": "LibreOffice could not be downloaded. Check your internet connection and try again.",
-      "Verificacion": "The downloaded LibreOffice did not pass the security check and was not installed.",
-      "Restringido": "The author of the PDF does not allow copying its content: it cannot be converted to Word or text."
+      "Cancelado": "Canceled.",
+      "Ocupado": "A conversion is already in progress. Wait for it to finish.",
+      "SinLibreOffice": "LibreOffice is required to convert office documents.",
+      "LibreOffice": "LibreOffice couldn't convert the document.",
+      "TiempoAgotado": "LibreOffice took too long, so the conversion was stopped. Try again, or try a smaller document.",
+      "NoDisponible": "This conversion isn't available on this system yet.",
+      "Descarga": "Couldn't download LibreOffice. Check your internet connection and try again.",
+      "Verificacion": "The downloaded LibreOffice didn't pass the security check and wasn't installed.",
+      "Restringido": "The PDF's author doesn't allow copying its content, so it can't be converted to Word or text."
     }
+  },
+  "idioma": {
+    "titulo": "Change language",
+    "texto": "The new language takes effect the next time you open NCS PDF.",
+    "reiniciar": "Restart now",
+    "masTarde": "Later"
+  },
+  "reinicio": {
+    "titulo": {
+      "idioma": "Restart to change the language",
+      "actualizacion": "Restart to update"
+    },
+    "conCambios": "You have unsaved changes. If you restart now, they'll be lost. Restart anyway?",
+    "reiniciar": "Restart",
+    "cancelar": "Cancel"
   }
 }

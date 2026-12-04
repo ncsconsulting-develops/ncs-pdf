@@ -342,7 +342,7 @@ export function DialogoFirmaDigital({ colocada, variasColocadas, campo, onFirmar
           <summary>{t("digital.ajustes")}</summary>
           <label>
             {t("digital.tsa")}
-            <input type="url" placeholder="https://" value={borrador.tsa} onChange={(e) => { setBorrador({ ...borrador, tsa: e.currentTarget.value }); setNotaAjustes(null); }} />
+            <input type="url" placeholder={t("digital.tsaEjemplo")} value={borrador.tsa} onChange={(e) => { setBorrador({ ...borrador, tsa: e.currentTarget.value }); setNotaAjustes(null); }} />
           </label>
           <p className="tenue nota">{t("digital.tsaAyuda")}</p>
           <label className="casilla">

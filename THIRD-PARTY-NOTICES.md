@@ -454,6 +454,7 @@ El texto de cada licencia está en el repositorio de cada componente.
 | tauri-plugin-dialog | 2.9.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
 | tauri-plugin-fs | 2.8.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
 | tauri-plugin-opener | 2.7.3 | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
+| tauri-plugin-process | 2.4.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/plugins-workspace |
 | tauri-runtime | 2.13.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
 | tauri-runtime-wry | 2.13.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
 | tauri-utils | 2.11.0 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri |
@@ -591,6 +592,7 @@ El texto de cada licencia está en el repositorio de cada componente.
 | @tauri-apps/api | 2.13.0 | Apache-2.0 OR MIT |  |
 | @tauri-apps/plugin-dialog | 2.9.0 | MIT OR Apache-2.0 |  |
 | @tauri-apps/plugin-opener | 2.7.3 | MIT OR Apache-2.0 |  |
+| @tauri-apps/plugin-process | 2.4.0 | MIT OR Apache-2.0 |  |
 | react | 19.3.1 | MIT |  |
 | react-dom | 19.3.1 | MIT |  |
 | scheduler | 0.28.0 | MIT |  |

@@ -6,6 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { relaunch } from "@tauri-apps/plugin-process";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import * as api from "./api";
 import { DialogoContrasena } from "./dialogos/DialogoContrasena";
@@ -32,6 +33,8 @@ import { agregarReciente, CLAVE_RECIENTES, leerRecientes, quitarReciente } from 
 import { Cinta, type EstadoHerramientas } from "./cinta/Cinta";
 import { CLAVE_CINTA, leerCinta, pestanaDeModo, type IdHerramientaCinta, type IdPestanaCinta } from "./cinta/definicion";
 import { idioma } from "./i18n";
+import { CLAVE_IDIOMA, leerPreferencia, resolverIdioma, type PreferenciaIdioma } from "./idioma";
+import { pedirReinicio, registrarReinicio } from "./reinicio";
 import { BarraPropiedades } from "./firmar/BarraPropiedades";
 import { CapaFirmas } from "./firmar/CapaFirmas";
 import { ANCHO_INICIAL, encajar, enPunto, escalar, girarCaja, mover, type Caja } from "./firmar/colocar";
@@ -111,6 +114,39 @@ export function App() {
   );
   const estadoRef = useRef(estado);
   estadoRef.current = estado;
+
+  // Reiniciar (idioma, actualización): con cambios sin guardar pregunta antes, como al salir.
+  useEffect(
+    () =>
+      registrarReinicio({
+        hayCambios: () => estadoRef.current.pestanas.some(conCambios),
+        confirmar,
+        reiniciar: async () => {
+          await api.marcarCambios(false).catch(() => {});
+          await relaunch();
+        },
+      }),
+    [confirmar],
+  );
+
+  // Idioma elegido en el menú (se aplica al volver a abrir la app).
+  const [prefIdioma, setPrefIdioma] = useState<PreferenciaIdioma>(() => leerPreferencia(localStorage.getItem(CLAVE_IDIOMA)));
+  /** Sube al elegir idioma: rearma el menú siempre (macOS desmarca la casilla si se vuelve a elegir la marcada). */
+  const [vueltaMenu, setVueltaMenu] = useState(0);
+  const elegirIdioma = async (pref: PreferenciaIdioma) => {
+    localStorage.setItem(CLAVE_IDIOMA, pref);
+    setPrefIdioma(pref);
+    setVueltaMenu((n) => n + 1);
+    // Si con la nueva preferencia el idioma es el mismo que se está usando, no hace falta reiniciar.
+    if (resolverIdioma(pref, navigator.language) === idioma) return;
+    const ahora = await confirmar({
+      titulo: t("idioma.titulo"),
+      texto: t("idioma.texto"),
+      confirmar: t("idioma.reiniciar"),
+      cancelar: t("idioma.masTarde"),
+    });
+    if (ahora) await pedirReinicio("idioma");
+  };
 
   // Cinta: la última pestaña usada se recuerda y un documento nuevo se abre en ella.
   const [cinta, setCinta] = useState<IdPestanaCinta>(() => leerCinta(localStorage.getItem(CLAVE_CINTA)));
@@ -252,7 +288,7 @@ export function App() {
     try {
       await api.imprimir(p.id, contrasenas.current.get(p.clave) ?? null);
     } catch (e) {
-      setAviso(t("imprimir.error", { motivo: String(e) }));
+      setAviso(t("imprimir.error", { motivo: api.mensajeImpresion(e, t) }));
     }
   }, []);
 
@@ -1078,6 +1114,9 @@ export function App() {
   const acciones = useRef<Record<IdMenu, () => void>>(null!);
   acciones.current = {
     acerca: () => setAcercaDe(true),
+    idiomaSistema: () => elegirIdioma("sistema"),
+    idiomaEs: () => elegirIdioma("es"),
+    idiomaEn: () => elegirIdioma("en"),
     abrir: () => abrirDialogo(),
     juntar: () => juntar(),
     guardarComo: () => {
@@ -1180,11 +1219,14 @@ export function App() {
     ajustar: () => conZoom((p) => ajustarAncho(anchoVisor.current, p.info!.pages[p.pagina].width)),
     lateral: () => setLateral((l) => !l),
   };
+  // El menú se vuelve a armar al elegir otro idioma (para marcar el elegido).
   useEffect(() => {
     const proxy = Object.fromEntries(
       (Object.keys(acciones.current) as IdMenu[]).map((id) => [id, () => acciones.current[id]()]),
     ) as Record<IdMenu, () => void>;
-    instalarMenu(proxy).catch((e) => console.error("menú", e));
+    instalarMenu(proxy, prefIdioma).catch((e) => console.error("menú", e));
+  }, [prefIdioma, vueltaMenu]);
+  useEffect(() => {
     // En teclados de EE. UU. «⌘+» es ⌘= (el menú usa la tecla +).
     const alTeclear = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "=") {

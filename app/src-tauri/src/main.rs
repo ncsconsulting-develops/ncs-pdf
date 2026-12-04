@@ -21,6 +21,8 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Reiniciar la app (al cambiar el idioma o después de actualizar).
+        .plugin(tauri_plugin_process::init())
         .manage(Engine::start())
         .manage(HayCambios::default())
         .manage(convertir::Conversion::default())

@@ -73,7 +73,16 @@
     "buscando": "Buscando…"
   },
   "imprimir": {
-    "error": "No se pudo imprimir: {motivo}"
+    "error": "No se pudo imprimir: {motivo}",
+    "errores": {
+      "Ilegible": "El PDF no se pudo leer.",
+      "Contrasena": "El PDF pide contraseña.",
+      "Restringido": "El autor del PDF no permite imprimirlo.",
+      "Ocupado": "Ya hay una impresión en curso.",
+      "NoDisponible": "Imprimir todavía no está disponible en este sistema.",
+      "Documento": "El documento se cerró. Vuelva a abrirlo.",
+      "Interno": "Ocurrió un error inesperado."
+    }
   },
   "acerca": {
     "titulo": "Acerca de NCS PDF",
@@ -131,7 +140,11 @@
     "convertirImagenes": "Convertir a imágenes…",
     "convertirTexto": "Convertir a texto…",
     "convertirAPdf": "Convertir a PDF…",
-    "cintaConvertir": "Convertir"
+    "cintaConvertir": "Convertir",
+    "idioma": "Idioma",
+    "idiomaSistema": "Sistema",
+    "idiomaEs": "Español",
+    "idiomaEn": "English"
   },
   "organizar": {
     "barra": "Herramientas para organizar páginas",
@@ -666,7 +679,8 @@
     "errorVerificar": "No se pudieron comprobar las firmas de este documento.",
     "token": "Token",
     "buscarTokens": "Buscar tokens conectados",
-    "tokensNinguno": "No hay tokens conectados con esa biblioteca. Conecte el token y vuelva a buscar."
+    "tokensNinguno": "No hay tokens conectados con esa biblioteca. Conecte el token y vuelva a buscar.",
+    "tsaEjemplo": "https://"
   },
   "errorFirma": {
     "Contrasena": "La contraseña no es correcta.",
@@ -835,5 +849,20 @@
       "Verificacion": "El LibreOffice bajado no pasó la verificación de seguridad y no se instaló.",
       "Restringido": "El autor del PDF no permite copiar su contenido: no se puede convertir a Word ni a texto."
     }
+  },
+  "idioma": {
+    "titulo": "Cambiar el idioma",
+    "texto": "El idioma cambia al volver a abrir NCS PDF.",
+    "reiniciar": "Reiniciar ahora",
+    "masTarde": "Más tarde"
+  },
+  "reinicio": {
+    "titulo": {
+      "idioma": "Reiniciar para cambiar el idioma",
+      "actualizacion": "Reiniciar para actualizar"
+    },
+    "conCambios": "Hay cambios sin guardar. Si reinicia ahora, se pierden. ¿Reiniciar igual?",
+    "reiniciar": "Reiniciar",
+    "cancelar": "Cancelar"
   }
 }

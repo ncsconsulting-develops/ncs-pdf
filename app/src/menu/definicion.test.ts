@@ -4,15 +4,17 @@ import { expect, test } from "vitest";
 import es from "../locales/es.json";
 import en from "../locales/en.json";
 import { aplanar, traducir } from "../i18n";
-import { definicionMenu, type Item } from "./definicion";
+import { definicionMenu, type Item, type Submenu } from "./definicion";
 
-const items = (d: ReturnType<typeof definicionMenu>): Item[] => d.flatMap((s) => s.items).filter((i): i is Item => "id" in i);
+const todos = (s: Submenu): Item[] => s.items.flatMap((i) => ("id" in i ? [i] : "titulo" in i ? todos(i) : []));
+const items = (d: ReturnType<typeof definicionMenu>): Item[] => d.flatMap(todos);
 
 for (const [nombre, dic] of [["es", es], ["en", en]] as const) {
   const t = (k: string, v?: Record<string, string | number>) => traducir(aplanar(dic), k, v);
   test(`menú en ${nombre}: todo traducido`, () => {
     const d = definicionMenu(t);
-    for (const s of d) expect(s.titulo).not.toMatch(/^menu\./);
+    const titulos = (s: Submenu): string[] => [s.titulo, ...s.items.flatMap((i) => ("titulo" in i ? titulos(i) : []))];
+    for (const x of d.flatMap(titulos)) expect(x).not.toMatch(/^menu\./);
     for (const i of items(d)) expect(i.texto).not.toMatch(/^menu\./);
   });
 }
@@ -89,5 +91,26 @@ for (const [nombre, dic] of [["es", es], ["en", en]] as const) {
   test(`convertir: los textos nuevos del menú existen en ${nombre}`, () => {
     const plano = aplanar(dic);
     for (const id of ["convertirWord", "convertirImagenes", "convertirTexto", "convertirAPdf", "cintaConvertir"]) expect(plano[`menu.${id}`], id).toBeTruthy();
+  });
+}
+
+test("idioma: submenú después de «Acerca de» con sistema, español e inglés; el elegido marcado", () => {
+  for (const pref of ["sistema", "es", "en"] as const) {
+    const app = definicionMenu((k) => k, pref)[0];
+    const i = app.items.findIndex((x) => "id" in x && x.id === "acerca");
+    const sub = app.items[i + 1];
+    expect(sub && "titulo" in sub && sub.titulo).toBe("menu.idioma");
+    const opciones = (sub as Submenu).items as Item[];
+    expect(opciones.map((o) => o.id)).toEqual(["idiomaSistema", "idiomaEs", "idiomaEn"]);
+    const elegido = { sistema: "idiomaSistema", es: "idiomaEs", en: "idiomaEn" }[pref];
+    expect(opciones.filter((o) => o.marcado).map((o) => o.id)).toEqual([elegido]);
+    expect(opciones.every((o) => typeof o.marcado === "boolean")).toBe(true);
+  }
+});
+
+for (const [nombre, dic] of [["es", es], ["en", en]] as const) {
+  test(`idioma: textos del submenú en ${nombre}`, () => {
+    const plano = aplanar(dic);
+    for (const k of ["idioma", "idiomaSistema", "idiomaEs", "idiomaEn"]) expect(plano[`menu.${k}`], k).toBeTruthy();
   });
 }

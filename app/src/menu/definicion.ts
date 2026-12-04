@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
+import type { PreferenciaIdioma } from "../idioma";
 
 export type IdMenu =
-  | "acerca" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
+  | "acerca" | "idiomaSistema" | "idiomaEs" | "idiomaEn" | "abrir" | "juntar" | "guardarComo" | "imprimir" | "cerrar" | "deshacer" | "rehacer" | "buscar"
   | "acercar" | "alejar" | "ajustar" | "lateral" | "organizar" | "salir"
   | "cintaInicio" | "cintaFirmar" | "dibujarFirma" | "importarFirma" | "lugaresFirma" | "guardarFirmado"
   | "firmaDigital" | "verificarFirmas"
@@ -13,6 +14,8 @@ export interface Item {
   id: IdMenu;
   texto: string;
   atajo?: string;
+  /** Opción con casilla (marcada o no). */
+  marcado?: boolean;
 }
 /** Elementos del sistema (los nombres son los de PredefinedMenuItem de Tauri). */
 export interface Predefinido {
@@ -20,18 +23,27 @@ export interface Predefinido {
 }
 export interface Submenu {
   titulo: string;
-  items: Array<Item | Predefinido>;
+  items: Array<Item | Predefinido | Submenu>;
 }
 
 type T = (clave: string, vars?: Record<string, string | number>) => string;
 
 /** Menú de la app. Pura: la arma `construir.ts` con la API de Tauri. */
-export function definicionMenu(t: T): Submenu[] {
+export function definicionMenu(t: T, idioma: PreferenciaIdioma = "sistema"): Submenu[] {
   return [
     {
       titulo: t("app.nombre"),
       items: [
         { id: "acerca", texto: t("menu.acerca") },
+        // El idioma elegido se aplica al volver a abrir la app.
+        {
+          titulo: t("menu.idioma"),
+          items: [
+            { id: "idiomaSistema", texto: t("menu.idiomaSistema"), marcado: idioma === "sistema" },
+            { id: "idiomaEs", texto: t("menu.idiomaEs"), marcado: idioma === "es" },
+            { id: "idiomaEn", texto: t("menu.idiomaEn"), marcado: idioma === "en" },
+          ],
+        },
         { predef: "Separator" },
         { predef: "Services" },
         { predef: "Separator" },

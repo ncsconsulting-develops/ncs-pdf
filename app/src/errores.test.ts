@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import { expect, test } from "vitest";
-import { esCancelado, mensajeConversion, mensajeError } from "./api";
+import { esCancelado, mensajeConversion, mensajeError, mensajeImpresion } from "./api";
 
 const t = (k: string) => `«${k}»`;
 
@@ -36,4 +36,11 @@ test("conversiones: cancelar no es un error", () => {
   expect(esCancelado({ tipo: "Motor", detalle: { tipo: "Cancelado" } })).toBe(true);
   expect(esCancelado({ tipo: "Ocupado" })).toBe(false);
   expect(esCancelado(null)).toBe(false);
+});
+
+test("imprimir: los códigos del proceso se traducen; lo desconocido va solo como detalle técnico", () => {
+  for (const c of ["Ilegible", "Contrasena", "Restringido", "Ocupado", "NoDisponible", "Documento"])
+    expect(mensajeImpresion(c, t)).toBe(`«imprimir.errores.${c}»`);
+  expect(mensajeImpresion("main thread gone", t)).toBe("«imprimir.errores.Interno» (main thread gone)");
+  expect(mensajeImpresion(undefined, t)).toBe("«imprimir.errores.Interno»");
 });
