@@ -139,10 +139,6 @@ impl NativeDevice for Dibujo {
         self.imagenes.push(caja_unidad(&cmt));
     }
 
-    fn fill_image_mask(&mut self, _img: &Image, cmt: Matrix, _cs: &Colorspace, _color: &[f32], _alpha: f32, _cp: ColorParams) {
-        self.imagenes.push(caja_unidad(&cmt));
-    }
-
     fn stroke_path(&mut self, path: &Path, st: &StrokeState, cmt: Matrix, _cs: &Colorspace, _color: &[f32], alpha: f32, _cp: ColorParams) {
         if alpha <= 0.0 {
             return;
@@ -203,9 +199,13 @@ pub(crate) fn lineas_de_firma(lineas: &[Linea], verticales: &[Linea], tramos: &[
             !verticales.iter().any(|v| v.c >= l.a - 3.0 && v.c <= l.b + 3.0 && v.a <= l.c + 3.0 && v.b >= l.c - 3.0)
         })
         .filter(|l| {
-            !unicas.iter().any(|o| {
-                !std::ptr::eq(*l, o) && (o.c - l.c).abs() > 1.0 && (o.c - l.c).abs() < 40.0 && (o.a - l.a).abs() <= 3.0 && (o.b - l.b).abs() <= 3.0
-            })
+            // Renglones (otra línea igual muy cerca), salvo que la línea tenga una etiqueta de firma a la izquierda:
+            // en «Firma: ___ / Nombre: ___ / RUT: ___» alineados, la de la firma sigue siendo un lugar.
+            let firma = etiqueta_izquierda(tramos, l).is_some_and(|k| es_etiqueta(&tramos[k].texto));
+            firma
+                || !unicas.iter().any(|o| {
+                    !std::ptr::eq(*l, o) && (o.c - l.c).abs() > 1.0 && (o.c - l.c).abs() < 40.0 && (o.a - l.a).abs() <= 3.0 && (o.b - l.b).abs() <= 3.0
+                })
         })
         .filter(|l| {
             !tramos.iter().any(|t| {
@@ -217,16 +217,28 @@ pub(crate) fn lineas_de_firma(lineas: &[Linea], verticales: &[Linea], tramos: &[
         .collect()
 }
 
+/// Distancia máxima (pt) entre una etiqueta y la línea que la sigue en el mismo renglón (columna de etiquetas).
+const HUECO_ETIQUETA: f32 = 120.0;
+
+/// El texto más cercano a la izquierda de la línea, en el mismo renglón (su base sobre la línea).
+fn etiqueta_izquierda(tramos: &[Tramo], l: &Linea) -> Option<usize> {
+    tramos
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| {
+            t.guiones.is_empty() && t.rect.x1 <= l.a + 2.0 && l.a - t.rect.x1 <= HUECO_ETIQUETA && (t.rect.y1 - l.c).abs() <= 6.0
+        })
+        .max_by(|a, b| a.1.rect.x1.total_cmp(&b.1.rect.x1))
+        .map(|(k, _)| k)
+}
+
 /// Suma a los tramos de texto las líneas dibujadas para firmar: si una etiqueta termina justo a la izquierda, en la
 /// misma línea («Firma: ____», «Nombre: ____»), se unen en un tramo; si no, la línea es un tramo de guiones suelto.
 /// Así valen las mismas reglas que para los guiones de texto.
 pub(crate) fn sumar_trazos(tramos: &mut Vec<Tramo>, lineas: &[Linea], verticales: &[Linea], ancho_hoja: f32) {
     for l in lineas_de_firma(lineas, verticales, tramos, ancho_hoja) {
         let g = RectPt { x0: l.a, y0: l.c - l.grosor / 2.0 - 0.5, x1: l.b, y1: l.c + l.grosor / 2.0 + 0.5 };
-        let izquierda = tramos.iter().position(|t| {
-            t.guiones.is_empty() && t.rect.x1 <= l.a + 2.0 && l.a - t.rect.x1 <= 30.0 && (t.rect.y1 - l.c).abs() <= 6.0
-        });
-        match izquierda {
+        match etiqueta_izquierda(tramos, &l) {
             Some(k) => {
                 let t = &mut tramos[k];
                 t.texto.push_str(" _____");
@@ -256,15 +268,19 @@ fn firmas_puestas(pdf: &PdfDocument, i: u32, imagenes: Vec<RectPt>) -> Result<Ve
     let ctm: Mat = pagina.ctm()?.into();
     let b = pdf.load_page(i as i32)?.bounds()?;
     let hoja = ((b.x1 - b.x0) * (b.y1 - b.y0)).max(1.0);
-    let mut out: Vec<RectPt> = imagenes.into_iter().filter(|r| area(r) < hoja * 0.5).collect();
-    if let Some(annots) = pagina.object().get_dict("Annots")? {
-        for k in 0..annots.len()? as i32 {
-            let Some(a) = annots.get_array(k)? else { continue };
-            let tipo = a.get_dict("Subtype")?;
+    // Una firma es una imagen de cierto tamaño: las muy finas (reglas hechas con imagen) o chicas (viñetas, íconos)
+    // no cuentan, ni las que cubren media hoja o más (un escaneo de fondo).
+    let mut out: Vec<RectPt> =
+        imagenes.into_iter().filter(|r| area(r) < hoja * 0.5 && r.x1 - r.x0 >= MIN_LADO_FIRMA && r.y1 - r.y0 >= MIN_LADO_FIRMA).collect();
+    if let Some(annots) = pagina.object().get_dict("Annots").ok().flatten() {
+        // Una anotación dañada se salta: no hace perder lo ya juntado.
+        for k in 0..annots.len().unwrap_or(0) as i32 {
+            let Some(a) = annots.get_array(k).ok().flatten() else { continue };
+            let tipo = a.get_dict("Subtype").ok().flatten();
             if !(nombre_es(&tipo, b"Stamp") || nombre_es(&tipo, b"Ink")) {
                 continue;
             }
-            let Some(r) = a.get_dict("Rect")? else { continue };
+            let Some(r) = a.get_dict("Rect").ok().flatten() else { continue };
             let v: Vec<f32> = (0..4).map(|j| r.get_array(j).ok().flatten().and_then(|x| x.as_float().ok()).unwrap_or(0.0)).collect();
             out.push(ctm.rect(&RectPt { x0: v[0].min(v[2]), y0: v[1].min(v[3]), x1: v[0].max(v[2]), y1: v[1].max(v[3]) }));
         }
@@ -276,12 +292,15 @@ fn area(r: &RectPt) -> f32 {
     (r.x1 - r.x0).max(0.0) * (r.y1 - r.y0).max(0.0)
 }
 
+/// Lado mínimo (pt) de una imagen para que cuente como firma (~3,5 mm).
+const MIN_LADO_FIRMA: f32 = 10.0;
+
 /// ¿La firma `f` tapa el lugar `l`? Se cruzan en al menos un cuarto del menor de los dos (una firma colocada en un
-/// lugar casi siempre queda dentro de él; un logo que apenas roza el borde no cuenta).
+/// lugar casi siempre queda dentro de él; un logo que apenas roza el borde no cuenta) y en al menos un 15 % del lugar.
 fn tapa(f: &RectPt, l: &RectPt) -> bool {
     let cruce = RectPt { x0: f.x0.max(l.x0), y0: f.y0.max(l.y0), x1: f.x1.min(l.x1), y1: f.y1.min(l.y1) };
     let menor = area(f).min(area(l));
-    menor > 0.0 && area(&cruce) >= 0.25 * menor
+    menor > 0.0 && area(&cruce) >= 0.25 * menor && area(&cruce) >= 0.15 * area(l)
 }
 
 /// Quita los lugares que se cruzan con otro de más prioridad (campo > línea > texto), conservando el orden.

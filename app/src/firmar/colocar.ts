@@ -17,7 +17,7 @@ const entre = (v: number, min: number, max: number) => Math.min(Math.max(v, min)
 /** Ancho máximo para que la firma (con su `proporcion` ancho/alto) quepa en la página. */
 const anchoMax = (proporcion: number, p: Tam) => Math.min(p.width, p.height * proporcion);
 
-/** Grados en [0, 360), enteros salvo que se pidan decimales (lo que no es un número vale 0). */
+/** Grados enteros en [0, 360) (lo que no es un número vale 0). */
 export function normalizarGrados(g: number): number {
   if (!Number.isFinite(g)) return 0;
   const r = Math.round(g * 10) / 10;

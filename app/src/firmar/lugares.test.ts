@@ -2,7 +2,7 @@
 // Copyright (C) 2026 NCS Developer
 import { expect, test } from "vitest";
 import type { LugarFirma } from "../api";
-import { analizadas, completo, de, nuevos, registrar, siguienteTanda, todos } from "./lugares";
+import { analizadas, completo, de, fallo, nuevos, registrar, siguienteTanda, todos } from "./lugares";
 
 const l = (pagina: number): LugarFirma => ({ pagina, rect: { x0: 0, y0: 0, x1: 10, y1: 10 }, tipo: "linea", etiqueta: "" });
 
@@ -47,4 +47,11 @@ test("registrar ubica cada lugar en su página y marca analizadas las vacías", 
 test("documento vacío: nada que pedir", () => {
   expect(siguienteTanda(nuevos(0), 0)).toBeNull();
   expect(completo(nuevos(0))).toBe(true);
+});
+
+test("una tanda que falla queda vacía y la búsqueda sigue con el resto", () => {
+  let d = nuevos(20);
+  d = fallo(d, 0, 4);
+  expect(analizadas(d)).toBe(4);
+  expect(siguienteTanda(d, 0)).toEqual([4, 12]);
 });

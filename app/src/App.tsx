@@ -537,7 +537,9 @@ export function App() {
         try {
           d = detectados.registrar(d, tanda[0], tanda[1], await api.lugaresFirma(id, tanda[0], tanda[1]));
         } catch {
-          d = detectados.registrar(d, 0, n, detectados.todos(d));
+          // El documento se cerró: se deja. Si no, esa tanda queda sin lugares y se sigue.
+          if (!estadoRef.current.pestanas.some((x) => x.id === id)) break;
+          d = detectados.fallo(d, tanda[0], tanda[1]);
         }
         setLugares((m) => ({ ...m, [id]: d }));
       }
@@ -808,7 +810,9 @@ export function App() {
   /** En un campo de texto, deshace el texto; en el organizador, los cambios de páginas. */
   const deshacerORehacer = (que: "undo" | "redo") => {
     const el = document.activeElement;
-    if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    // Solo los campos de texto deshacen su texto; una casilla o un botón con el foco no se quedan con ⌘Z.
+    const deTexto = el instanceof HTMLInputElement && !["checkbox", "radio", "range", "button", "submit", "color", "file"].includes(el.type);
+    if (deTexto || el instanceof HTMLTextAreaElement) {
       document.execCommand(que);
       return;
     }
@@ -1013,7 +1017,7 @@ export function App() {
     const fecha = fechaDe(p);
     // El formato y la posición de la fecha son del documento (se deshacen) y quedan como preferencia.
     const conFecha = (cambio: Partial<firmas.FechaDoc>) => {
-      firmasDe(p.clave, (x) => firmas.conFormatoFecha(x, { ...fecha, ...cambio }));
+      firmasDe(p.clave, (x) => firmas.conFormatoFecha(x, { ...fecha, ...cambio }, { formato: prefFirma.formato, lado: prefFirma.lado }));
       setPrefFirma((v) => ({ ...v, ...cambio }));
     };
     return {

@@ -103,7 +103,7 @@ test("deshacer conserva la selección si la firma sigue; quitar todas se deshace
 test("formato y posición de la fecha del documento se deshacen", () => {
   let f = agregar(vacio(), c("a", "f1", 0, true));
   expect(f.fecha).toBeUndefined();
-  f = conFormatoFecha(f, { formato: "aaaa-mm-dd", lado: "debajo" });
+  f = conFormatoFecha(f, { formato: "aaaa-mm-dd", lado: "debajo" }, undefined);
   expect(f.fecha).toEqual({ formato: "aaaa-mm-dd", lado: "debajo" });
   f = deshacer(f);
   expect(f.fecha).toBeUndefined();
@@ -138,4 +138,20 @@ test("paraGuardar manda el giro y ubica la fecha junto a la firma girada", () =>
   expect(r.estampas[0]).toEqual({ pagina: 0, firma: "f1", rect: { x0: 100, y0: 200, x1: 250, y1: 250 }, rotacion: 90 });
   // Girada 90°, la firma de 150 × 50 ocupa 50 × 150 con centro (175, 225): de y 150 a 300. La fecha va debajo.
   expect(r.textos[0]).toMatchObject({ x: 150, y: 310 });
+});
+
+test("el primer cambio de formato de fecha se deshace a la fecha que regía (no a «sin elegir»)", () => {
+  const pref = { formato: "dd-mm-aaaa" as const, lado: "derecha" as const };
+  let f = conFormatoFecha(agregar(vacio(), c("a")), { formato: "aaaa-mm-dd", lado: "derecha" }, pref);
+  f = deshacer(f);
+  expect(f.fecha).toEqual(pref);
+  // Elegir lo mismo que ya rige no suma un paso.
+  expect(conFormatoFecha(f, pref, pref)).toBe(f);
+});
+
+test("cambios que no cambian nada no suman pasos", () => {
+  const f = girar(agregar(vacio(), c("a")), "a", 90);
+  expect(girar(f, "a", 450)).toBe(f);
+  expect(conFecha(f, "a", false)).toBe(f);
+  expect(actualizar(f, "a", { ...f.colocadas[0].caja })).toBe(f);
 });

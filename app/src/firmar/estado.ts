@@ -63,9 +63,15 @@ function cambiar(f: Firmar, colocadas: Colocada[], fecha: FechaDoc | undefined, 
   };
 }
 
+const igual = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Cambia una firma; si en realidad no cambia nada, no suma un paso al historial. */
 const conColocada = (f: Firmar, clave: string, g: (c: Colocada) => Colocada, grupo: string | null = null): Firmar => {
-  if (!f.colocadas.some((c) => c.clave === clave)) return f;
-  return cambiar(f, f.colocadas.map((c) => (c.clave === clave ? g(c) : c)), f.fecha, grupo);
+  const actual = f.colocadas.find((c) => c.clave === clave);
+  if (!actual) return f;
+  const nueva = g(actual);
+  if (igual(nueva, actual)) return f;
+  return cambiar(f, f.colocadas.map((c) => (c.clave === clave ? nueva : c)), f.fecha, grupo);
 };
 
 export const agregar = (f: Firmar, c: Colocada): Firmar => cambiar(f, [...f.colocadas, c], f.fecha, null, c.clave);
@@ -94,7 +100,15 @@ export const seleccionar = (f: Firmar, clave: string | null): Firmar => (f.selec
 
 export const conFecha = (f: Firmar, clave: string, fecha: boolean): Firmar => conColocada(f, clave, (c) => ({ ...c, fecha }));
 
-export const conFormatoFecha = (f: Firmar, fecha: FechaDoc): Firmar => cambiar(f, f.colocadas, fecha);
+/**
+ * Elige el formato y la posición de la fecha del documento. `vigente` es la que regía sin elegir (la preferencia):
+ * deshacer vuelve a ella, aunque la preferencia ya haya cambiado.
+ */
+export function conFormatoFecha(f: Firmar, fecha: FechaDoc, vigente: FechaDoc | undefined): Firmar {
+  const antes = f.fecha ?? vigente;
+  if (igual(antes, fecha)) return f;
+  return cambiar({ ...f, fecha: antes }, f.colocadas, fecha);
+}
 
 export function deshacer(f: Firmar): Firmar {
   const previo = f.pasado[f.pasado.length - 1];

@@ -302,3 +302,26 @@ fn trazo_en_pagina_rotada() {
     assert_eq!(l.len(), 1, "{ls:#?}");
     assert!((l[0].rect.y1 - 300.0).abs() < 2.0 && (l[0].rect.x0 - 100.0).abs() < 2.0, "{:?}", l[0].rect);
 }
+
+#[test]
+fn bloque_de_firma_con_lineas_alineadas() {
+    // «Firma / Nombre / RUT / Fecha» con las líneas dibujadas en la misma columna, a 20 pt: solo la de «Firma».
+    let c = "BT /F1 11 Tf 72 400 Td (Firma:) Tj ET 150 398 m 350 398 l S \
+             BT /F1 11 Tf 72 380 Td (Nombre:) Tj ET 150 378 m 350 378 l S \
+             BT /F1 11 Tf 72 360 Td (RUT:) Tj ET 150 358 m 350 358 l S \
+             BT /F1 11 Tf 72 340 Td (Fecha:) Tj ET 150 338 m 350 338 l S";
+    let ls = lugares(&pdf_una_pagina(c, "", "", &[]));
+    assert_eq!(ls.len(), 1, "{ls:#?}");
+    assert_eq!(ls[0].tipo, TipoLugar::Linea);
+    assert!((ls[0].rect.x0 - 150.0).abs() < 2.0 && (ls[0].rect.y1 - 444.0).abs() < 2.0, "{:?}", ls[0].rect);
+}
+
+#[test]
+fn imagenes_chicas_no_tapan_lugares() {
+    // Una imagen de 1 pt de alto sobre la línea (una regla hecha con imagen) y un ícono de 8 pt dentro del lugar.
+    let c = format!(
+        "{CONTENIDO_CONTRATO} q 147 0 0 1 72 642 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /AHx ID 00> EI Q \
+         q 8 0 0 8 120 660 cm BI /W 1 /H 1 /CS /G /BPC 8 /F /AHx ID 00> EI Q"
+    );
+    assert_eq!(lugares(&pdf_una_pagina(&c, "", "", &[])).len(), 3);
+}

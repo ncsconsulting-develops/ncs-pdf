@@ -82,7 +82,7 @@ export function PanelFirmas(p: Props) {
           <section className="panel-lugares" aria-labelledby="lugares-titulo">
             <h3 id="lugares-titulo">{t("firmar.lugaresTitulo")}</h3>
             {p.buscando && (
-              <p className="tenue" role="status">
+              <p className="tenue" aria-live="off">
                 {t("firmar.lugaresBuscando", { n: p.buscando.hechas, total: p.buscando.total })}
               </p>
             )}

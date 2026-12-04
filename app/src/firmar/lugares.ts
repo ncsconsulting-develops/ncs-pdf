@@ -47,6 +47,9 @@ export function siguienteTanda(d: Lugares, actual: number): [number, number] | n
   return null;
 }
 
+/** Una tanda que el motor no pudo analizar queda sin lugares; la búsqueda sigue con el resto. */
+export const fallo = (d: Lugares, desde: number, hasta: number): Lugares => registrar(d, desde, hasta, []);
+
 export const de = (d: Lugares, pagina: number): LugarFirma[] => d.porPagina[pagina] ?? [];
 export const todos = (d: Lugares): LugarFirma[] => d.porPagina.flatMap((x) => x ?? []);
 export const analizadas = (d: Lugares): number => d.porPagina.filter((x) => x !== undefined).length;
