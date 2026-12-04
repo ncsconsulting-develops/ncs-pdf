@@ -78,6 +78,23 @@ ${ofl}
 `;
 }
 
+// jpeg-encoder (codificador de JPG) lleva partes derivadas del software del Independent JPEG Group (IJG): su licencia
+// pide conservar el aviso y decir que el programa se basa en parte en el trabajo del IJG. El texto está en
+// scripts/LICENSE-IJG.txt (tomado de LICENSE-IJG de jpeg-encoder 0.7.1).
+function ijg() {
+  const texto = readFileSync(join(raiz, "scripts", "LICENSE-IJG.txt"), "utf8").trim();
+  return `## Código del IJG
+
+Este software se basa en parte en el trabajo del Independent JPEG Group. Lo usa el codificador de JPG
+(`+"`jpeg-encoder`"+`, licencia declarada «(MIT OR Apache-2.0) AND IJG»), cuyas partes derivadas del IJG (la
+transformada del coseno discreta, portada de mozjpeg) se rigen por esta licencia:
+
+\`\`\`text
+${texto}
+\`\`\`
+`;
+}
+
 const r = rust();
 const n = npm();
 const enApp = n.filter((f) => !f.dev);
@@ -100,7 +117,8 @@ ${tabla(r)}
 |---|---|---|---|
 ${tabla(enApp)}
 
-${letras()}`,
+${letras()}
+${ijg()}`,
 );
 console.log(`THIRD-PARTY-NOTICES.md: ${r.length} de Rust, ${enApp.length} de npm`);
 

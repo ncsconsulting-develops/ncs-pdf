@@ -21,6 +21,13 @@ crate = "ncs-pdf-firma"
 expression = "AGPL-3.0-or-later"
 license-files = []
 
+# jpeg-encoder declara "(MIT OR Apache-2.0) AND IJG". La IJG es una licencia permisiva (la FSF la lista como compatible
+# con la GPL): pide conservar el aviso y mencionar que el programa se basa en parte en el trabajo del Independent JPEG
+# Group. Se permite solo para este crate; el aviso va en THIRD-PARTY-NOTICES.md (sección «Código del IJG»).
+[[licenses.exceptions]]
+crate = "jpeg-encoder"
+allow = ["IJG"]
+
 [advisories]
 ignore = [
   # rsa (Marvin): ataque de tiempos contra el descifrado/firma RSA observado por un tercero en la red. NCS PDF firma
