@@ -367,3 +367,45 @@ fn firma_girada_libre_y_sello_con_su_caja() {
     assert!(contar(&bytes, b"/Stamp") >= 1);
     comprobar_qpdf(&salida);
 }
+
+/// Muestras de las mejoras de la etapa 3 para abrir a mano: firmas giradas (0, 90, 30°) en el contenido y como
+/// sellos, e iniciales en todas las hojas. Con `NCS_PDF_LARGO=<pdf>` mide además cuánto tarda la detección de
+/// lugares (una página y todo el documento). En `~/ncs-build/ncs-pdf-mejoras-muestras/`:
+/// `cargo test -p ncs-pdf-core --test estampar -- --ignored muestras_mejoras --nocapture`.
+#[test]
+#[ignore]
+fn muestras_mejoras() {
+    let dir = PathBuf::from(std::env::var("HOME").unwrap()).join("ncs-build/ncs-pdf-mejoras-muestras");
+    std::fs::create_dir_all(&dir).unwrap();
+    let tres = pdf_varias_paginas(&[CONTENIDO_CONTRATO, "BT /F1 12 Tf 72 700 Td (hoja 2) Tj ET", "BT /F1 12 Tf 72 700 Td (hoja 3) Tj ET"]);
+    for (nombre, bytes) in [("contrato", tres), ("ya-firmado", pdf_con_campos_de_firma("")), ("rotado", pdf_con_campos_de_firma("/Rotate 90"))] {
+        let origen = dir.join(format!("{nombre}.pdf"));
+        std::fs::write(&origen, &bytes).unwrap();
+        let (m, id) = abrir(&origen);
+        let info = m.info(id).unwrap();
+        let mut estampas: Vec<_> = [0.0, 90.0, 30.0]
+            .iter()
+            .enumerate()
+            .map(|(k, g)| Estampa { pagina: 0, rect: rect(80.0 + 150.0 * k as f32, 420.0, 200.0 + 150.0 * k as f32, 460.0), imagen: 0, rotacion: *g })
+            .collect();
+        for (p, t) in info.pages.iter().enumerate() {
+            estampas.push(Estampa { pagina: p as u32, rect: rect(t.width - 98.0, t.height - 63.0, t.width - 28.0, t.height - 28.0), imagen: 1, rotacion: 0.0 });
+        }
+        let salida = dir.join(format!("{nombre}-firmado.pdf"));
+        let modo = m.estampar(id, vec![png_mitad(300, 100), png_prueba(200, 100, 10)], estampas, vec![], salida.clone()).unwrap();
+        comprobar_qpdf(&salida);
+        let id2 = m.open(&salida).unwrap().id;
+        println!("{}: {modo:?}, lugares antes {} y después {}", salida.display(), m.lugares_firma(id).unwrap().len(), m.lugares_firma(id2).unwrap().len());
+    }
+    if let Ok(largo) = std::env::var("NCS_PDF_LARGO") {
+        let (m, id) = abrir(Path::new(&largo));
+        let t = std::time::Instant::now();
+        let una = m.lugares_firma_paginas(id, 0, 4).unwrap();
+        let primeras = t.elapsed();
+        let todas = m.lugares_firma(id).unwrap();
+        println!("{largo}: 4 páginas en {primeras:?} ({} lugares); todas en {:?} ({} lugares)", una.len(), t.elapsed(), todas.len());
+        for l in &todas {
+            println!("  p{} {:?} «{}» {:?}", l.pagina + 1, l.tipo, l.etiqueta, l.rect);
+        }
+    }
+}
