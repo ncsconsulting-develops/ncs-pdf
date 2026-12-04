@@ -6,11 +6,12 @@ Mac Apple Silicon con macOS 27.2. Versión 0.1.0 (sin cambio de número). Fecha:
 
 | Punto | Resultado |
 |---|---|
-| Licencias de Rust (`cargo deny check`: licencias, advisories, bans y fuentes) y de npm | OK. Dependencias nuevas: `jpeg-encoder` 0.7.1 (codificador de JPG) y `flate2` (ya estaba en el árbol por otras; ahora directa del motor). `jpeg-encoder` declara `(MIT OR Apache-2.0) AND IJG`: la IJG es permisiva y la FSF la lista como compatible con la GPL, así que se permite **solo para ese crate** con `[[licenses.exceptions]]` en `deny.toml`. `THIRD-PARTY-NOTICES.md` regenerado (576 de Rust, 6 de npm) y con la sección «Código del IJG» con el texto de la licencia y la frase que exige («este software se basa en parte en el trabajo del Independent JPEG Group»), que `scripts/avisos-terceros.mjs` toma de `scripts/LICENSE-IJG.txt` (copia del `LICENSE-IJG` del crate). LibreOffice (MPL-2.0) no se incluye ni se enlaza: se baja aparte y se invoca como programa |
-| Pruebas de Rust (motor, firma y app) | 319 OK y 12 ignoradas a propósito (rendimiento, muestras, la PKI para revisar a mano, `archivo_externo` de edición, la exploración local `zz_explorar`, `descarga_real` de LibreOffice y las dos `muestras_reales` de esta etapa). En la etapa 5 eran 269 OK: unas 50 nuevas, del motor (`convertir`: Word, texto, imágenes, imágenes a PDF y las ocho orientaciones EXIF, EXIF dañado, cancelar, contraseña y restricciones; `docx`) y de la app (`libreoffice`: ubicar, perfil, límite de tiempo, cancelar y matar los hijos, descarga con servidor local, SHA-256, firma; `convertir`: clasificar, el estado de una a la vez, HEIC; `heic`) |
+| Licencias de Rust (`cargo deny check`: licencias, advisories, bans y fuentes) y de npm | OK. Dependencias nuevas: `jpeg-encoder` 0.7.1 (codificador de JPG) y `flate2` (ya estaba en el árbol por otras; ahora directa del motor, para comprimir el ZIP del .docx). Se quitó el rasgo `docx-output` de `mupdf` (ya no se usa su escritor de Word). `jpeg-encoder` declara `(MIT OR Apache-2.0) AND IJG`: la IJG es permisiva y la FSF la lista como compatible con la GPL, así que se permite **solo para ese crate** con `[[licenses.exceptions]]` en `deny.toml`. `THIRD-PARTY-NOTICES.md` regenerado (576 de Rust, 6 de npm) y con la sección «Código del IJG» con el texto de la licencia y la frase que exige («este software se basa en parte en el trabajo del Independent JPEG Group»), que `scripts/avisos-terceros.mjs` toma de `scripts/LICENSE-IJG.txt` (copia del `LICENSE-IJG` del crate). LibreOffice (MPL-2.0) no se incluye ni se enlaza: se baja aparte y se invoca como programa |
+| Pruebas de Rust (motor, firma y app) | 327 OK y 12 ignoradas a propósito (rendimiento, muestras, la PKI para revisar a mano, `archivo_externo` de edición, la exploración local `zz_explorar`, `descarga_real` de LibreOffice y las dos `muestras_reales` de esta etapa). En la etapa 5 eran 269 OK: unas 58 nuevas, del motor (`convertir`: Word, texto, imágenes, imágenes a PDF y las ocho orientaciones EXIF, EXIF dañado, cancelar, contraseña y restricciones; el escritor de Word propio: texto completo, imágenes, estilos, saltos de página, OOXML bien formado y apertura en LibreOffice; `docx`) y de la app (`libreoffice`: ubicar, perfil, límite de tiempo, cancelar y matar los hijos, descarga con servidor local, SHA-256, firma; `convertir`: clasificar, el estado de una a la vez, HEIC; `heic`) |
 | Pruebas de interfaz (vitest) | 200 OK en 25 archivos (eran 185). Nuevas: `convertir/archivos` (tipo de archivo, plan «a PDF», nombres de destino, porcentaje), mensajes de error de conversión, cinta, inicio y menú con la pestaña Convertir |
-| `.app` y `.dmg` (9,5 MB) con firma ad hoc; `codesign --verify --deep --strict` | OK |
-| `cargo clippy --workspace --all-targets` | Sin avisos en los archivos de esta etapa (`convertir.rs`, `docx.rs`, `heic.rs`, `libreoffice/`). Quedan los avisos de estilo anteriores (`componer.rs`, `firma_digital.rs`, `imagen.rs`, `lugares.rs`, la firma) |
+| `.app` y `.dmg` (9,3 MB; era 9,5 MB con el escritor DOCX de MuPDF) con firma ad hoc; `codesign --verify --deep --strict` | OK |
+| Instalada en `/Applications/NCS PDF.app` (`ditto`; `codesign --verify --deep --strict` OK, binario idéntico al compilado) | OK, sin abrir la interfaz |
+| `cargo clippy --workspace --all-targets` | Sin avisos en los archivos de esta etapa (`convertir.rs`, `docx.rs`, `heic.rs`, `libreoffice/`, las pruebas de `convertir`). Quedan los avisos de estilo anteriores (`componer.rs`, `firma_digital.rs`, `imagen.rs`, `lugares.rs`, la firma) |
 
 ## Verificación hecha por el agente
 
@@ -26,10 +27,9 @@ Las conversiones corren con dos pruebas **ignoradas** que usan el mismo código 
 
 | Muestra | Resultado |
 |---|---|
-| PDF (3 págs.) → **texto** | 583 palabras; idénticas (normalizadas a NFC) a las de `pdftotext` del original; «ñandú» y los acentos intactos |
+| PDF (3 págs., con tablas y una imagen por página) → **texto** | 583 palabras; idénticas (normalizadas a NFC) a las de `pdftotext` del original; «ñandú» y los acentos intactos |
 | PDF → **PNG** y **JPG** (150 ppp) | `hoja-1.png`…`hoja-3.png` (1241 × 1754, A4) y `foto-1.jpg`…`foto-3.jpg` (JPEG baseline 1241 × 1754) |
-| PDF → **Word** → LibreOffice → PDF (3 págs.) | Ver «Corregido» abajo: tal como lo escribe MuPDF, LibreOffice **no lo abría**. Corregido, abre y vuelve a PDF: 3 páginas, `qpdf --check` OK. Texto comparado con `pdftotext` contra el original (sin imágenes): **idéntico** |
-| PDF con imágenes → Word | Se pierden las imágenes y el texto que sigue a una imagen en la misma página (en la muestra, «Sección 2» y «Sección 3»: 579 de 583 palabras). Es de MuPDF y queda anotado como límite en el README y en las ideas |
+| PDF con imágenes → **Word** → LibreOffice → PDF | Con el escritor propio (Task 7): el .docx lleva las 3 imágenes (`word/media/imagen1…3.png`) y LibreOffice lo abre y lo vuelve a PDF en 1 s: 3 páginas, `qpdf --check` OK, `pdfimages` ve las 3 imágenes. Palabras de `pdftotext`: **583 de 583, idénticas y en el mismo orden** que el original (con el escritor de MuPDF eran 579 de 583: perdía «Sección 2» y «Sección 3», el texto que seguía a cada imagen, y las imágenes) |
 | 3 imágenes (PNG, JPG, HEIC) → **PDF** | 3 páginas, en el orden dado; `qpdf --check` OK |
 | **HEIC** → PDF (con `sips`) | 1 página (300 × 200 pt), `qpdf --check` OK, 95 ms |
 | **JPG con EXIF girado** (200 × 300 px, orientación 6) → PDF | Página apaisada de 225 × 150 pt: salió derecha. `qpdf --check` OK |
@@ -48,24 +48,27 @@ requisito `anchor apple generic and certificate leaf[subject.OU] = "7P5S3ZLCN7"`
 
 ### Corregido durante la verificación (con la prueba primero)
 
-1. **El `.docx` de MuPDF no abre en LibreOffice 26.8** («source file could not be loaded»). Ni siquiera en un PDF
-   simple. Causa: el ZIP trae en cada cabecera local el bit 3 (descriptor de datos, con tamaños en cero) mientras el
-   directorio central dice que no lo hay; los lectores estrictos lo rechazan (reempaquetar el mismo contenido lo
-   arreglaba). Además el XML no sigue el esquema: `w:sz` con decimales (`w:val="48.000000"`; son enteros), `<w:br/>`
-   escrito **dentro** de `<w:t>`, y las imágenes como `word/media/imagenN.flate` (o `.raw`) con muestras en bruto, con
-   un `<w:drawing>` sin tamaño; Word suele responder a esto con «contenido ilegible». Nuevo `crates/ncs-pdf-core/src/docx.rs`
-   (sin dependencias nuevas aparte de `flate2`, que ya estaba en el árbol): después de escribir, se rehace el ZIP desde el
-   directorio central, se redondean los tamaños, se parten los `<w:t>` en los saltos y se quitan las imágenes en bruto
-   con su dibujo y su relación. Pruebas (fallaron antes): `word_es_un_ooxml_bien_formado` y
-   `word_no_lleva_imagenes_en_bruto_ni_dibujos_rotos`, y dos unitarias de `docx.rs`.
-   **No se pudo probar con Microsoft Word** (no está en esta Mac): va en la lista de abajo.
+1. **El Word de MuPDF no servía**: LibreOffice 26.8 no lo abría («source file could not be loaded»: el ZIP declaraba
+   descriptores de datos que el directorio central no tenía, `w:sz` con decimales, `<w:br/>` dentro de `<w:t>`), y
+   además **perdía las imágenes y el texto que sigue a una imagen** en la misma página. Primero se reparó su salida;
+   después (enmienda del plan, Task 7) se **reemplazó por un escritor propio** en `crates/ncs-pdf-core/src/docx.rs`, a
+   partir del texto estructurado de MuPDF (`to_text_page` con imágenes y espacios), el mismo que usan la búsqueda y la
+   edición: un párrafo por bloque de texto, corridas con letra (sin prefijo de subconjunto ni sufijo de estilo),
+   tamaño, color, negrita y cursiva; cada imagen como PNG en línea con su tamaño en la página (CMYK o con alfa pasan a
+   RGB sobre blanco); salto de página entre páginas; hoja del tamaño de la primera página (A4, carta y oficio con su
+   medida exacta) y márgenes de ½ pulgada; título del PDF en `docProps/core.xml`; ZIP propio sin descriptores de datos.
+   Pruebas (fallaron antes con el escritor de MuPDF): `word_no_pierde_texto`, `word_lleva_las_imagenes`,
+   `word_estilos`, `word_saltos_de_pagina`, `word_es_un_ooxml_bien_formado` (ZIP coherente y `xmllint` de cada parte),
+   `word_titulo_y_texto_raro` y `word_abre_en_libreoffice` (LibreOffice lo vuelve a PDF con todas las palabras), más
+   cinco unitarias de `docx.rs`. **No se pudo probar con Microsoft Word** (no está en esta Mac): va en la lista de abajo.
 2. **Licencia IJG** de `jpeg-encoder` (arriba).
 
 ## Falta probar a mano
 
 - [ ] **Abrir el `.docx` convertido en Microsoft Word** (y en Pages): que no diga «contenido ilegible», que se vean el
-  texto, las tablas y los acentos; sin imágenes (lo anotado arriba). Probar un PDF de texto, uno con tablas y uno de
-  varias columnas.
+  texto, los acentos, las imágenes (con su tamaño), las negritas, cursivas y colores, y un salto de página por hoja.
+  Probar un PDF de texto, uno con tablas (salen como párrafos), uno con imágenes y uno de varias columnas.
+- [ ] **Acerca de → Componentes de terceros** muestra «Código del IJG».
 - [ ] **Convertir sus propios documentos**: PDF → Word, texto e imágenes (PNG y JPG a 300 ppp, un rango como `1-2`);
   fotos del iPhone (HEIC), capturas y escaneos → un PDF; un `.docx`, `.xlsx` y `.pptx` suyos → PDF.
 - [ ] **La descarga de LibreOffice en un Mac sin LibreOffice** (o renombrando `/Applications/LibreOffice.app` y la
@@ -97,7 +100,8 @@ requisito `anchor apple generic and certificate leaf[subject.OU] = "7P5S3ZLCN7"`
   carpeta de datos de la app y nada de red hasta que el usuario pulse «Bajar LibreOffice».
 - **JPG** (`jpeg-encoder`, calidad 90) y **PNG** (MuPDF) para las páginas; PPP acotado a 36–600 y píxeles máximos.
 - **Interfaz**: una tarjeta de progreso no modal abajo a la derecha, con «Cancelar»; no se pisa nada sin preguntar.
-- **El Word de MuPDF se repara** (corrección de esta verificación) y **sin imágenes**.
+- **Word con un escritor propio** (Task 7) desde el texto estructurado de MuPDF, en vez del escritor DOCX de MuPDF
+  (que perdía imágenes y texto): diseño aproximado (párrafos, sin tablas ni columnas), pero todo el texto y las imágenes.
 - **TDD**: pruebas primero en el motor y en las correcciones de esta verificación; en la interfaz, prueba y código en
   el mismo paso en varios casos (los diálogos no tienen prueba de DOM: el proyecto no tiene ese entorno).
 
@@ -109,6 +113,6 @@ de TDF). Los menores diferidos están en `docs/ideas-1.1.md`.
 
 ## Lo que no hace esta etapa
 
-- OCR, Word con imágenes y diseño fiel, convertir a Excel o PowerPoint, el PDF/A, ni conversiones por lotes de muchos
+- OCR, Word con diseño fiel (tablas, columnas, posiciones), convertir a Excel o PowerPoint, el PDF/A, ni conversiones por lotes de muchos
   archivos. LibreOffice solo para convertir a PDF. Anotado en `docs/ideas-1.1.md`.
 - Windows y Linux (los instaladores van después de la etapa 7).

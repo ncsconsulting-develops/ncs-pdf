@@ -4,7 +4,7 @@ Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y
 Hecho por **NCS Developer**, sin depender de software comercial.
 
 > Estado: en construcción. Listas: etapa 1 (lector e impresión), etapa 2 (organizar páginas), etapa 3 (cinta de
-> herramientas y firma visual), etapa 4 (firma digital con certificado y verificación) etapa 5 (escribir y editar) y etapa 6 (conversiones).
+> herramientas y firma visual), etapa 4 (firma digital con certificado y verificación), etapa 5 (escribir y editar) y etapa 6 (conversiones).
 
 ## Etapas
 
@@ -80,8 +80,9 @@ La pestaña **Convertir** (también en la pantalla de inicio, el menú Archivo y
 
 - **PDF a Word** (`.docx`), **a texto** (`.txt`, UTF-8) y **a imágenes** (PNG o JPG a 72, 150 o 300 ppp, todas las
   páginas o un rango; un archivo por página, sin pisar nada sin preguntar). Respeta el permiso de copiar del autor y no
-  toca el documento abierto. **Límites del Word**: el diseño es aproximado, no lleva las imágenes y puede perder el
-  texto que sigue a una imagen; sirve para recuperar texto y tablas, no para reeditar un diseño. Si el PDF es un
+  toca el documento abierto. **Límites del Word**: lleva todo el texto (con letra, tamaño, color, negrita y cursiva) y las
+  imágenes, pero el diseño es aproximado: un párrafo por bloque de texto, sin columnas ni tablas de verdad (una tabla
+  sale como párrafos sueltos) y sin posiciones exactas; sirve para recuperar y reeditar el contenido, no el diseño. Si el PDF es un
   escaneo, el texto sale vacío (no hay OCR).
 - **A PDF**: varias imágenes (PNG, JPG, TIFF y las fotos HEIC del iPhone, derechas según su orientación) en un solo PDF,
   una por página y en el orden elegido; o **un documento de oficina** (Word, Excel, PowerPoint, OpenDocument, RTF).
@@ -101,7 +102,7 @@ guarde quedan solo en esta computadora (`~/Library/Application Support/NCS PDF/f
 
 ## Licencia
 
-© 2026 NCS Developer. NCS PDF es software libre: puedes redistribuirlo y modificarlo bajo los términos de la
+© 2026 NCS Developer. NCS PDF es software libre: usted puede redistribuirlo y modificarlo bajo los términos de la
 **GNU Affero General Public License, versión 3 o posterior** (ver [LICENSE](LICENSE)).
 Usa [MuPDF](https://mupdf.com) de Artifex (AGPL-3.0). Avisos de terceros en
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) (el codificador de JPG, `jpeg-encoder`, lleva código del Independent JPEG

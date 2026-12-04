@@ -81,6 +81,7 @@ ${ofl}
 // jpeg-encoder (codificador de JPG) lleva partes derivadas del software del Independent JPEG Group (IJG): su licencia
 // pide conservar el aviso y decir que el programa se basa en parte en el trabajo del IJG. El texto está en
 // scripts/LICENSE-IJG.txt (tomado de LICENSE-IJG de jpeg-encoder 0.7.1).
+// Se copia tal cual a propósito (aunque nombre a Chromium): la licencia pide conservar el aviso sin cambios.
 function ijg() {
   const texto = readFileSync(join(raiz, "scripts", "LICENSE-IJG.txt"), "utf8").trim();
   return `## Código del IJG
