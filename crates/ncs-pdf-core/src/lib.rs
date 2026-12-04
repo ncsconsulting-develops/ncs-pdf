@@ -10,13 +10,8 @@ mod editar;
 mod engine;
 mod estampar;
 mod firma_digital;
-// `fuente_original`, `fuentes` y `maquetar` los usa la escritura de las ediciones (tarea 3 de la etapa 5):
-// mientras tanto, sin avisos de código sin usar.
-#[allow(dead_code)]
 mod fuente_original;
-#[allow(dead_code)]
 mod fuentes;
-#[allow(dead_code)]
 mod maquetar;
 mod geometria;
 mod imagen;

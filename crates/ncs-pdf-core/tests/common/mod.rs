@@ -487,3 +487,88 @@ pub fn png_mitad(w: u32, h: u32) -> Vec<u8> {
     }
     salida
 }
+
+/// Como `pdf_una_pagina`, con `recursos` como contenido del diccionario `/Resources` de la página (p. ej.
+/// `/Font << /F1 3 0 R >> /XObject << /Im1 6 0 R >>`; el objeto 3 es Helvetica WinAnsi) y objetos extra desde el 6.
+pub fn pdf_una_pagina_recursos(contenido: &str, recursos: &str, pagina_extra: &str, extra: &[&str]) -> Vec<u8> {
+    let mut objs = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [4 0 R] >>".to_vec(),
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".to_vec(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << {recursos} >> /Contents 5 0 R {pagina_extra}>>")
+            .into_bytes(),
+        flujo(contenido),
+    ];
+    objs.extend(extra.iter().map(|o| o.as_bytes().to_vec()));
+    armar_pdf(&objs, 1, "")
+}
+
+/// Imagen de 2 × 2 píxeles negros (gris, sin comprimir), para dibujarla estirada con `cm`.
+pub const IMAGEN_NEGRA: &str =
+    "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 9 >>\nstream\n00000000>\nendstream";
+
+/// PDF de una página con `texto` escrito con una letra compuesta recortada, como la que dejan Word o LibreOffice:
+/// Type0 `Identity-H` (Noto Sans incrustada, llamada `ABCDEF+NotoSans`) con un `/ToUnicode` que solo tiene los
+/// caracteres de `texto`, sin el espacio (las palabras se separan moviendo la posición, como hacen algunos
+/// generadores). El texto va en (72, 700) a 14 pt con el recurso `/F2`; `/F1` es Helvetica.
+pub fn pdf_fuente_recortada(texto: &str) -> Vec<u8> {
+    use mupdf::pdf::{PdfDocument, PdfWriteOptions};
+    use mupdf::Font;
+    let datos = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/fuentes/NotoSans-Regular.ttf")).expect("Noto Sans");
+    let letra = Font::from_bytes("NotoSans", &datos).expect("letra");
+    let cid = |c: char| letra.encode_character(c as i32).expect("glifo");
+    let palabras: Vec<String> =
+        texto.split(' ').map(|p| format!("<{}>", p.chars().map(|c| format!("{:04X}", cid(c))).collect::<String>())).collect();
+    let contenido = format!("BT /F2 14 Tf 72 700 Td [{}] TJ ET", palabras.join(" -260 "));
+    let mut doc = PdfDocument::from_bytes(&pdf_una_pagina(&contenido, "", "", &[])).expect("base");
+    let mut fuente = doc.add_font(&letra).expect("Type0");
+    let caracteres: std::collections::BTreeSet<char> = texto.chars().filter(|c| *c != ' ').collect();
+    let mut cmap = String::from(
+        "/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /Parcial def /CMapType 2 def\n\
+         1 begincodespacerange <0000> <FFFF> endcodespacerange\n",
+    );
+    cmap += &format!("{} beginbfchar\n", caracteres.len());
+    for c in caracteres {
+        cmap += &format!("<{:04X}> <{:04X}>\n", cid(c), c as u32);
+    }
+    cmap += "endbfchar endcmap CMapName currentdict /CMap defineresource pop end end";
+    let mut tu = doc.add_object(&doc.new_dict().unwrap()).unwrap();
+    tu.write_stream_string(&cmap).unwrap();
+    fuente.dict_put("ToUnicode", tu).unwrap();
+    fuente.dict_put("BaseFont", doc.new_name("ABCDEF+NotoSans").unwrap()).unwrap();
+    let mut desc = fuente.get_dict("DescendantFonts").unwrap().unwrap().get_array(0).unwrap().unwrap();
+    desc.dict_put("BaseFont", doc.new_name("ABCDEF+NotoSans").unwrap()).unwrap();
+    let pagina = doc.find_page(0).unwrap();
+    let mut fuentes = pagina.get_dict("Resources").unwrap().unwrap().get_dict("Font").unwrap().unwrap();
+    fuentes.dict_put("F2", fuente).unwrap();
+    let mut salida = Vec::new();
+    doc.write_to_with_options(&mut salida, PdfWriteOptions::default()).expect("escribir");
+    salida
+}
+
+/// Texto de todas las páginas según MuPDF.
+pub fn texto_mupdf(bytes: &[u8]) -> String {
+    use mupdf::pdf::PdfDocument;
+    let doc = PdfDocument::from_bytes(bytes).expect("abrir");
+    let mut out = String::new();
+    for i in 0..doc.page_count().unwrap() {
+        let tp = doc.load_page(i).unwrap().to_text_page(mupdf::TextPageFlags::empty()).unwrap();
+        out.push_str(&tp.to_text().unwrap());
+        out.push('\n');
+    }
+    out
+}
+
+/// Texto según `pdftotext` (poppler), si está instalado.
+pub fn texto_poppler(ruta: &std::path::Path) -> Option<String> {
+    let exe = ["/opt/homebrew/bin/pdftotext", "/usr/local/bin/pdftotext", "/usr/bin/pdftotext"].into_iter().find(|p| std::path::Path::new(p).exists())?;
+    let out = std::process::Command::new(exe).arg(ruta).arg("-").output().ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Salida de `pdffonts` (poppler), si está instalado.
+pub fn pdffonts(ruta: &std::path::Path) -> Option<String> {
+    let exe = ["/opt/homebrew/bin/pdffonts", "/usr/local/bin/pdffonts", "/usr/bin/pdffonts"].into_iter().find(|p| std::path::Path::new(p).exists())?;
+    let out = std::process::Command::new(exe).arg(ruta).output().ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}

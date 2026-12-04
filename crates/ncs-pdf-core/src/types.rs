@@ -294,7 +294,8 @@ pub struct BloqueTexto {
     pub fondo: [u8; 3],
 }
 
-/// Un cuadro de texto nuevo: `rect` en vista (se usa el ancho y el borde de arriba; el texto se corta al ancho).
+/// Un cuadro de texto nuevo: `rect` en vista. Se usa el ancho (el texto se corta a ese ancho) y el borde de arriba:
+/// la primera línea base va a 0,8 × tamaño de ese borde. Si el texto ocupa más, crece hacia abajo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct TextoNuevo {
     pub pagina: u32,
@@ -334,6 +335,7 @@ pub enum Marca {
     Rectangulo { pagina: u32, rect: RectPt, color: [u8; 3], grosor: f32, opacidad: f32 },
     Linea { pagina: u32, a: [f32; 2], b: [f32; 2], flecha: bool, color: [u8; 3], grosor: f32, opacidad: f32 },
     Trazo { pagina: u32, trazos: Vec<Vec<[f32; 2]>>, color: [u8; 3], grosor: f32, opacidad: f32 },
+    /// Nota con un ícono de 20 × 20 pt cuya esquina de arriba a la izquierda es (`x`, `y`).
     Nota { pagina: u32, x: f32, y: f32, texto: String, color: [u8; 3] },
 }
 
@@ -376,7 +378,8 @@ impl Ediciones {
 pub struct ResultadoEdicion {
     /// `Contenido`: copia completa; `Incremental`: solo marcas agregadas a un PDF firmado.
     pub modo: ModoFirma,
-    /// Bloques escritos con una letra parecida porque la original no tenía todos los caracteres.
+    /// Bloques escritos con una letra parecida porque la original no tenía todos los caracteres (o no se puede
+    /// reutilizar).
     pub sustituidas: u32,
     /// Algún carácter no se pudo escribir y salió como «?».
     pub sin_letra: bool,

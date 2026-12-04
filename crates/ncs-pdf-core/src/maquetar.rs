@@ -17,6 +17,7 @@ pub(crate) struct Linea {
     pub fin_parrafo: bool,
 }
 
+#[cfg(test)]
 impl Linea {
     pub(crate) fn texto(&self) -> String {
         self.palabras.join(" ")

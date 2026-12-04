@@ -4,6 +4,11 @@
 //! Editar texto: lectura de la página. Bloques de texto (párrafos) con su estilo dominante, el color de fondo
 //! alrededor de un rectángulo y la selección de texto entre dos puntos. Todo en coordenadas de vista (la página
 //! como se ve, origen arriba a la izquierda): el texto estructurado de MuPDF ya viene así.
+//!
+//! La escritura de las ediciones está en [`aplicar`] (contenido de las páginas) y [`marcas`] (anotaciones).
+
+pub(crate) mod aplicar;
+mod marcas;
 
 use crate::fuente_original::{self, Codificador};
 use crate::fuentes::parecida;
@@ -59,6 +64,11 @@ fn horizontal(q: &Quad) -> bool {
 
 /// Bloques de texto de la página `pagina` (base 0), solo con las líneas que se ven horizontales.
 pub(crate) fn bloques(pdf: &PdfDocument, pagina: u32) -> Result<Vec<BloqueTexto>, EngineError> {
+    Ok(leer(pdf, pagina)?.into_iter().map(|(b, _)| b).collect())
+}
+
+/// Como [`bloques`], cada uno con el nombre que MuPDF da a su letra dominante (para buscarla en los recursos).
+pub(crate) fn leer(pdf: &PdfDocument, pagina: u32) -> Result<Vec<(BloqueTexto, String)>, EngineError> {
     let page = pdf.load_page(pagina as i32)?;
     let tp = page.to_text_page(TextPageFlags::empty())?;
     let mut grupos: Vec<Vec<Lin>> = Vec::new();
@@ -125,7 +135,7 @@ pub(crate) fn bloques(pdf: &PdfDocument, pagina: u32) -> Result<Vec<BloqueTexto>
             .clone();
         let (familia, negrita, cursiva) = parecida(&fuente);
         let texto = unir(&lineas, &rect, estilo.tam);
-        out.push(BloqueTexto {
+        out.push((BloqueTexto {
             pagina,
             indice: indice as u32,
             rect,
@@ -141,7 +151,7 @@ pub(crate) fn bloques(pdf: &PdfDocument, pagina: u32) -> Result<Vec<BloqueTexto>
             disponibles,
             fondo: lienzo.fondo(&rect),
             lineas: lineas.iter().map(|l| LineaTexto { rect: l.rect, base: l.base, texto: l.texto.clone() }).collect(),
-        });
+        }, estilo.fuente));
     }
     Ok(out)
 }

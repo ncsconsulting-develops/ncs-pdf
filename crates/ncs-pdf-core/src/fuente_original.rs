@@ -10,6 +10,9 @@
 //! Type3, las compuestas con otro CMap que `Identity-H` y las compuestas sin `/ToUnicode` no se reutilizan. Los
 //! anchos salen de `/Widths` (desde `/FirstChar`) o de `/W` y `/DW`; una base 14 sin `/Widths` se mide con la letra
 //! que trae MuPDF.
+//!
+//! El espacio no hace falta: muchos subconjuntos no lo traen (el generador separa las palabras moviendo la posición)
+//! y al escribir se hace igual, con un desplazamiento del ancho del espacio de la letra o, si no lo tiene, 0,25 em.
 
 use crate::fuentes::winansi;
 use mupdf::pdf::PdfObject;
@@ -145,6 +148,16 @@ impl Codificador {
         Some(out)
     }
 
+    /// ¿Se puede escribir `c` con la letra? (El espacio siempre: ver [`Codificador::espacio`].)
+    pub(crate) fn tiene(&self, c: char) -> bool {
+        c == ' ' || self.codigos.contains_key(&c)
+    }
+
+    /// Ancho del espacio en milésimas de em, si la letra tiene un código para él.
+    pub(crate) fn espacio(&self) -> Option<f32> {
+        self.codigos.get(&' ').map(|cod| self.anchos.get(cod).copied().unwrap_or(self.defecto))
+    }
+
     /// Ancho de `texto` en puntos a `tamano` puntos (lo que la letra no tiene no suma).
     pub(crate) fn ancho(&self, texto: &str, tamano: f32) -> f32 {
         texto
@@ -156,46 +169,44 @@ impl Codificador {
             * tamano
     }
 
-    /// Los caracteres que la letra puede escribir, en orden.
+    /// Los caracteres que la letra puede escribir, en orden. Siempre con el espacio (ver [`Codificador::tiene`]).
     pub(crate) fn disponibles(&self) -> String {
-        self.codigos.keys().collect()
+        let mut cs: Vec<char> = self.codigos.keys().copied().collect();
+        if !self.codigos.contains_key(&' ') {
+            cs.insert(0, ' ');
+        }
+        cs.into_iter().collect()
     }
 }
 
-/// Una fuente encontrada en los recursos de una página.
+/// Una fuente encontrada en los recursos de una página (o de un formulario que la página usa). Para escribir con
+/// ella se agrega `objeto` a los recursos de la página con un nombre propio.
 pub(crate) struct FuentePagina {
-    /// Nombre del recurso (`F1` en `/F1 12 Tf`).
-    pub recurso: String,
     /// `/BaseFont` completo (con el prefijo de subconjunto, si lo tiene).
     pub base: String,
     pub objeto: PdfObject,
-    /// En los recursos de la página misma (si no, en los de un formulario `/XObject` que usa la página).
-    pub en_pagina: bool,
 }
 
 /// Busca en los recursos de la página (y de sus formularios) la fuente que MuPDF llama `nombre` (su `/BaseFont`,
 /// cortado a 31 caracteres).
 pub(crate) fn buscar(pagina: &PdfObject, nombre_mupdf: &str) -> Option<FuentePagina> {
     let recursos = pagina.get_dict_inheritable("Resources").ok()??;
-    buscar_en(&recursos, nombre_mupdf, true, 0)
+    buscar_en(&recursos, nombre_mupdf, 0)
 }
 
-fn buscar_en(recursos: &PdfObject, nombre_mupdf: &str, en_pagina: bool, prof: u32) -> Option<FuentePagina> {
+fn buscar_en(recursos: &PdfObject, nombre_mupdf: &str, prof: u32) -> Option<FuentePagina> {
     if prof > 3 {
         return None;
     }
     if let Some(fuentes) = recursos.get_dict("Font").ok().flatten() {
         for i in 0..fuentes.dict_len().unwrap_or(0) as i32 {
-            let (Some(k), Some(f)) = (fuentes.get_dict_key(i).ok().flatten(), fuentes.get_dict_val(i).ok().flatten()) else {
-                continue;
-            };
+            let Some(f) = fuentes.get_dict_val(i).ok().flatten() else { continue };
             let mut bases: Vec<String> = nombre(&f, "BaseFont").into_iter().collect();
             if let Some(d) = f.get_dict("DescendantFonts").ok().flatten().and_then(|d| d.get_array(0).ok().flatten()) {
                 bases.extend(nombre(&d, "BaseFont"));
             }
             if let Some(base) = bases.into_iter().find(|b| coincide(b, nombre_mupdf)) {
-                let recurso = String::from_utf8_lossy(&k.as_name().ok()?).into_owned();
-                return Some(FuentePagina { recurso, base, objeto: f, en_pagina });
+                return Some(FuentePagina { base, objeto: f });
             }
         }
     }
@@ -206,7 +217,7 @@ fn buscar_en(recursos: &PdfObject, nombre_mupdf: &str, en_pagina: bool, prof: u3
             continue;
         }
         if let Some(r) = x.get_dict("Resources").ok().flatten() {
-            if let Some(f) = buscar_en(&r, nombre_mupdf, false, prof + 1) {
+            if let Some(f) = buscar_en(&r, nombre_mupdf, prof + 1) {
                 return Some(f);
             }
         }
@@ -511,7 +522,10 @@ endcmap CMapName currentdict /CMap defineresource pop end end";
         let c = Codificador::desde_objeto(&f).expect("Identity-H con ToUnicode se reutiliza");
         assert_eq!(c.codigos("Añá"), Some(vec![0, 1, 0, 2, 0, 0x10]));
         assert_eq!(c.codigos("Az"), None);
-        assert_eq!(c.disponibles(), "Aabcáéñ");
+        // Sin espacio en el /ToUnicode: igual se ofrece (se escribe moviendo la posición).
+        assert_eq!(c.disponibles(), " Aabcáéñ");
+        assert!(c.tiene(' ') && c.tiene('á') && !c.tiene('z'));
+        assert_eq!(c.espacio(), None);
 
         // Simple con ToUnicode: un byte por código.
         let f = fuente(&mut doc, "<< /Type /Font /Subtype /TrueType /BaseFont /XYZABC+Arial /FirstChar 65 /LastChar 66 /Widths [500 600] >>", Some("2 beginbfchar <41> <0048> <42> <006F> endbfchar"));
@@ -561,6 +575,7 @@ endcmap CMapName currentdict /CMap defineresource pop end end";
         let f = fuente(&mut doc, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>", None);
         let c = Codificador::desde_objeto(&f).unwrap();
         assert!((c.ancho("A", 1000.0) - 667.0).abs() < 1.5);
+        assert!((c.espacio().unwrap() - 278.0).abs() < 1.5, "{:?}", c.espacio());
         // Otra sin incrustar y sin /Widths: no se sabe medir.
         let f = fuente(&mut doc, "<< /Type /Font /Subtype /TrueType /BaseFont /Calibri /Encoding /WinAnsiEncoding >>", None);
         assert!(Codificador::desde_objeto(&f).is_none());
@@ -572,7 +587,7 @@ endcmap CMapName currentdict /CMap defineresource pop end end";
         // Simple con ToUnicode de origen de 2 bytes: vale si el código cabe en un byte.
         let f = fuente(&mut doc, "<< /Type /Font /Subtype /TrueType /BaseFont /A /FirstChar 65 /LastChar 66 /Widths [500 600] >>", Some("2 beginbfchar <0041> <0048> <0142> <006F> endbfchar"));
         let c = Codificador::desde_objeto(&f).unwrap();
-        assert_eq!(c.disponibles(), "H");
+        assert_eq!(c.disponibles(), " H");
         assert_eq!(c.codigos("H"), Some(vec![0x41]));
         // Simple sin ningún código de un byte: no se reutiliza.
         let f = fuente(&mut doc, "<< /Type /Font /Subtype /TrueType /BaseFont /A /FirstChar 65 /LastChar 66 /Widths [500 600] >>", Some("1 beginbfchar <0142> <006F> endbfchar"));

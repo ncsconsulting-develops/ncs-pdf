@@ -7,7 +7,7 @@
 use crate::cache::{clave, Cache, CACHE_MAX_BYTES};
 use crate::doc::Doc;
 use crate::{
-    BloqueTexto, CampoDigital, DocId, DocInfo, FirmaCruda, FirmaPreparada, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RectPt, RenderedPage,
+    BloqueTexto, CampoDigital, Ediciones, ResultadoEdicion, DocId, DocInfo, FirmaCruda, FirmaPreparada, EngineError, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PaginaRef, RectPt, RenderedPage,
     SearchHit, TextoFecha,
 };
 use std::path::PathBuf;
@@ -249,6 +249,13 @@ impl Engine {
             doc.comprobar_pagina(pagina)?;
             crate::editar::seleccion(&doc.pdf, pagina, a, b)
         })
+    }
+
+    /// Escribe en `destino` una copia con las ediciones aplicadas (ver `editar/aplicar.rs`): textos nuevos, bloques
+    /// reescritos y tapas en el contenido de las páginas; marcas como anotaciones. Un PDF con firmas digitales solo
+    /// admite marcas, en un guardado incremental.
+    pub fn editar(&self, id: DocId, ediciones: Ediciones, destino: PathBuf) -> Result<ResultadoEdicion, EngineError> {
+        self.ejecutar(move |e| crate::editar::aplicar::editar(e, id, &ediciones, &destino))
     }
 
     /// (certificados, OCSP, CRL) del `/DSS` del documento abierto.

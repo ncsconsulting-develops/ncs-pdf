@@ -1,0 +1,617 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 NCS Developer
+
+//! Aplicar ediciones: cuadros de texto nuevos, bloques reescritos, tapas y marcas; firmas y restricciones.
+
+mod common;
+
+use common::*;
+use ncs_pdf_core::{
+    Alineacion, BloqueEditado, BloqueTexto, CampoDigital, DocId, Ediciones, Engine, EngineError, Estampa, EstiloTexto, Familia,
+    Marca, ModoFirma, RectPt, ResultadoEdicion, Tapa, TextoNuevo,
+};
+use std::path::{Path, PathBuf};
+
+fn rect(x0: f32, y0: f32, x1: f32, y1: f32) -> RectPt {
+    RectPt { x0, y0, x1, y1 }
+}
+
+fn estilo(familia: Familia, tamano: f32) -> EstiloTexto {
+    EstiloTexto { familia, negrita: false, cursiva: false, tamano, color: [0, 0, 0], alineacion: Alineacion::Izquierda, interlineado: None }
+}
+
+fn abrir(ruta: &Path) -> (Engine, DocId) {
+    let m = Engine::start();
+    let id = m.open(ruta).unwrap().id;
+    (m, id)
+}
+
+fn comprobar_qpdf(ruta: &Path) {
+    match qpdf_check(ruta) {
+        Some((ok, texto)) => assert!(ok, "qpdf --check falló:\n{texto}"),
+        None => eprintln!("aviso: qpdf no está instalado; se omite la comprobación estructural"),
+    }
+}
+
+/// Edita `bytes` y devuelve (carpeta, salida, resultado).
+fn editar(bytes: &[u8], ediciones: Ediciones) -> (tempfile::TempDir, PathBuf, Result<ResultadoEdicion, EngineError>) {
+    let (d, ruta) = escribir_tmp("doc.pdf", bytes);
+    let (m, id) = abrir(&ruta);
+    let salida = d.path().join("doc-editado.pdf");
+    let r = m.editar(id, ediciones, salida.clone());
+    (d, salida, r)
+}
+
+/// Los bloques de la página 0 de `bytes`.
+fn bloques(bytes: &[u8]) -> Vec<BloqueTexto> {
+    let (_d, ruta) = escribir_tmp("leer.pdf", bytes);
+    let (m, id) = abrir(&ruta);
+    m.bloques_texto(id, 0).unwrap()
+}
+
+/// El bloque que empieza con `inicio`.
+fn bloque(bs: &[BloqueTexto], inicio: &str) -> BloqueTexto {
+    bs.iter().find(|b| b.texto.starts_with(inicio)).unwrap_or_else(|| panic!("sin bloque «{inicio}»: {bs:#?}")).clone()
+}
+
+/// Un bloque con texto nuevo, con el estilo leído y la letra original.
+fn reescribir(b: &BloqueTexto, texto: &str) -> BloqueEditado {
+    BloqueEditado {
+        pagina: b.pagina,
+        indice: b.indice,
+        rect: b.rect,
+        texto: texto.into(),
+        estilo: EstiloTexto {
+            familia: Familia::Original,
+            negrita: b.negrita,
+            cursiva: b.cursiva,
+            tamano: b.tamano,
+            color: b.color,
+            alineacion: b.alineacion,
+            interlineado: Some(b.interlineado),
+        },
+    }
+}
+
+/// Espacios seguidos (y saltos de línea) como un solo espacio.
+fn normal(t: &str) -> String {
+    t.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// El texto extraído (MuPDF y, si está, pdftotext) tiene todo lo `nuevo` y nada de lo `viejo`. Revisa también
+/// `qpdf --check`.
+fn comprobar_texto(salida: &Path, nuevo: &[&str], viejo: &[&str]) {
+    comprobar_qpdf(salida);
+    let bytes = std::fs::read(salida).unwrap();
+    let mut textos = vec![("MuPDF", normal(&texto_mupdf(&bytes)))];
+    match texto_poppler(salida) {
+        Some(t) => textos.push(("pdftotext", normal(&t))),
+        None => eprintln!("aviso: pdftotext no está instalado; solo se revisa con MuPDF"),
+    }
+    for (quien, t) in &textos {
+        for n in nuevo {
+            assert!(t.contains(n), "{quien}: falta «{n}» en «{t}»");
+        }
+        for v in viejo {
+            assert!(!t.contains(v), "{quien}: quedó «{v}» en «{t}»");
+        }
+    }
+}
+
+const ESPANOL: &str = "Canción del pingüino y el ñandú: ¿qué tal? ¡Muy bien! — día útil, acción rápida y más";
+
+#[test]
+fn cuadro_nuevo_multilinea() {
+    let bytes = pdf_una_pagina("BT /F1 12 Tf 72 780 Td (Encabezado) Tj ET", "", "", &[]);
+    let caja = rect(100.0, 200.0, 250.0, 260.0);
+    let ed = Ediciones {
+        textos: vec![TextoNuevo { pagina: 0, rect: caja, texto: ESPANOL.into(), estilo: estilo(Familia::Helvetica, 12.0) }],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, ed);
+    let r = r.unwrap();
+    assert_eq!(r.modo, ModoFirma::Contenido);
+    assert_eq!((r.sustituidas, r.sin_letra), (0, false));
+    let palabras: Vec<&str> = ESPANOL.split(' ').collect();
+    let mut nuevo = palabras.clone();
+    nuevo.push("Encabezado");
+    comprobar_texto(&salida, &nuevo, &[]);
+    // Cortado al ancho: varias líneas, todas dentro de la caja, la primera con su línea base a 0,8 × tamaño.
+    let b = bloque(&bloques(&std::fs::read(&salida).unwrap()), "Canción");
+    assert!(b.lineas.len() >= 3, "{b:#?}");
+    for l in &b.lineas {
+        assert!(l.rect.x0 >= caja.x0 - 0.5 && l.rect.x1 <= caja.x1 + 0.5, "{l:?}");
+    }
+    assert!((b.lineas[0].base - (200.0 + 0.8 * 12.0)).abs() < 0.5, "{:?}", b.lineas[0]);
+    assert!((b.interlineado - 14.4).abs() < 0.1, "{}", b.interlineado);
+    assert_eq!(normal(&b.texto), ESPANOL);
+}
+
+#[test]
+fn cuadro_noto_incrustada() {
+    let bytes = pdf_con_texto(&["Hoja"]);
+    let ed = Ediciones {
+        textos: vec![TextoNuevo {
+            pagina: 0,
+            rect: rect(72.0, 300.0, 500.0, 400.0),
+            texto: "Noto Serif incrustada: añil y café 日".into(),
+            estilo: EstiloTexto { negrita: true, ..estilo(Familia::NotoSerif, 14.0) },
+        }],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, ed);
+    let r = r.unwrap();
+    // «日» no está en WinAnsi: sale «?» y se avisa.
+    assert!(r.sin_letra);
+    comprobar_texto(&salida, &["Noto Serif incrustada: añil y café ?"], &["日"]);
+    let salida_bytes = std::fs::read(&salida).unwrap();
+    assert!(salida_bytes.len() < 150_000, "la letra va recortada: {} bytes", salida_bytes.len());
+    // La letra está incrustada (/FontFile2) y se llama NotoSerif.
+    let doc = mupdf::pdf::PdfDocument::from_bytes(&salida_bytes).unwrap();
+    let fuentes = doc.find_page(0).unwrap().get_dict("Resources").unwrap().unwrap().get_dict("Font").unwrap().unwrap();
+    let mut incrustada = false;
+    for i in 0..fuentes.dict_len().unwrap() as i32 {
+        let f = fuentes.get_dict_val(i).unwrap().unwrap();
+        let base = f.get_dict("BaseFont").unwrap().map(|b| String::from_utf8_lossy(&b.as_name().unwrap()).into_owned()).unwrap_or_default();
+        if base.contains("NotoSerif") {
+            let desc = f.get_dict("FontDescriptor").unwrap().expect("descriptor");
+            incrustada = desc.get_dict("FontFile2").unwrap().is_some() || desc.get_dict("FontFile3").unwrap().is_some();
+        }
+    }
+    assert!(incrustada, "Noto Serif incrustada");
+    if let Some(t) = pdffonts(&salida) {
+        let linea = t.lines().find(|l| l.contains("NotoSerif")).unwrap_or_else(|| panic!("{t}"));
+        assert!(linea.contains(" yes "), "incrustada según pdffonts: {linea}");
+    }
+}
+
+#[test]
+fn editar_bloque_estandar_14_reutiliza() {
+    let bytes = pdf_una_pagina("BT /F1 12 Tf 72 730 Td (Texto original del bloque) Tj ET", "", "", &[]);
+    let b = bloque(&bloques(&bytes), "Texto original");
+    assert!(b.disponibles.is_some());
+    let ed = Ediciones { bloques: vec![reescribir(&b, "Texto nuevo con eñe y acción")], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    let r = r.unwrap();
+    assert_eq!((r.sustituidas, r.sin_letra), (0, false));
+    comprobar_texto(&salida, &["Texto nuevo con eñe y acción"], &["original"]);
+    let salida_bytes = std::fs::read(&salida).unwrap();
+    let n = bloque(&bloques(&salida_bytes), "Texto nuevo");
+    assert_eq!(n.fuente, "Helvetica");
+    assert!((n.tamano - 12.0).abs() < 0.1);
+    assert!((n.lineas[0].base - b.lineas[0].base).abs() < 0.1 && (n.rect.x0 - b.rect.x0).abs() < 0.1, "{n:?}");
+    // La misma letra (sin agregar otra Helvetica).
+    assert_eq!(contar(&salida_bytes, b"/Helvetica"), 1, "una sola Helvetica");
+}
+
+#[test]
+fn subconjunto_con_todos_reutiliza() {
+    let bytes = pdf_fuente_recortada("Hola mundo");
+    let b = bloque(&bloques(&bytes), "Hola");
+    assert_eq!(normal(&b.texto), "Hola mundo");
+    assert_eq!(b.fuente, "NotoSans");
+    // El espacio no está en el /ToUnicode, pero se puede escribir (moviendo la posición).
+    let d = b.disponibles.clone().expect("reutilizable");
+    for c in " Hlamundo".chars() {
+        assert!(d.contains(c), "falta «{c}» en «{d}»");
+    }
+    assert!(!d.contains('z'));
+    let ed = Ediciones { bloques: vec![reescribir(&b, "mundo Hola  Hola")], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    let r = r.unwrap();
+    assert_eq!((r.sustituidas, r.sin_letra), (0, false));
+    comprobar_texto(&salida, &["mundo Hola Hola"], &["Hola mundo"]);
+    let salida_bytes = std::fs::read(&salida).unwrap();
+    let n = bloque(&bloques(&salida_bytes), "mundo");
+    assert_eq!(n.fuente, "NotoSans", "{n:?}");
+    assert_eq!(contar(&salida_bytes, b"/FontFile2"), 1, "la misma letra, sin otra incrustada");
+}
+
+#[test]
+fn subconjunto_sin_caracter_sustituye() {
+    let bytes = pdf_fuente_recortada("Hola mundo");
+    let b = bloque(&bloques(&bytes), "Hola");
+    let ed = Ediciones { bloques: vec![reescribir(&b, "Hola mundo feliz")], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    let r = r.unwrap();
+    assert_eq!((r.sustituidas, r.sin_letra), (1, false));
+    comprobar_texto(&salida, &["Hola mundo feliz"], &[]);
+    let n = bloque(&bloques(&std::fs::read(&salida).unwrap()), "Hola");
+    assert_eq!(n.fuente, "Helvetica", "Noto Sans es sin serifa: la más parecida es Helvetica");
+    assert!((n.tamano - 14.0).abs() < 0.1);
+}
+
+#[test]
+fn editar_bloque_respeta_vecinos() {
+    // Tres párrafos con el interlineado justo (12 pt a 12 pt) y uno a la derecha en la misma altura.
+    let contenido = "BT /F1 12 Tf 72 730 Td (Parrafo de arriba que queda intacto) Tj ET \
+BT /F1 12 Tf 72 700 Td (Parrafo editado primera linea) Tj 0 -12 Td (Parrafo editado segunda linea) Tj ET \
+BT /F1 12 Tf 72 664 Td (Parrafo de abajo que queda intacto) Tj ET \
+BT /F1 12 Tf 330 700 Td (Vecino derecho intacto) Tj ET";
+    let bytes = pdf_una_pagina(contenido, "", "", &[]);
+    let bs = bloques(&bytes);
+    let b = bloque(&bs, "Parrafo editado");
+    assert_eq!(b.lineas.len(), 2, "{bs:#?}");
+    assert!(!b.texto.contains("intacto"), "{bs:#?}");
+    let ed = Ediciones { bloques: vec![reescribir(&b, "Corto")], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(
+        &salida,
+        &["Parrafo de arriba que queda intacto", "Parrafo de abajo que queda intacto", "Vecino derecho intacto", "Corto"],
+        &["editado", "primera", "segunda"],
+    );
+}
+
+#[test]
+fn editar_bloque_conserva_imagen_y_trazos() {
+    // Un fondo gris, una imagen negra debajo del final del texto y una raya que cruza la línea a media altura.
+    let contenido = "0.8 g 60 680 480 80 re f \
+q 100 0 0 40 200 715 cm /Im1 Do Q \
+0 G 2 w 60 735 m 520 735 l S \
+0 g BT /F1 12 Tf 72 730 Td (Texto sobre la imagen y la raya) Tj ET";
+    let bytes = pdf_una_pagina_recursos(contenido, "/Font << /F1 3 0 R >> /XObject << /Im1 6 0 R >>", "", &[IMAGEN_NEGRA]);
+    let b = bloque(&bloques(&bytes), "Texto sobre");
+    let ed = Ediciones { bloques: vec![reescribir(&b, "Corto")], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Corto"], &["imagen", "raya"]);
+    let (m, id) = abrir(&salida);
+    let img = pixeles(&m, id, 0);
+    // Imagen: x 200..300, vista y 842−755..842−715 = 87..127 (lejos de «Corto», que termina antes de x 110).
+    assert!(oscuro(&img, 205, 90, 295, 124) > 0.95, "la imagen sigue entera");
+    // La raya (vista y = 107) a la derecha del texto viejo.
+    assert!(oscuro(&img, 320, 106, 500, 108) > 0.9, "la raya sigue");
+    // El fondo gris sigue (gris 0,8 ≈ 204: no oscuro, pero tampoco blanco).
+    let (w, _, px) = &img;
+    let i = ((150 * w + 450) * 3) as usize;
+    assert!((195..=215).contains(&px[i]), "fondo gris: {}", px[i]);
+}
+
+#[test]
+fn dos_columnas() {
+    // Dos columnas con las mismas líneas base y 20 pt entre ellas.
+    let contenido = "BT /F1 11 Tf 72 730 Td (Columna izquierda que se edita) Tj 0 -13 Td (y su segunda linea de texto) Tj 0 -13 Td (y la tercera linea completa) Tj ET \
+BT /F1 11 Tf 260 730 Td (Columna derecha sin tocar) Tj 0 -13 Td (segunda de la derecha) Tj 0 -13 Td (tercera de la derecha) Tj ET";
+    let bytes = pdf_una_pagina(contenido, "", "", &[]);
+    let bs = bloques(&bytes);
+    let b = bloque(&bs, "Columna izquierda");
+    assert!(b.rect.x1 < 250.0 && !b.texto.contains("derecha"), "{bs:#?}");
+    let ed = Ediciones { bloques: vec![reescribir(&b, "Izquierda nueva, más larga que antes para que ocupe varias líneas")], ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(
+        &salida,
+        &["Columna derecha sin tocar", "segunda de la derecha", "tercera de la derecha", "Izquierda"],
+        &["izquierda que se edita", "su segunda linea", "tercera linea completa"],
+    );
+    // El texto nuevo se corta al ancho de su columna.
+    let n = bloque(&bloques(&std::fs::read(&salida).unwrap()), "Izquierda");
+    assert!(n.rect.x1 <= b.rect.x1 + 1.0, "{n:?}");
+}
+
+#[test]
+fn pagina_girada_90() {
+    // /Rotate 90: la vista mide 842 × 595. El texto escrito hacia arriba en el PDF se ve horizontal.
+    let contenido = "BT /F1 12 Tf 0 1 -1 0 300 100 Tm (horizontal en la vista) Tj ET";
+    let bytes = pdf_una_pagina(contenido, "/Rotate 90 ", "", &[]);
+    let b = bloque(&bloques(&bytes), "horizontal");
+    let ed = Ediciones {
+        textos: vec![TextoNuevo { pagina: 0, rect: rect(100.0, 400.0, 500.0, 450.0), texto: "Texto derecho nuevo".into(), estilo: estilo(Familia::Times, 14.0) }],
+        bloques: vec![reescribir(&b, "bloque reescrito derecho")],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto derecho nuevo", "bloque reescrito derecho"], &["horizontal en la vista"]);
+    // Los dos se leen como bloques horizontales (derechos como se ven) donde se pidieron.
+    let bs = bloques(&std::fs::read(&salida).unwrap());
+    let t = bloque(&bs, "Texto derecho");
+    assert!((t.rect.x0 - 100.0).abs() < 1.0 && (t.lineas[0].base - (400.0 + 0.8 * 14.0)).abs() < 0.5, "{t:?}");
+    let n = bloque(&bs, "bloque reescrito");
+    assert!((n.rect.x0 - b.rect.x0).abs() < 1.0 && (n.lineas[0].base - b.lineas[0].base).abs() < 0.5, "{n:?} {b:?}");
+}
+
+#[test]
+fn cambiar_numero_fecha_nombre() {
+    let contenido = "BT /F1 12 Tf 72 730 Td (Monto: $ 1.250.000) Tj ET \
+BT /F1 12 Tf 72 690 Td (Fecha: 3 de diciembre de 2026) Tj ET \
+BT /F1 12 Tf 72 650 Td (Nombre: Juan Perez) Tj ET";
+    let bytes = pdf_una_pagina(contenido, "", "", &[]);
+    let bs = bloques(&bytes);
+    let ed = Ediciones {
+        bloques: vec![
+            reescribir(&bloque(&bs, "Monto"), "Monto: $ 2.500.000"),
+            reescribir(&bloque(&bs, "Fecha"), "Fecha: 4 de diciembre de 2026"),
+            reescribir(&bloque(&bs, "Nombre"), "Nombre: María José Pérez"),
+        ],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(
+        &salida,
+        &["Monto: $ 2.500.000", "Fecha: 4 de diciembre de 2026", "Nombre: María José Pérez"],
+        &["1.250.000", "3 de diciembre", "Juan Perez"],
+    );
+    let salida_bytes = std::fs::read(&salida).unwrap();
+    assert_eq!(contar(&salida_bytes, b"1.250.000") + contar(&salida_bytes, b"Juan Perez"), 0, "lo viejo no queda en el archivo");
+    assert!(anotaciones(&salida_bytes).1.is_empty(), "sin anotaciones de redacción");
+}
+
+/// Página con un dato, una imagen negra (x 300..400, y PDF 700..760 → vista 82..142) y otro texto.
+fn pdf_con_dato_e_imagen() -> Vec<u8> {
+    let contenido = "q 100 0 0 60 300 700 cm /Im1 Do Q \
+BT /F1 12 Tf 72 730 Td (Dato secreto 12.345.678-9) Tj ET \
+BT /F1 12 Tf 72 600 Td (Texto visible) Tj ET";
+    pdf_una_pagina_recursos(contenido, "/Font << /F1 3 0 R >> /XObject << /Im1 6 0 R >>", "", &[IMAGEN_NEGRA])
+}
+
+/// La página 0 de `bytes` sin el último flujo de contenido (el que agrega la edición), como píxeles.
+fn sin_lo_agregado(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
+    let doc = mupdf::pdf::PdfDocument::from_bytes(bytes).unwrap();
+    let mut pagina = doc.find_page(0).unwrap();
+    let mut c = pagina.get_dict("Contents").unwrap().unwrap();
+    assert!(c.is_array().unwrap(), "el contenido agregado va en un flujo aparte");
+    c.array_delete(c.len().unwrap() as i32 - 1).unwrap();
+    pagina.dict_put("Contents", c).unwrap();
+    let mut sin = Vec::new();
+    doc.write_to(&mut sin).unwrap();
+    let (_d, ruta) = escribir_tmp("sin.pdf", &sin);
+    let (m, id) = abrir(&ruta);
+    pixeles(&m, id, 0)
+}
+
+#[test]
+fn tapar_borra_texto_e_imagen() {
+    let bytes = pdf_con_dato_e_imagen();
+    let ed = Ediciones {
+        tapas: vec![
+            Tapa { pagina: 0, rect: rect(70.0, 100.0, 260.0, 116.0), color: [0, 0, 0], borrar: true },
+            Tapa { pagina: 0, rect: rect(300.0, 80.0, 350.0, 144.0), color: [0, 0, 0], borrar: true },
+        ],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    comprobar_texto(&salida, &["Texto visible"], &["secreto", "12.345.678-9", "Dato"]);
+    let salida_bytes = std::fs::read(&salida).unwrap();
+    // Tampoco en los bytes del archivo (el flujo original, sin comprimir, ya no está) ni quedan anotaciones de
+    // redacción sin aplicar.
+    assert_eq!(contar(&salida_bytes, b"secreto"), 0);
+    assert!(contar(&bytes, b"secreto") > 0);
+    assert!(anotaciones(&salida_bytes).1.is_empty());
+    // Se ven las tapas.
+    let (m, id) = abrir(&salida);
+    let img = pixeles(&m, id, 0);
+    assert!(oscuro(&img, 72, 102, 258, 114) > 0.95);
+    // Debajo de la tapa, la imagen quedó en blanco (los píxeles se borraron); el resto sigue negro.
+    let sin = sin_lo_agregado(&salida_bytes);
+    assert!(oscuro(&sin, 305, 90, 345, 135) < 0.05, "píxeles tapados borrados");
+    assert!(oscuro(&sin, 355, 90, 395, 135) > 0.95, "el resto de la imagen sigue");
+    assert!(oscuro(&sin, 72, 102, 258, 114) < 0.05, "el texto tapado no está");
+}
+
+#[test]
+fn solo_cubrir_conserva() {
+    let bytes = pdf_con_dato_e_imagen();
+    let ed = Ediciones {
+        tapas: vec![Tapa { pagina: 0, rect: rect(70.0, 100.0, 260.0, 116.0), color: [0, 0, 0], borrar: false }],
+        ..Default::default()
+    };
+    let (_d, salida, r) = editar(&bytes, ed);
+    r.unwrap();
+    // Solo se cubre: el texto sigue en el archivo (se puede copiar).
+    comprobar_texto(&salida, &["Dato secreto 12.345.678-9", "Texto visible"], &[]);
+    let (m, id) = abrir(&salida);
+    assert!(oscuro(&pixeles(&m, id, 0), 72, 102, 258, 114) > 0.95, "se ve tapado");
+    let sin = sin_lo_agregado(&std::fs::read(&salida).unwrap());
+    assert!(oscuro(&sin, 305, 90, 395, 135) > 0.95, "la imagen no se tocó");
+}
+
+fn todas_las_marcas(pagina: u32) -> Vec<Marca> {
+    let q = [72.0, 100.0, 200.0, 100.0, 72.0, 116.0, 200.0, 116.0];
+    vec![
+        Marca::Resaltado { pagina, quads: vec![q], color: [255, 230, 0], opacidad: 0.4 },
+        Marca::Subrayado { pagina, quads: vec![q], color: [0, 0, 255], opacidad: 1.0 },
+        Marca::Tachado { pagina, quads: vec![q, [72.0, 120.0, 150.0, 120.0, 72.0, 134.0, 150.0, 134.0]], color: [255, 0, 0], opacidad: 1.0 },
+        Marca::Rectangulo { pagina, rect: rect(300.0, 300.0, 400.0, 350.0), color: [255, 0, 0], grosor: 2.0, opacidad: 1.0 },
+        Marca::Linea { pagina, a: [100.0, 400.0], b: [300.0, 450.0], flecha: true, color: [0, 128, 0], grosor: 1.5, opacidad: 1.0 },
+        Marca::Trazo { pagina, trazos: vec![vec![[100.0, 500.0], [150.0, 520.0], [200.0, 500.0]]], color: [0, 0, 0], grosor: 2.0, opacidad: 0.8 },
+        Marca::Nota { pagina, x: 450.0, y: 100.0, texto: "Revisar esta cláusula".into(), color: [255, 200, 0] },
+    ]
+}
+
+/// (Subtype, diccionario) de cada anotación de la página 0. Con el documento, que tiene que seguir abierto mientras
+/// se leen los diccionarios.
+fn anotaciones(bytes: &[u8]) -> (mupdf::pdf::PdfDocument, Vec<(String, mupdf::pdf::PdfObject)>) {
+    let doc = mupdf::pdf::PdfDocument::from_bytes(bytes).unwrap();
+    let pagina = doc.find_page(0).unwrap();
+    let Some(annots) = pagina.get_dict("Annots").unwrap() else { return (doc, Vec::new()) };
+    let lista = (0..annots.len().unwrap() as i32)
+        .map(|i| {
+            let a = annots.get_array(i).unwrap().unwrap();
+            let t = String::from_utf8_lossy(&a.get_dict("Subtype").unwrap().unwrap().as_name().unwrap()).into_owned();
+            (t, a)
+        })
+        .collect();
+    (doc, lista)
+}
+
+#[test]
+fn marcas_estandar() {
+    let bytes = pdf_con_texto(&["Texto para marcar"]);
+    let ed = Ediciones { marcas: todas_las_marcas(0), ..Default::default() };
+    let (_d, salida, r) = editar(&bytes, ed);
+    assert_eq!(r.unwrap().modo, ModoFirma::Contenido);
+    comprobar_qpdf(&salida);
+    let (_doc, anots) = anotaciones(&std::fs::read(&salida).unwrap());
+    let tipos: Vec<&str> = anots.iter().map(|(t, _)| t.as_str()).collect();
+    for t in ["Highlight", "Underline", "StrikeOut", "Square", "Line", "Ink", "Text"] {
+        assert!(tipos.contains(&t), "falta {t}: {tipos:?}");
+    }
+    for (t, a) in &anots {
+        if t == "Popup" {
+            continue;
+        }
+        let ap = a.get_dict("AP").unwrap().unwrap_or_else(|| panic!("{t} sin /AP"));
+        assert!(ap.get_dict("N").unwrap().is_some(), "{t} sin /AP /N");
+        if ["Highlight", "Underline", "StrikeOut"].contains(&t.as_str()) {
+            let qp = a.get_dict("QuadPoints").unwrap().unwrap_or_else(|| panic!("{t} sin /QuadPoints"));
+            assert_eq!(qp.len().unwrap() % 8, 0);
+            // Vista y 100 → PDF y 742 (A4 sin girar).
+            let ys: Vec<f32> = (0..8).filter(|i| i % 2 == 1).map(|i| qp.get_array(i).unwrap().unwrap().as_float().unwrap()).collect();
+            assert!(ys.iter().any(|y| (y - 742.0).abs() < 0.5), "{t}: {ys:?}");
+        }
+        if t == "Line" {
+            let le = a.get_dict("LE").unwrap().expect("/LE");
+            assert_eq!(le.get_array(1).unwrap().unwrap().as_name().unwrap(), b"ClosedArrow");
+        }
+        if t == "Highlight" {
+            let ca = a.get_dict("CA").unwrap().expect("/CA").as_float().unwrap();
+            assert!((ca - 0.4).abs() < 0.01);
+        }
+        if t == "Text" {
+            assert!(a.get_dict("Contents").unwrap().unwrap().as_string().unwrap().contains("cláusula"));
+        }
+    }
+    // Las marcas no tocan el texto.
+    comprobar_texto(&salida, &["Texto para marcar"], &[]);
+}
+
+#[test]
+fn firmado_bloquea_contenido() {
+    let bytes = pdf_con_campos_de_firma("");
+    for ed in [
+        Ediciones { textos: vec![TextoNuevo { pagina: 0, rect: rect(72.0, 300.0, 300.0, 340.0), texto: "x".into(), estilo: estilo(Familia::Helvetica, 12.0) }], ..Default::default() },
+        Ediciones { tapas: vec![Tapa { pagina: 0, rect: rect(70.0, 100.0, 260.0, 130.0), color: [255, 255, 255], borrar: true }], ..Default::default() },
+        Ediciones { bloques: vec![reescribir(&bloque(&bloques(&bytes), "Acuerdo"), "Otro")], marcas: todas_las_marcas(0), ..Default::default() },
+    ] {
+        let (_d, salida, r) = editar(&bytes, ed);
+        assert_eq!(r.unwrap_err(), EngineError::Firmado);
+        assert!(!salida.exists());
+    }
+}
+
+#[test]
+fn firmado_marcas_incremental() {
+    let original = pdf_con_campos_de_firma("");
+    let (_d, salida, r) = editar(&original, Ediciones { marcas: todas_las_marcas(0), ..Default::default() });
+    assert_eq!(r.unwrap().modo, ModoFirma::Incremental);
+    let bytes = std::fs::read(&salida).unwrap();
+    assert!(bytes.starts_with(&original), "los bytes firmados quedan intactos");
+    comprobar_qpdf(&salida);
+    let (_doc, anots) = anotaciones(&bytes);
+    assert!(anots.iter().any(|(t, a)| t == "Highlight" && a.get_dict("AP").unwrap().is_some()));
+    // Los campos de firma siguen.
+    assert_eq!(anots.iter().filter(|(t, _)| t == "Widget").count(), 2);
+}
+
+/// PDF certificado (DocMDP con `/P p`), con su campo firmado.
+fn pdf_certificado(p: i32) -> Vec<u8> {
+    let sig = format!(
+        "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 10 20 30] /Contents <3082> \
+         /Reference [<< /Type /SigRef /TransformMethod /DocMDP /TransformParams << /Type /TransformParams /P {p} /V /1.2 >> >>] >>"
+    );
+    pdf_una_pagina(
+        "BT /F1 12 Tf 72 720 Td (Certificado) Tj ET",
+        "/Annots [6 0 R]",
+        "/AcroForm << /Fields [6 0 R] /SigFlags 3 >> /Perms << /DocMDP 7 0 R >> ",
+        &["<< /FT /Sig /T (Cert) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 4 0 R /F 132 /V 7 0 R >>", &sig],
+    )
+}
+
+#[test]
+fn docmdp_p1_sin_marcas() {
+    for p in [1, 2] {
+        let (_d, salida, r) = editar(&pdf_certificado(p), Ediciones { marcas: todas_las_marcas(0), ..Default::default() });
+        assert_eq!(r.unwrap_err(), EngineError::Certificado, "P={p}");
+        assert!(!salida.exists());
+    }
+    // P=3 admite anotaciones: en un guardado incremental.
+    let original = pdf_certificado(3);
+    let (_d, salida, r) = editar(&original, Ediciones { marcas: todas_las_marcas(0), ..Default::default() });
+    assert_eq!(r.unwrap().modo, ModoFirma::Incremental);
+    assert!(std::fs::read(&salida).unwrap().starts_with(&original));
+}
+
+/// PDF con contraseña de propietario y solo los permisos dados.
+fn pdf_con_permisos(p: mupdf::pdf::Permission) -> Vec<u8> {
+    use mupdf::pdf::{Encryption, PdfDocument, PdfWriteOptions};
+    let doc = PdfDocument::from_bytes(&pdf_con_texto(&["restringido"])).unwrap();
+    let mut o = PdfWriteOptions::default();
+    o.set_encryption(Encryption::Aes256).set_owner_password("propietario").set_permissions(p);
+    let mut out = Vec::new();
+    doc.write_to_with_options(&mut out, o).unwrap();
+    out
+}
+
+#[test]
+fn restringido_no_edita() {
+    use mupdf::pdf::Permission;
+    let texto = || Ediciones {
+        textos: vec![TextoNuevo { pagina: 0, rect: rect(72.0, 300.0, 300.0, 340.0), texto: "nuevo".into(), estilo: estilo(Familia::Helvetica, 12.0) }],
+        ..Default::default()
+    };
+    let marcas = || Ediciones { marcas: todas_las_marcas(0), ..Default::default() };
+    // Deja anotar pero no modificar.
+    let anotable = pdf_con_permisos(Permission::PRINT | Permission::ANNOTATE);
+    let (_d, salida, r) = editar(&anotable, texto());
+    assert_eq!(r.unwrap_err(), EngineError::Restringido);
+    assert!(!salida.exists());
+    let (_d, salida, r) = editar(&anotable, marcas());
+    r.unwrap();
+    comprobar_qpdf(&salida);
+    assert!(anotaciones(&std::fs::read(&salida).unwrap()).1.iter().any(|(t, _)| t == "Ink"));
+    // Solo imprimir: tampoco marcas.
+    let (_d, salida, r) = editar(&pdf_con_permisos(Permission::PRINT), marcas());
+    assert_eq!(r.unwrap_err(), EngineError::Restringido);
+    assert!(!salida.exists());
+}
+
+#[test]
+fn editado_se_firma_despues() {
+    let bytes = pdf_para_firmar();
+    let bs = bloques(&bytes);
+    let ed = Ediciones {
+        textos: vec![TextoNuevo { pagina: 0, rect: rect(72.0, 500.0, 400.0, 540.0), texto: "Anexo: válido por un año".into(), estilo: estilo(Familia::NotoSans, 11.0) }],
+        bloques: vec![reescribir(&bloque(&bs, "Contrato de trabajo"), "Contrato de prestación de servicios")],
+        tapas: vec![Tapa { pagina: 0, rect: rect(72.0, 700.0, 300.0, 720.0), color: [255, 255, 255], borrar: true }],
+        marcas: vec![Marca::Resaltado { pagina: 0, quads: vec![[72.0, 50.0, 300.0, 50.0, 72.0, 66.0, 300.0, 66.0]], color: [255, 230, 0], opacidad: 0.4 }],
+    };
+    let (d, salida, r) = editar(&bytes, ed);
+    assert_eq!(r.unwrap().modo, ModoFirma::Contenido);
+    comprobar_texto(&salida, &["Contrato de prestación de servicios", "Anexo: válido por un año"], &["Contrato de trabajo"]);
+
+    // Firma visual sobre la copia editada.
+    let (m, id) = abrir(&salida);
+    let firmada = d.path().join("doc-editado-firmado.pdf");
+    let modo = m
+        .estampar(id, vec![png_prueba(200, 80, 0)], vec![Estampa { pagina: 0, rect: rect(100.0, 300.0, 300.0, 380.0), imagen: 0, rotacion: 0.0 }], vec![], firmada.clone())
+        .unwrap();
+    assert_eq!(modo, ModoFirma::Contenido);
+    comprobar_texto(&firmada, &["Contrato de prestación de servicios"], &[]);
+
+    // Firma digital (CMS de prueba) sobre la copia editada.
+    let mut p = m.preparar_firma(id, CampoDigital::default(), "José Pérez".into(), "D:20261204120000Z".into(), 4096).unwrap();
+    ncs_pdf_core::completar_firma(&mut p, &[0x30, 0x06, 0x02, 0x01, 0x01, 0x04, 0x01, 0xAA]).unwrap();
+    assert!(p.bytes.starts_with(&std::fs::read(&salida).unwrap()));
+    let digital = d.path().join("doc-editado-digital.pdf");
+    std::fs::write(&digital, &p.bytes).unwrap();
+    comprobar_qpdf(&digital);
+}
+
+#[test]
+fn bloque_cambiado_es_error() {
+    let bytes = pdf_una_pagina("BT /F1 12 Tf 72 730 Td (Un bloque) Tj ET", "", "", &[]);
+    let b = bloque(&bloques(&bytes), "Un bloque");
+    let mut inexistente = reescribir(&b, "x");
+    inexistente.indice = 99;
+    let mut movido = reescribir(&b, "x");
+    movido.rect.y0 += 10.0;
+    for e in [inexistente, movido] {
+        let (_d, salida, r) = editar(&bytes, Ediciones { bloques: vec![e], ..Default::default() });
+        assert_eq!(r.unwrap_err(), EngineError::BloqueCambio);
+        assert!(!salida.exists());
+    }
+}

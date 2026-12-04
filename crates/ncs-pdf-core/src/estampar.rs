@@ -211,38 +211,49 @@ fn en_contenido(
     xobjetos: &BTreeMap<usize, PdfObject>,
     fuente: Option<&PdfObject>,
 ) -> Result<(), EngineError> {
-    // Recursos propios de la página (pueden venir heredados o compartidos con otras: se copian).
-    let mut recursos = match pagina.get_dict_inheritable("Resources")? {
-        Some(r) => r.copy_dict()?,
-        None => pdf.new_dict()?,
-    };
-    let mut xobj = match recursos.get_dict("XObject")? {
-        Some(x) => x.copy_dict()?,
-        None => pdf.new_dict()?,
-    };
+    let mut recursos = recursos_propios(pdf, pagina)?;
     let mut nombres = BTreeMap::new();
     for e in estampas {
         if nombres.contains_key(&e.imagen) {
             continue;
         }
-        let nombre = nombre_libre(Some(&xobj), &format!("{PREFIJO}{}", e.imagen))?;
-        xobj.dict_put(nombre.as_str(), xobjetos[&e.imagen].try_clone()?)?;
+        let nombre = agregar_recurso(pdf, &mut recursos, "XObject", &format!("{PREFIJO}{}", e.imagen), &xobjetos[&e.imagen])?;
         nombres.insert(e.imagen, nombre);
     }
-    recursos.dict_put("XObject", xobj)?;
     let mut nombre_fuente = FUENTE.to_string();
     if let Some(f) = fuente.filter(|_| !textos.is_empty()) {
-        let mut fuentes = match recursos.get_dict("Font")? {
-            Some(x) => x.copy_dict()?,
-            None => pdf.new_dict()?,
-        };
-        nombre_fuente = nombre_libre(Some(&fuentes), FUENTE)?;
-        fuentes.dict_put(nombre_fuente.as_str(), f.try_clone()?)?;
-        recursos.dict_put("Font", fuentes)?;
+        nombre_fuente = agregar_recurso(pdf, &mut recursos, "Font", FUENTE, f)?;
     }
     pagina.dict_put("Resources", recursos)?;
+    agregar_contenido(pdf, pagina, &operadores(inv, estampas, textos, &nombres, &nombre_fuente))
+}
 
-    let ops = format!("Q\n{}", operadores(inv, estampas, textos, &nombres, &nombre_fuente));
+/// Recursos propios de la página, para agregarle cosas: pueden venir heredados o compartidos con otras páginas, así
+/// que se copian. Se guardan con `pagina.dict_put("Resources", …)`.
+pub(crate) fn recursos_propios(pdf: &PdfDocument, pagina: &PdfObject) -> Result<PdfObject, EngineError> {
+    Ok(match pagina.get_dict_inheritable("Resources")? {
+        Some(r) => r.copy_dict()?,
+        None => pdf.new_dict()?,
+    })
+}
+
+/// Agrega `objeto` a `recursos[tipo]` (`Font`, `XObject`…) con un nombre libre que empieza con `base`, y lo devuelve.
+/// El subdiccionario se copia (puede estar compartido).
+pub(crate) fn agregar_recurso(pdf: &PdfDocument, recursos: &mut PdfObject, tipo: &str, base: &str, objeto: &PdfObject) -> Result<String, EngineError> {
+    let mut dic = match recursos.get_dict(tipo)? {
+        Some(x) => x.copy_dict()?,
+        None => pdf.new_dict()?,
+    };
+    let nombre = nombre_libre(Some(&dic), base)?;
+    dic.dict_put(nombre.as_str(), objeto.try_clone()?)?;
+    recursos.dict_put(tipo, dic)?;
+    Ok(nombre)
+}
+
+/// Deja el contenido original de la página entre `q` y `Q` (así un estado gráfico sin cerrar no deforma lo nuevo) y
+/// agrega `ops` en un flujo nuevo al final.
+pub(crate) fn agregar_contenido(pdf: &mut PdfDocument, pagina: &mut PdfObject, ops: &str) -> Result<(), EngineError> {
+    let ops = format!("Q\n{ops}");
     let antes = pdf.add_stream(&Buffer::from_bytes(b"q\n")?, None, false)?;
     let despues = pdf.add_stream(&Buffer::from_bytes(ops.as_bytes())?, None, false)?;
     let mut contenidos = pdf.new_array()?;
