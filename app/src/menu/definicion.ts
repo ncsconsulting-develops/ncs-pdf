@@ -7,7 +7,8 @@ export type IdMenu =
   | "cintaInicio" | "cintaFirmar" | "dibujarFirma" | "importarFirma" | "lugaresFirma" | "guardarFirmado"
   | "firmaDigital" | "verificarFirmas"
   | "cintaEditar" | "agregarTexto" | "editarTexto" | "tapar" | "resaltar" | "subrayar" | "tachar" | "rectangulo" | "linea" | "flecha"
-  | "lapiz" | "nota" | "guardarEditado";
+  | "lapiz" | "nota" | "guardarEditado"
+  | "convertirWord" | "convertirImagenes" | "convertirTexto" | "convertirAPdf" | "cintaConvertir";
 export interface Item {
   id: IdMenu;
   texto: string;
@@ -50,6 +51,11 @@ export function definicionMenu(t: T): Submenu[] {
         { predef: "Separator" },
         { id: "guardarComo", texto: t("menu.guardarComo"), atajo: "CmdOrCtrl+Shift+S" },
         { predef: "Separator" },
+        { id: "convertirWord", texto: t("menu.convertirWord") },
+        { id: "convertirImagenes", texto: t("menu.convertirImagenes") },
+        { id: "convertirTexto", texto: t("menu.convertirTexto") },
+        { id: "convertirAPdf", texto: t("menu.convertirAPdf") },
+        { predef: "Separator" },
         { id: "imprimir", texto: t("menu.imprimir"), atajo: "CmdOrCtrl+P" },
         { predef: "Separator" },
         { id: "cerrar", texto: t("menu.cerrar"), atajo: "CmdOrCtrl+W" },
@@ -84,6 +90,7 @@ export function definicionMenu(t: T): Submenu[] {
         { id: "organizar", texto: t("menu.organizar"), atajo: "CmdOrCtrl+Alt+O" },
         { id: "cintaFirmar", texto: t("menu.cintaFirmar"), atajo: "CmdOrCtrl+Alt+S" },
         { id: "cintaEditar", texto: t("menu.cintaEditar"), atajo: "CmdOrCtrl+Alt+E" },
+        { id: "cintaConvertir", texto: t("menu.cintaConvertir"), atajo: "CmdOrCtrl+Alt+C" },
         { predef: "Separator" },
         { predef: "Fullscreen" },
       ],

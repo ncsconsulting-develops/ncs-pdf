@@ -39,6 +39,10 @@ pub enum EngineError {
     Restringido,
     #[error("el texto de la página cambió desde que se leyó")]
     BloqueCambio,
+    #[error("la conversión se canceló")]
+    Cancelado,
+    #[error("el archivo no es de un formato admitido: {0}")]
+    FormatoNoAdmitido(String),
     #[error("error interno: {0}")]
     Internal(String),
 }

@@ -107,6 +107,19 @@ const DIBUJOS: Record<IdHerramienta, React.ReactNode> = {
       <path d="M19 6h3v14h-3" />
     </>
   ),
+  aImagenes: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <circle cx="9" cy="9.5" r="1.8" />
+      <path d="m21 16-5-5-9 9" />
+    </>
+  ),
+  aTexto: (
+    <>
+      <path d="M4 5h9M8.5 5v9" />
+      <path d="M15 9h5M15 13h5M4 18h16" />
+    </>
+  ),
   aPdf: (
     <>
       <path d="M2 6h3v14H2" />

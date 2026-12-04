@@ -216,19 +216,25 @@ impl Doc {
 /// El envoltorio de MuPDF no dice si se abrió con la contraseña de propietario (que levanta las restricciones):
 /// se respetan igual.
 pub(crate) fn permisos(pdf: &PdfDocument) -> (bool, bool) {
-    let p = pdf
-        .trailer()
+    match bits_p(pdf) {
+        Some(p) => (p & Permission::MODIFY.bits() != 0, p & Permission::ANNOTATE.bits() != 0),
+        None => (true, true),
+    }
+}
+
+/// ¿El autor deja copiar el contenido (`/P` con el bit de copiar)? Sin cifrar, sí.
+pub(crate) fn permite_copiar(pdf: &PdfDocument) -> bool {
+    bits_p(pdf).is_none_or(|p| p & Permission::COPY.bits() != 0)
+}
+
+/// `/P` de `/Encrypt`, si el PDF está cifrado.
+fn bits_p(pdf: &PdfDocument) -> Option<u32> {
+    pdf.trailer()
         .ok()
         .and_then(|t| t.get_dict("Encrypt").ok().flatten())
         .and_then(|e| e.get_dict("P").ok().flatten())
-        .and_then(|p| p.as_int().ok());
-    match p {
-        Some(p) => {
-            let p = p as u32;
-            (p & Permission::MODIFY.bits() != 0, p & Permission::ANNOTATE.bits() != 0)
-        }
-        None => (true, true),
-    }
+        .and_then(|p| p.as_int().ok())
+        .map(|p| p as u32)
 }
 
 /// `P` de la certificación DocMDP (`/Perms /DocMDP` → `/Reference` con `/TransformMethod /DocMDP`); 2 si no lo dice.

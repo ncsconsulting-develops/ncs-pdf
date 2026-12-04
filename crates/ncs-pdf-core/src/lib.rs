@@ -5,7 +5,9 @@
 
 mod cache;
 mod componer;
+mod convertir;
 mod doc;
+mod docx;
 mod editar;
 mod engine;
 mod estampar;
@@ -23,9 +25,10 @@ pub use engine::{Engine, MAX_PIXELES};
 pub use error::EngineError;
 pub use cache::CACHE_MAX_BYTES;
 pub use componer::escribir_atomico;
+pub use convertir::{a_imagenes, a_texto, a_word, imagenes_a_pdf, nombres_imagenes, Avance};
 pub use firma_digital::completar_firma;
 pub use types::{
-    Alineacion, BloqueEditado, BloqueTexto, Ediciones, EstiloTexto, Familia, LineaTexto, Marca, ResultadoEdicion, Tapa, TextoNuevo,
+    Fuente, FormatoImagen, OpcionesImagenes, Alineacion, BloqueEditado, BloqueTexto, Ediciones, EstiloTexto, Familia, LineaTexto, Marca, ResultadoEdicion, Tapa, TextoNuevo,
     AparienciaFirma, CampoDigital, DocId, FirmaCruda, FirmaPreparada, DocInfo, Estampa, ImagenFirma, LugarFirma, ModoFirma, OpenOutcome, OutlineItem, PageSize, PaginaRef, RectPt,
     RenderedPage, SearchHit, TextoFecha, TipoLugar,
 };

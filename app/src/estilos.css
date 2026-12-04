@@ -418,3 +418,12 @@ textarea.ed-nota-texto {
   position: absolute; z-index: 2; width: 200px; min-height: 64px; padding: 6px 8px; resize: both; font: 13px/1.4 -apple-system, system-ui, sans-serif;
   color: #1b1e24; background: #fffbe6; border: 1px solid #d8c36a; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
 }
+
+/* Convertir (etapa 6) */
+.dialogo .opciones legend { padding: 0; margin-bottom: 2px; font-size: 13px; color: var(--tenue); }
+/* El avance no es modal: queda en una esquina y se puede seguir leyendo. */
+.progreso-conversion { position: fixed; right: 16px; bottom: 16px; z-index: 3; width: min(340px, 90vw); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); }
+.progreso-conversion progress { width: 100%; height: 8px; accent-color: var(--foco); }
+.progreso-conversion p { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.progreso-conversion .progreso-nota { font-size: 12px; }
+.progreso-porcentaje { font-variant-numeric: tabular-nums; }

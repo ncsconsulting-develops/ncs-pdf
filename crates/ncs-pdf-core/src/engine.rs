@@ -143,6 +143,17 @@ impl Engine {
         self.ejecutar(move |e| Ok(e.doc(id)?.bytes.clone()))
     }
 
+    /// Lo necesario para convertir el documento en otro hilo (bytes originales y contraseña). `Locked` si sigue bloqueado.
+    pub fn fuente(&self, id: DocId) -> Result<crate::Fuente, EngineError> {
+        self.ejecutar(move |e| {
+            let d = e.doc(id)?;
+            if d.locked {
+                return Err(EngineError::Locked);
+            }
+            Ok(crate::Fuente { bytes: d.bytes.clone(), contrasena: d.contrasena.clone() })
+        })
+    }
+
     /// Lugares donde parece que va una firma (campos vacíos, etiquetas y líneas), en coordenadas de vista.
     /// Recorre todas las páginas: en un documento largo conviene `lugares_firma_paginas`, de a pocas páginas.
     pub fn lugares_firma(&self, id: DocId) -> Result<Vec<LugarFirma>, EngineError> {

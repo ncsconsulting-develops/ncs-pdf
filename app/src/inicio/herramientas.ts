@@ -2,14 +2,14 @@
 // Copyright (C) 2026 NCS Developer
 
 // Herramientas de la pantalla de inicio, agrupadas por tarea. Las de etapas futuras se muestran desactivadas
-// («próximamente»).
+// («próximamente»); desde la etapa 6 están todas.
 
 export type IdHerramienta =
   | "abrir" | "imprimir"
   | "juntar" | "organizar" | "separar" | "extraer" | "rotar"
   | "firmaDibujada" | "timbre" | "firmaDigital"
   | "editarTexto" | "agregarTexto" | "anotar"
-  | "aWord" | "aPdf";
+  | "aWord" | "aImagenes" | "aTexto" | "aPdf";
 
 export interface Herramienta {
   id: IdHerramienta;
@@ -22,14 +22,13 @@ export interface Grupo {
 }
 
 const h = (...ids: IdHerramienta[]): Herramienta[] => ids.map((id) => ({ id }));
-const prox = (...ids: IdHerramienta[]): Herramienta[] => ids.map((id) => ({ id, proximamente: true }));
 
 export const GRUPOS: Grupo[] = [
   { id: "leer", herramientas: h("abrir", "imprimir") },
   { id: "organizar", herramientas: h("juntar", "organizar", "separar", "extraer", "rotar") },
   { id: "firmar", herramientas: h("firmaDibujada", "timbre", "firmaDigital") },
   { id: "editar", herramientas: h("editarTexto", "agregarTexto", "anotar") },
-  { id: "convertir", herramientas: prox("aWord", "aPdf") },
+  { id: "convertir", herramientas: h("aWord", "aImagenes", "aTexto", "aPdf") },
 ];
 
 /** Un grupo es «próximamente» si ninguna de sus herramientas está disponible todavía. */

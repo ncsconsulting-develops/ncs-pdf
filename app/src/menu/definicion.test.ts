@@ -72,3 +72,22 @@ test("cinta Editar con atajo y menú Editar PDF con las mismas herramientas", ()
     "agregarTexto", "editarTexto", "tapar", "resaltar", "subrayar", "tachar", "rectangulo", "linea", "flecha", "lapiz", "nota", "guardarEditado",
   ]);
 });
+
+test("convertir: en Archivo después de «Guardar como…», y la pestaña de la cinta con atajo", () => {
+  const d = definicionMenu((k) => k);
+  const archivo = d.find((s) => s.titulo === "menu.archivo")!;
+  const ids = archivo.items.filter((i): i is Item => "id" in i).map((i) => i.id);
+  const desde = ids.indexOf("guardarComo");
+  expect(ids.slice(desde + 1, desde + 5)).toEqual(["convertirWord", "convertirImagenes", "convertirTexto", "convertirAPdf"]);
+  const i = archivo.items.findIndex((x) => "id" in x && x.id === "convertirWord");
+  expect(archivo.items[i - 1]).toEqual({ predef: "Separator" });
+  const por = Object.fromEntries(items(d).map((x) => [x.id, x.atajo]));
+  expect(por.cintaConvertir).toBe("CmdOrCtrl+Alt+C");
+});
+
+for (const [nombre, dic] of [["es", es], ["en", en]] as const) {
+  test(`convertir: los textos nuevos del menú existen en ${nombre}`, () => {
+    const plano = aplanar(dic);
+    for (const id of ["convertirWord", "convertirImagenes", "convertirTexto", "convertirAPdf", "cintaConvertir"]) expect(plano[`menu.${id}`], id).toBeTruthy();
+  });
+}

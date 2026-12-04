@@ -3,9 +3,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod comandos;
+mod convertir;
 mod firma_digital;
 mod firmas;
+mod heic;
 mod imprimir;
+mod libreoffice;
 mod protocolo;
 #[cfg(test)]
 mod pruebas;
@@ -20,6 +23,7 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(Engine::start())
         .manage(HayCambios::default())
+        .manage(convertir::Conversion::default())
         .manage(Pendientes(std::sync::Mutex::new(comandos::pdfs_de_argumentos(std::env::args()))))
         .setup(|app| {
             // La biblioteca de firmas vive en «~/Library/Application Support/NCS PDF/firmas/» (spec §6.4).
@@ -64,6 +68,14 @@ fn main() {
             comandos::color_fondo,
             comandos::seleccion_texto,
             comandos::editar,
+            convertir::convertir_a_word,
+            convertir::convertir_a_texto,
+            convertir::convertir_a_imagenes,
+            convertir::archivos_existentes,
+            convertir::convertir_a_pdf,
+            convertir::cancelar_conversion,
+            convertir::estado_libreoffice,
+            convertir::descargar_libreoffice,
             firma_digital::firma_ajustes,
             firma_digital::firma_guardar_ajustes,
             firma_digital::certificado_p12,

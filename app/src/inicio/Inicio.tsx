@@ -7,6 +7,8 @@ import { Icono } from "./Iconos";
 interface Props {
   recientes: string[];
   onHerramienta: (id: IdHerramienta) => void;
+  /** Herramientas que no se pueden usar ahora (p. ej., las de convertir mientras corre una conversión). */
+  desactivadas?: IdHerramienta[];
   onAbrirReciente: (ruta: string) => void;
   onQuitarReciente: (ruta: string) => void;
   onVaciarRecientes: () => void;
@@ -20,7 +22,7 @@ const partes = (ruta: string) => {
 };
 
 /** Pantalla de inicio: las herramientas agrupadas por tarea y los archivos recientes. */
-export function Inicio({ recientes, onHerramienta, onAbrirReciente, onQuitarReciente, onVaciarRecientes }: Props) {
+export function Inicio({ recientes, onHerramienta, desactivadas = [], onAbrirReciente, onQuitarReciente, onVaciarRecientes }: Props) {
   return (
     <div className="inicio">
       <section className="inicio-herramientas" aria-labelledby="inicio-titulo">
@@ -36,7 +38,7 @@ export function Inicio({ recientes, onHerramienta, onAbrirReciente, onQuitarReci
                 <button
                   key={h.id}
                   className={"inicio-ficha" + (h.proximamente ? " inicio-ficha-proximamente" : "")}
-                  disabled={h.proximamente}
+                  disabled={h.proximamente || desactivadas.includes(h.id)}
                   onClick={() => onHerramienta(h.id)}
                   aria-describedby={`texto-${h.id}`}
                 >

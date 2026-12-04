@@ -2,7 +2,7 @@
 // Copyright (C) 2026 NCS Developer
 
 // Puente con el motor (Rust). Los tipos son espejo de ncs-pdf-core.
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type DocId = number;
 export interface OpenOutcome { id: DocId; locked: boolean }
@@ -21,7 +21,7 @@ export interface PaginaRef { doc: DocId; page: number; rotacion: number }
 export interface RectPt { x0: number; y0: number; x1: number; y1: number }
 export interface SearchHit { page: number; rects: RectPt[] }
 export interface OutlineItem { title: string; page: number | null; children: OutlineItem[] }
-export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Certificado" | "CertificadoSoloCampos" | "ReservaChica" | "CampoFirma" | "ImagenGrande" | "Firmado" | "Restringido" | "BloqueCambio" | "Internal";
+export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Certificado" | "CertificadoSoloCampos" | "ReservaChica" | "CampoFirma" | "ImagenGrande" | "Firmado" | "Restringido" | "BloqueCambio" | "Cancelado" | "FormatoNoAdmitido" | "Internal";
 export interface EngineError { tipo: TipoError; detalle?: unknown }
 
 export const abrirDocumento = (ruta: string) => invoke<OpenOutcome>("abrir_documento", { ruta });
@@ -105,6 +105,59 @@ export const bloquesTexto = (id: DocId, pagina: number) => invoke<BloqueTexto[]>
 export const colorFondo = (id: DocId, pagina: number, rect: RectPt) => invoke<Rgb>("color_fondo", { id, pagina, rect });
 export const seleccionTexto = (id: DocId, pagina: number, a: Punto, b: Punto) => invoke<Quad[]>("seleccion_texto", { id, pagina, a, b });
 export const editar = (id: DocId, ediciones: Ediciones, destino: string) => invoke<ResultadoEdicion>("editar", { id, ediciones, destino });
+
+// ── Convertir (etapa 6) ─────────────────────────────────────────────────────────────────────────────────
+
+/** Avance: páginas (o archivos) de una conversión; bytes de la descarga de LibreOffice. */
+export interface AvanceConversion { hecho: number; total: number }
+export type TipoErrorConversion =
+  | "Cancelado" | "Ocupado" | "SinLibreOffice" | "LibreOffice" | "TiempoAgotado" | "NoDisponible" | "Descarga" | "Verificacion" | "Motor";
+/** `detalle`: texto en LibreOffice, Descarga y Verificacion; un `EngineError` en Motor. */
+export interface ErrorConversion { tipo: TipoErrorConversion; detalle?: unknown }
+/** `paginas` base 0 (vacío = todas). Los archivos se llaman `<base>-<n>.<formato>`. */
+export interface OpcionesImagenes { formato: "png" | "jpg"; ppp: number; paginas: number[]; carpeta: string; base: string }
+export interface EstadoLibreOffice { disponible: boolean; origen: "aplicaciones" | "descargado" | null; puedeDescargar: boolean; tamanoMb: number }
+
+const canal = (alAvanzar: (a: AvanceConversion) => void) => new Channel<AvanceConversion>(alAvanzar);
+export const convertirAWord = (id: DocId, destino: string, alAvanzar: (a: AvanceConversion) => void) =>
+  invoke<void>("convertir_a_word", { id, destino, avance: canal(alAvanzar) });
+/** Devuelve cuántos caracteres (sin contar espacios) tiene el texto: 0 = el PDF no tiene texto (¿un escaneo?). */
+export const convertirATexto = (id: DocId, destino: string, alAvanzar: (a: AvanceConversion) => void) =>
+  invoke<number>("convertir_a_texto", { id, destino, avance: canal(alAvanzar) });
+/** Devuelve las rutas escritas. Reemplaza las que ya existían: antes, `archivosExistentes`. */
+export const convertirAImagenes = (id: DocId, opciones: OpcionesImagenes, alAvanzar: (a: AvanceConversion) => void) =>
+  invoke<string[]>("convertir_a_imagenes", { id, opciones, avance: canal(alAvanzar) });
+export const archivosExistentes = (carpeta: string, nombres: string[]) => invoke<string[]>("archivos_existentes", { carpeta, nombres });
+/** Varias imágenes o un documento de oficina (con LibreOffice). */
+export const convertirAPdf = (rutas: string[], destino: string, alAvanzar: (a: AvanceConversion) => void) =>
+  invoke<void>("convertir_a_pdf", { rutas, destino, avance: canal(alAvanzar) });
+export const cancelarConversion = () => invoke<void>("cancelar_conversion");
+export const estadoLibreOffice = () => invoke<EstadoLibreOffice>("estado_libreoffice");
+/** El avance es en bytes; después del total se instala (sin avance y sin poder cancelar). */
+export const descargarLibreOffice = (alAvanzar: (a: AvanceConversion) => void) => invoke<void>("descargar_libreoffice", { avance: canal(alAvanzar) });
+
+/** Cancelar no es un error: no se avisa. */
+export function esCancelado(e: unknown): boolean {
+  if (!e || typeof e !== "object" || !("tipo" in e)) return false;
+  const err = e as ErrorConversion;
+  return err.tipo === "Cancelado" || (err.tipo === "Motor" && comoError(err.detalle).tipo === "Cancelado");
+}
+
+const LARGO_DETALLE = 200;
+
+/** Texto de un error de conversión. Los del motor se traducen como siempre (salvo «Restringido»: no permite copiar). */
+export function mensajeConversion(e: unknown, t: (clave: string) => string): string {
+  if (!e || typeof e !== "object" || !("tipo" in e)) return mensajeError(comoError(e), t);
+  const err = e as ErrorConversion;
+  if (err.tipo === "Motor") {
+    const motor = comoError(err.detalle);
+    return motor.tipo === "Restringido" ? t("convertir.error.Restringido") : mensajeError(motor, t);
+  }
+  const base = t(`convertir.error.${err.tipo}`);
+  if (typeof err.detalle !== "string" || !err.detalle.trim()) return base;
+  const d = err.detalle.trim();
+  return `${base} (${d.length > LARGO_DETALLE ? `${d.slice(0, LARGO_DETALLE)}…` : d})`;
+}
 
 // ── Firma digital (etapa 4) ─────────────────────────────────────────────────────────────────────────────
 
