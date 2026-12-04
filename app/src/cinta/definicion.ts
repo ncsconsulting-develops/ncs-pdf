@@ -13,7 +13,7 @@ export type IdHerramientaCinta =
   // Organizar
   | "rotarIzq" | "rotarDer" | "borrar" | "insertar" | "extraer" | "separar" | "juntar" | "deshacer" | "rehacer" | "guardar"
   // Firmar
-  | "colocar" | "dibujar" | "importar" | "lugares" | "quitarTodas" | "guardarFirmado";
+  | "colocar" | "dibujar" | "importar" | "iniciales" | "lugares" | "deshacerFirmas" | "rehacerFirmas" | "quitarTodas" | "guardarFirmado";
 
 export interface HerramientaCinta {
   id: IdHerramientaCinta;
@@ -47,9 +47,9 @@ export const PESTANAS_CINTA: PestanaCinta[] = [
   {
     id: "firmar",
     herramientas: [
-      ...g(0, "colocar", "dibujar", "importar"),
+      ...g(0, "colocar", "dibujar", "importar", "iniciales"),
       ...g(1, "lugares"),
-      ...g(2, "quitarTodas"),
+      ...g(2, "deshacerFirmas", "rehacerFirmas", "quitarTodas"),
       { id: "guardarFirmado", grupo: 3, principal: true },
     ],
   },

@@ -331,6 +331,18 @@
         "nombre": "Import image",
         "ayuda": "Use a PNG or JPG image: scanned signature or stamp"
       },
+      "iniciales": {
+        "nombre": "Initials",
+        "ayuda": "Initials on every page: the same signature on all pages (or a range), in a corner"
+      },
+      "deshacerFirmas": {
+        "nombre": "Undo",
+        "ayuda": "Undo (⌘Z)"
+      },
+      "rehacerFirmas": {
+        "nombre": "Redo",
+        "ayuda": "Redo (⇧⌘Z)"
+      },
       "lugares": {
         "nombre": "Signature spots",
         "ayuda": "Show or hide the detected signature spots"
@@ -372,7 +384,7 @@
     "quitar": "Remove",
     "quitarFirma": "Remove this signature",
     "escalar": "Resize",
-    "colocada": "Signature “{nombre}” on page {pagina}. Arrow keys move it, ⌫ removes it.",
+    "colocada": "Signature “{nombre}” on page {pagina}. Arrow keys move it, R rotates it, ⌫ removes it.",
     "sufijo": "signed",
     "ninguna": "Place at least one signature before saving.",
     "avisoDigitalTitulo": "This PDF has digital signatures",
@@ -405,6 +417,29 @@
       "debajo": "Below"
     },
     "perderFirmas": "The signatures placed on this document have not been saved yet and will be lost when the file is replaced.",
-    "perderOrganizar": "The page changes in this document have not been saved yet and will be lost when the file is replaced."
+    "perderOrganizar": "The page changes in this document have not been saved yet and will be lost when the file is replaced.",
+    "giro": "Rotation",
+    "giroGrados": "Rotation in degrees (clockwise)",
+    "girarIzq": "Rotate 90° left (⇧R)",
+    "girarDer": "Rotate 90° right (R)",
+    "girarManija": "Drag to rotate (⇧: 15° steps)",
+    "iniciales": {
+      "titulo": "Initials on every page",
+      "ayuda": "The same signature or your initials on every page, at the same distance from a corner. Before saving you can move or remove any of them.",
+      "firma": "Signature or initials",
+      "paginas": "Pages",
+      "todas": "All ({total})",
+      "rango": "Only these pages",
+      "esquina": "Corner",
+      "esquinas": {
+        "abajoDerecha": "Bottom right",
+        "abajoIzquierda": "Bottom left",
+        "arribaDerecha": "Top right",
+        "arribaIzquierda": "Top left"
+      },
+      "anchoInvalido": "Enter a width between 5 and 200 mm.",
+      "resumen": "{n} signatures will be placed.",
+      "colocar": "Place"
+    }
   }
 }

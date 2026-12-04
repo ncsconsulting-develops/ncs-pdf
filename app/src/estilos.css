@@ -281,6 +281,21 @@ button.firma-quitar {
   background: #1f5fd6; border-color: #1f5fd6; color: #fff; line-height: 1;
 }
 .firma-escalar { position: absolute; right: -7px; bottom: -7px; width: 12px; height: 12px; background: #fff; border: 2px solid #1f5fd6; border-radius: 3px; cursor: nwse-resize; touch-action: none; }
+/* Manija de girar: un círculo arriba de la firma, unido por un trazo (gira con la firma). */
+.firma-girar {
+  position: absolute; left: 50%; top: -26px; width: 12px; height: 12px; margin-left: -6px; background: #fff; border: 2px solid #1f5fd6;
+  border-radius: 50%; cursor: grab; touch-action: none;
+}
+.firma-girar::after { content: ""; position: absolute; left: 3px; top: 10px; width: 2px; height: 12px; background: #1f5fd6; pointer-events: none; }
+.propiedades-giro { display: inline-flex; align-items: center; gap: 4px; }
+.propiedades-giro button { min-width: 0; padding: 2px 8px; }
+.iniciales-firmas { display: flex; flex-wrap: wrap; gap: 8px; }
+.dialogo label.iniciales-firma { position: relative; display: grid; place-items: center; width: 96px; height: 56px; padding: 4px; border: 2px solid var(--borde); border-radius: 8px; background: #fff; cursor: pointer; }
+.dialogo label.iniciales-firma:has(input:checked) { border-color: var(--acento); }
+.dialogo label.iniciales-firma:has(input:focus-visible) { outline: 2px solid var(--acento); outline-offset: 2px; }
+.iniciales-firma input { position: absolute; opacity: 0; pointer-events: none; }
+.iniciales-firma img { max-width: 100%; max-height: 100%; }
+.iniciales-fila { flex-direction: row; flex-wrap: wrap; gap: 16px; }
 .firma-fecha { position: absolute; white-space: nowrap; color: #000; font-family: Helvetica, Arial, sans-serif; pointer-events: none; }
 
 .panel-firmas { width: 240px; }

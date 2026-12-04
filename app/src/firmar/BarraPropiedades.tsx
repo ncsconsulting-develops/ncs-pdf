@@ -20,6 +20,42 @@ interface Props {
   onFecha: (si: boolean) => void;
   onFormato: (f: FormatoFecha) => void;
   onQuitar?: () => void;
+  /** Giro de la firma seleccionada, en grados (horario). */
+  rotacion?: number;
+  onGirar?: (grados: number) => void;
+}
+
+/** Campo de giro en grados: se aplica al confirmar (↩ o al salir), como el ancho. */
+function CampoGiro({ grados, onGirar }: { grados: number; onGirar: (g: number) => void }) {
+  const [texto, setTexto] = useState(String(grados));
+  useEffect(() => setTexto(String(grados)), [grados]);
+  const aplicar = () => {
+    const v = Number(texto.replace(",", "."));
+    if (texto.trim() !== "" && Number.isFinite(v) && v !== grados) onGirar(v);
+    else setTexto(String(grados));
+  };
+  return (
+    <span className="propiedades-giro" role="group" aria-label={t("firmar.giro")}>
+      {t("firmar.giro")}
+      <button type="button" onClick={() => onGirar(grados - 90)} title={t("firmar.girarIzq")} aria-label={t("firmar.girarIzq")}>
+        ↺
+      </button>
+      <input
+        type="number"
+        step={1}
+        value={texto}
+        className="campo-numero"
+        aria-label={t("firmar.giroGrados")}
+        onChange={(e) => setTexto(e.currentTarget.value)}
+        onKeyDown={(e) => e.key === "Enter" && aplicar()}
+        onBlur={aplicar}
+      />
+      °
+      <button type="button" onClick={() => onGirar(grados + 90)} title={t("firmar.girarDer")} aria-label={t("firmar.girarDer")}>
+        ↻
+      </button>
+    </span>
+  );
 }
 
 /** Barra de propiedades contextual de la firma: tamaño, fecha y formato de la fecha. */
@@ -53,6 +89,7 @@ export function BarraPropiedades(p: Props) {
         />
         {t("firmar.mm")}
       </label>
+      {p.onGirar && <CampoGiro grados={p.rotacion ?? 0} onGirar={p.onGirar} />}
       <label className="propiedades-casilla">
         <input type="checkbox" checked={p.fecha} onChange={(e) => p.onFecha(e.currentTarget.checked)} />
         {t("firmar.fecha")}

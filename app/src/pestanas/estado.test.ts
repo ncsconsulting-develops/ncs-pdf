@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import { borrar, desdeDocumento, seleccionar } from "../organizador/receta";
 import { cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Estado } from "./estado";
 import type { DocInfo } from "../api";
+import { vacio as firmarVacio } from "../firmar/estado";
 
 const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false, cifrado: false, firmas_digitales: false };
 
@@ -187,12 +188,12 @@ test("inicio muestra la pantalla de herramientas sin cerrar pestañas; activar v
 
 describe("firmar", () => {
   const lista = () => con({ tipo: "abrir", clave: "a", ruta: "/a.pdf" }, { tipo: "lista", clave: "a", id: 1, info });
-  const colocada = { clave: "c1", firma: "f1", pagina: 0, caja: { x: 1, y: 2, ancho: 30, alto: 10 }, fecha: false };
+  const colocada = { clave: "c1", firma: "f1", pagina: 0, caja: { x: 1, y: 2, ancho: 30, alto: 10 }, fecha: false, rotacion: 0 };
 
   test("entrar a firmar: modo firmar con las firmas vacías", () => {
     const e = reducir(lista(), { tipo: "firmar", clave: "a" });
     expect(e.pestanas[0].modo).toBe("firmar");
-    expect(e.pestanas[0].firmar).toEqual({ colocadas: [], seleccion: null });
+    expect(e.pestanas[0].firmar).toEqual(firmarVacio());
   });
 
   test("una pestaña que no está lista no entra a firmar", () => {
@@ -203,7 +204,7 @@ describe("firmar", () => {
   test("las firmas colocadas cuentan como cambios y se conservan al cambiar de pestaña de la cinta", () => {
     let e = reducir(lista(), { tipo: "firmar", clave: "a" });
     expect(conCambios(e.pestanas[0])).toBe(false);
-    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { colocadas: [colocada], seleccion: "c1" } });
+    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { ...firmarVacio(), colocadas: [colocada], seleccion: "c1" } });
     expect(conCambios(e.pestanas[0])).toBe(true);
     e = reducir(e, { tipo: "leer", clave: "a" });
     expect(e.pestanas[0].firmar?.colocadas).toHaveLength(1);
@@ -213,7 +214,7 @@ describe("firmar", () => {
 
   test("firmado y recargar vacían las firmas", () => {
     let e = reducir(lista(), { tipo: "firmar", clave: "a" });
-    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { colocadas: [colocada], seleccion: null } });
+    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { ...firmarVacio(), colocadas: [colocada] } });
     expect(reducir(e, { tipo: "firmado", clave: "a" }).pestanas[0].firmar?.colocadas).toEqual([]);
     const r = reducir(e, { tipo: "recargar", clave: "a" }).pestanas[0];
     expect(r.firmar).toBeNull();
@@ -222,7 +223,7 @@ describe("firmar", () => {
 
   test("guardar lo organizado no toca las firmas", () => {
     let e = reducir(lista(), { tipo: "firmar", clave: "a" });
-    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { colocadas: [colocada], seleccion: null } });
+    e = reducir(e, { tipo: "firmas", clave: "a", firmar: { ...firmarVacio(), colocadas: [colocada] } });
     e = reducir(e, { tipo: "organizar", clave: "a" });
     e = reducir(e, { tipo: "guardado", clave: "a" });
     expect(e.pestanas[0].firmar?.colocadas).toHaveLength(1);
@@ -235,6 +236,6 @@ test("cambios de cada tipo por separado (para no perder unos al guardar los otro
   e = reducir(e, { tipo: "receta", clave: "a", organizar: borrar(seleccionar(e.pestanas[0].organizar!, 0, "solo")) });
   e = reducir(e, { tipo: "firmar", clave: "a" });
   expect([cambiosOrganizar(e.pestanas[0]), cambiosFirmar(e.pestanas[0])]).toEqual([true, false]);
-  e = reducir(e, { tipo: "firmas", clave: "a", firmar: { colocadas: [{ clave: "c", firma: "f", pagina: 0, caja: { x: 0, y: 0, ancho: 1, alto: 1 }, fecha: false }], seleccion: null } });
+  e = reducir(e, { tipo: "firmas", clave: "a", firmar: { ...firmarVacio(), colocadas: [{ clave: "c", firma: "f", pagina: 0, caja: { x: 0, y: 0, ancho: 1, alto: 1 }, fecha: false, rotacion: 0 }] } });
   expect([cambiosOrganizar(e.pestanas[0]), cambiosFirmar(e.pestanas[0])]).toEqual([true, true]);
 });
