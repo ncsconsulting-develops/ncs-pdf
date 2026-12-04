@@ -254,3 +254,37 @@ test("preferencias: lo inválido vuelve al valor por defecto", () => {
   expect(p.tapa).toEqual({ color: [1, 2, 3], borrar: false });
   expect(leerPref(JSON.stringify({ estilo: { familia: "comic", tamano: -3 } })).estilo).toEqual(PREF_DEFECTO.estilo);
 });
+
+test("vaciar un cuadro que ya existía lo quita (no vuelve al texto viejo) y se deshace al texto anterior", () => {
+  let f = agregar(vacio(), texto("a", ""), { editar: true });
+  f = conTexto(f, "a", "hola");
+  f = terminarEdicion(f);
+  f = editarElemento(f, "a");
+  f = conTexto(f, "a", "");
+  f = terminarEdicion(f);
+  expect(f.elementos).toEqual([]);
+  f = deshacer(f);
+  expect(f.elementos.map((e) => e.tipo === "texto" && e.texto)).toEqual(["hola"]);
+});
+
+test("un párrafo reabierto que vuelve al texto original se quita; deshacer trae lo editado", () => {
+  let f = editarBloque(vacio(), bloque, "b1");
+  f = conTexto(f, "b1", "Otro");
+  f = terminarEdicion(f);
+  f = editarBloque(f, bloque, "b2");
+  f = conTexto(f, "b1", bloque.texto);
+  f = terminarEdicion(f);
+  expect(f.elementos).toEqual([]);
+  f = deshacer(f);
+  expect(f.elementos.map((e) => e.tipo === "bloque" && e.texto)).toEqual(["Otro"]);
+});
+
+test("paraGuardar no manda párrafos sin cambios (p. ej., después de deshacer)", () => {
+  let f = editarBloque(vacio(), bloque, "b1");
+  f = conTexto(f, "b1", "Otro");
+  f = terminarEdicion(f);
+  f = conEstilo(f, "b1", { tamano: 20 });
+  f = conTexto(f, "b1", bloque.texto);
+  f = conEstilo(f, "b1", { tamano: 11 });
+  expect(paraGuardar(f).bloques).toEqual([]);
+});

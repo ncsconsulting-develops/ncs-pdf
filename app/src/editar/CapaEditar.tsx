@@ -275,7 +275,7 @@ export function CapaEditar(p: Props) {
 
       <svg className="ed-marcas" width={p.tam.width * z} height={p.tam.height * z} viewBox={`0 0 ${p.tam.width} ${p.tam.height}`} aria-hidden="true">
         {marcas.map((e) => (
-          <DibujoMarca key={e.clave} m={e.marca} alTocar={(ev) => empezar(ev, e, "mover")} />
+          <DibujoMarca key={e.clave} m={e.marca} arrastre={arrastrable(e)} />
         ))}
         {dibujo && <VistaDibujo d={dibujo} pref={p.pref} />}
       </svg>

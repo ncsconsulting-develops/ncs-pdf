@@ -708,6 +708,7 @@
     "notaVacia": "Nota",
     "avisoFirmado": "Este PDF tiene firmas digitales: su contenido no se puede cambiar (las firmas dejarían de ser válidas). Puede agregar marcas; se guardarán en una actualización del archivo que conserva las firmas.",
     "avisoFirmadoSinMarcas": "Este PDF tiene firmas digitales y está certificado sin admitir cambios: no se puede editar ni agregarle marcas sin invalidar la certificación.",
+    "avisoFirmadoBreve": "Este PDF tiene firmas digitales: su contenido no se puede cambiar (las firmas dejarían de ser válidas).",
     "avisoRestringido": "El autor del PDF no permite modificar su contenido: no se puede escribir, editar ni tapar.",
     "avisoCertificado": "El PDF está certificado y su autor no permite agregarle marcas.",
     "avisoSinAnotar": "El autor del PDF no permite agregarle marcas (resaltados, dibujos o notas).",

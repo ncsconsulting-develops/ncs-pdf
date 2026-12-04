@@ -708,6 +708,7 @@
     "notaVacia": "Note",
     "avisoFirmado": "This PDF has digital signatures: its content cannot be changed (the signatures would become invalid). You can add markup; it will be saved in an update to the file that keeps the signatures.",
     "avisoFirmadoSinMarcas": "This PDF has digital signatures and is certified with no changes allowed: it cannot be edited or marked up without invalidating the certification.",
+    "avisoFirmadoBreve": "This PDF has digital signatures: its content cannot be changed (the signatures would become invalid).",
     "avisoRestringido": "The author of the PDF does not allow changing its content: you cannot write, edit or cover.",
     "avisoCertificado": "The PDF is certified and its author does not allow adding markup.",
     "avisoSinAnotar": "The author of the PDF does not allow adding markup (highlights, drawings or notes).",

@@ -1400,8 +1400,12 @@ export function App() {
         return;
       }
       if (!sel || e.metaKey || e.ctrlKey || e.altKey) return;
+      // ↩, ⌫ y flechas son de la página solo si el foco está en ella (no en un botón de la cinta o de la barra).
+      if (el && el !== document.body && !el.closest(".capa-editar, .visor")) return;
       if (e.key === "Backspace" || e.key === "Delete") {
         e.preventDefault();
+        // Mientras se escribe, ⌫ no borra el cuadro entero (el foco salió del área de texto).
+        if (f.editando) return;
         editarDe(p.clave, (x) => ed.quitar(x, sel.clave));
         return;
       }
@@ -1529,7 +1533,7 @@ export function App() {
       {activa?.estado === "lista" && activa.modo === "editar" && activa.editar && activa.info && (() => {
         const perm = ed.permisos(activa.info);
         const avisos = [
-          perm.contenido === "firmado" && t(perm.marcas ? "editar.avisoFirmadoSinMarcas" : "editar.avisoFirmado"),
+          perm.contenido === "firmado" && t(perm.marcas === "certificado" ? "editar.avisoFirmadoSinMarcas" : perm.marcas ? "editar.avisoFirmadoBreve" : "editar.avisoFirmado"),
           perm.contenido === "restringido" && t("editar.avisoRestringido"),
           perm.marcas === "certificado" && perm.contenido !== "firmado" && t("editar.avisoCertificado"),
           perm.marcas === "restringido" && t("editar.avisoSinAnotar"),

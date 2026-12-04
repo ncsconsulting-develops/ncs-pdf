@@ -112,7 +112,14 @@ export function terminarEdicion(f: Editar): Editar {
   if (!sinAporte(e)) return { ...f, editando: null, grupo: null };
   if (f.grupo === grupoEscribir(e.clave) && f.pasado.length) {
     const previo = f.pasado[f.pasado.length - 1];
-    return { ...f, elementos: previo, pasado: f.pasado.slice(0, -1), seleccion: valida(previo, f.seleccion === e.clave ? null : f.seleccion), editando: null, grupo: null };
+    const seleccion = f.seleccion === e.clave ? null : f.seleccion;
+    // Creado en este mismo paso: se vuelve a antes de crearlo, sin dejar rastro en el historial.
+    if (!previo.some((x) => x.clave === e.clave)) {
+      return { ...f, elementos: previo, pasado: f.pasado.slice(0, -1), seleccion: valida(previo, seleccion), editando: null, grupo: null };
+    }
+    // Ya existía (se reabrió y se vació o volvió al original): se quita; el paso de escribir ya guarda lo de antes.
+    const elementos = f.elementos.filter((x) => x.clave !== e.clave);
+    return { ...f, elementos, seleccion: valida(elementos, seleccion), editando: null, grupo: null };
   }
   return { ...quitar(f, e.clave), editando: null };
 }
@@ -447,6 +454,7 @@ export function paraGuardar(f: Editar): Ediciones {
       if (!e.texto.trim()) continue;
       ed.textos.push({ pagina: e.pagina, rect: { x0: e.x, y0: e.y, x1: e.x + e.ancho, y1: e.y + altoTexto(e.texto, e.estilo) }, texto: e.texto, estilo: e.estilo });
     } else if (e.tipo === "bloque") {
+      if (sinAporte(e)) continue;
       ed.bloques.push({ pagina: e.pagina, indice: e.bloque.indice, rect: e.bloque.rect, texto: e.texto, estilo: e.estilo });
     } else if (e.tipo === "tapa") {
       ed.tapas.push({ pagina: e.pagina, rect: e.rect, color: e.color, borrar: e.borrar });

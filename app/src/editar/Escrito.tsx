@@ -39,7 +39,7 @@ type Escribible = Extract<Elemento, { tipo: "texto" | "bloque" }>;
 function ubicacion(e: Escribible, zoom: number): { caja: CSSProperties; letra: CSSProperties } {
   const es: EstiloTexto = e.estilo;
   const L = interlineadoDe(es);
-  const familia = e.tipo === "bloque" ? familiaCss(es.familia, { fuente: e.bloque.fuente, familia: e.bloque.familia }) : familiaCss(es.familia);
+  const familia = e.tipo === "bloque" ? familiaCss(es.familia, { fuente: e.bloque.fuente, familia: e.bloque.familia, disponibles: e.bloque.disponibles }) : familiaCss(es.familia);
   const m = metricas(familia);
   const base = e.tipo === "bloque" ? (e.bloque.lineas[0]?.base ?? e.bloque.rect.y1) : primeraBase(e.y, es.tamano);
   const x = e.tipo === "bloque" ? e.bloque.rect.x0 : e.x;

@@ -18,10 +18,18 @@ export function puntaFlecha(a: Punto, b: Punto, grosor: number): string {
 const poligono = (q: Quad) => `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`;
 const altoQuad = (q: Quad) => Math.hypot(q[4] - q[0], q[5] - q[1]);
 
-/** Una marca. `alTocar`: empieza a seleccionarla o moverla (sin herramienta elegida). */
-export function DibujoMarca({ m, alTocar, vista }: { m: Marca; alTocar?: (e: EventoPuntero) => void; vista?: boolean }) {
+/** Manejadores para seleccionar y arrastrar (apretar, mover, soltar: la captura del puntero queda en la marca). */
+export interface Arrastrable {
+  onPointerDown: (e: EventoPuntero) => void;
+  onPointerMove: (e: EventoPuntero) => void;
+  onPointerUp: () => void;
+  onPointerCancel: () => void;
+}
+
+/** Una marca. `arrastre`: empieza a seleccionarla o moverla (sin herramienta elegida). */
+export function DibujoMarca({ m, arrastre, vista }: { m: Marca; arrastre?: Arrastrable; vista?: boolean }) {
   const color = aCss(m.color);
-  const toque = alTocar ? { onPointerDown: alTocar, className: "ed-marca" } : { className: "ed-marca-inerte" };
+  const toque = arrastre ? { ...arrastre, className: "ed-marca" } : { className: "ed-marca-inerte" };
   const opacidad = m.tipo === "nota" ? 1 : m.opacidad;
   switch (m.tipo) {
     case "resaltado":

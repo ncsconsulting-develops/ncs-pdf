@@ -68,3 +68,8 @@ test("colores: rgb ↔ #rrggbb", () => {
   expect(deHex("#FF0010")).toEqual([255, 0, 16]);
   expect(deHex("rojo")).toBeNull();
 });
+
+test("vista previa con letra Original que no sirve: la de respaldo, no el nombre de la del PDF", () => {
+  expect(familiaCss("original", { fuente: "Calibri", familia: "times", disponibles: null })).toMatch(/^"Times New Roman"/);
+  expect(familiaCss("original", { fuente: "Calibri", familia: "times", disponibles: "abc" })).toMatch(/^"Calibri"/);
+});

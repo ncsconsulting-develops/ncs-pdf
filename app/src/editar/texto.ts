@@ -66,10 +66,11 @@ const CSS: Record<Exclude<Familia, "original">, string> = {
  * Letra CSS de la vista previa. Con Original, primero la del PDF por su nombre (si el sistema la tiene) y después la
  * parecida que usaría el motor.
  */
-export function familiaCss(familia: Familia, original?: { fuente: string; familia: Familia }): string {
+export function familiaCss(familia: Familia, original?: { fuente: string; familia: Familia; disponibles?: string | null }): string {
   if (familia !== "original") return CSS[familia];
   const respaldo = CSS[original && original.familia !== "original" ? original.familia : "helvetica"];
-  const nombre = original ? nombreCss(original.fuente).replace(/["\\]/g, "") : "";
+  // Si la letra original no se puede reutilizar, el motor escribe con la de respaldo: la vista previa también.
+  const nombre = original && original.disponibles !== null ? nombreCss(original.fuente).replace(/["\\]/g, "") : "";
   return nombre ? `"${nombre}", ${respaldo}` : respaldo;
 }
 
