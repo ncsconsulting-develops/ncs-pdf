@@ -7,7 +7,7 @@ Mac Apple Silicon con macOS 27.2. Versión 0.1.0 (sin cambio de número). Fecha:
 | Punto | Resultado |
 |---|---|
 | Licencias de Rust (`cargo deny check`: licencias, advisories, bans y fuentes) y de npm | OK. Dependencias nuevas: `jpeg-encoder` 0.7.1 (codificador de JPG) y `flate2` (ya estaba en el árbol por otras; ahora directa del motor, para comprimir el ZIP del .docx). Se quitó el rasgo `docx-output` de `mupdf` (ya no se usa su escritor de Word). `jpeg-encoder` declara `(MIT OR Apache-2.0) AND IJG`: la IJG es permisiva y la FSF la lista como compatible con la GPL, así que se permite **solo para ese crate** con `[[licenses.exceptions]]` en `deny.toml`. `THIRD-PARTY-NOTICES.md` regenerado (576 de Rust, 6 de npm) y con la sección «Código del IJG» con el texto de la licencia y la frase que exige («este software se basa en parte en el trabajo del Independent JPEG Group»), que `scripts/avisos-terceros.mjs` toma de `scripts/LICENSE-IJG.txt` (copia del `LICENSE-IJG` del crate). LibreOffice (MPL-2.0) no se incluye ni se enlaza: se baja aparte y se invoca como programa |
-| Pruebas de Rust (motor, firma y app) | 327 OK y 12 ignoradas a propósito (rendimiento, muestras, la PKI para revisar a mano, `archivo_externo` de edición, la exploración local `zz_explorar`, `descarga_real` de LibreOffice y las dos `muestras_reales` de esta etapa). En la etapa 5 eran 269 OK: unas 58 nuevas, del motor (`convertir`: Word, texto, imágenes, imágenes a PDF y las ocho orientaciones EXIF, EXIF dañado, cancelar, contraseña y restricciones; el escritor de Word propio: texto completo, imágenes, estilos, saltos de página, OOXML bien formado y apertura en LibreOffice; `docx`) y de la app (`libreoffice`: ubicar, perfil, límite de tiempo, cancelar y matar los hijos, descarga con servidor local, SHA-256, firma; `convertir`: clasificar, el estado de una a la vez, HEIC; `heic`) |
+| Pruebas de Rust (motor, firma y app) | 330 OK y 12 ignoradas a propósito (rendimiento, muestras, la PKI para revisar a mano, `archivo_externo` de edición, la exploración local `zz_explorar`, `descarga_real` de LibreOffice y las dos `muestras_reales` de esta etapa). En la etapa 5 eran 269 OK: unas 61 nuevas, del motor (`convertir`: Word, texto, imágenes, imágenes a PDF y las ocho orientaciones EXIF, EXIF dañado, cancelar, contraseña y restricciones; el escritor de Word propio: texto completo, imágenes, estilos, saltos de página, OOXML bien formado, apertura en LibreOffice y un escaneo de 20 hojas; `docx`) y de la app (`libreoffice`: ubicar, perfil, límite de tiempo, cancelar y matar los hijos, descarga con servidor local, SHA-256, firma; `convertir`: clasificar, el estado de una a la vez, HEIC; `heic`) |
 | Pruebas de interfaz (vitest) | 200 OK en 25 archivos (eran 185). Nuevas: `convertir/archivos` (tipo de archivo, plan «a PDF», nombres de destino, porcentaje), mensajes de error de conversión, cinta, inicio y menú con la pestaña Convertir |
 | `.app` y `.dmg` (9,3 MB; era 9,5 MB con el escritor DOCX de MuPDF) con firma ad hoc; `codesign --verify --deep --strict` | OK |
 | Instalada en `/Applications/NCS PDF.app` (`ditto`; `codesign --verify --deep --strict` OK, binario idéntico al compilado) | OK, sin abrir la interfaz |
@@ -30,6 +30,7 @@ Las conversiones corren con dos pruebas **ignoradas** que usan el mismo código 
 | PDF (3 págs., con tablas y una imagen por página) → **texto** | 583 palabras; idénticas (normalizadas a NFC) a las de `pdftotext` del original; «ñandú» y los acentos intactos |
 | PDF → **PNG** y **JPG** (150 ppp) | `hoja-1.png`…`hoja-3.png` (1241 × 1754, A4) y `foto-1.jpg`…`foto-3.jpg` (JPEG baseline 1241 × 1754) |
 | PDF con imágenes → **Word** → LibreOffice → PDF | Con el escritor propio (Task 7): el .docx lleva las 3 imágenes (`word/media/imagen1…3.png`) y LibreOffice lo abre y lo vuelve a PDF en 1 s: 3 páginas, `qpdf --check` OK, `pdfimages` ve las 3 imágenes. Palabras de `pdftotext`: **583 de 583, idénticas y en el mismo orden** que el original (con el escritor de MuPDF eran 579 de 583: perdía «Sección 2» y «Sección 3», el texto que seguía a cada imagen, y las imágenes) |
+| **Escaneo** (prueba `word_escaneo_no_explota`: 20 hojas con una imagen de 2480 × 3508 px, A4 a 300 ppp, y un logo) → Word | .docx de 9,4 MB con 20 JPG de 1112 × 1573 px (200 ppp a su tamaño) y 20 PNG; 2,4 s; memoria máxima del proceso de prueba (`/usr/bin/time -l`) **70 MB**, contra 138 MB y un .docx de 22 MB todo en PNG a tamaño completo antes de la corrección (con un escaneo real, que comprime peor que el de la prueba, la diferencia es mayor) |
 | 3 imágenes (PNG, JPG, HEIC) → **PDF** | 3 páginas, en el orden dado; `qpdf --check` OK |
 | **HEIC** → PDF (con `sips`) | 1 página (300 × 200 pt), `qpdf --check` OK, 95 ms |
 | **JPG con EXIF girado** (200 × 300 px, orientación 6) → PDF | Página apaisada de 225 × 150 pt: salió derecha. `qpdf --check` OK |
@@ -54,13 +55,15 @@ requisito `anchor apple generic and certificate leaf[subject.OU] = "7P5S3ZLCN7"`
    después (enmienda del plan, Task 7) se **reemplazó por un escritor propio** en `crates/ncs-pdf-core/src/docx.rs`, a
    partir del texto estructurado de MuPDF (`to_text_page` con imágenes y espacios), el mismo que usan la búsqueda y la
    edición: un párrafo por bloque de texto, corridas con letra (sin prefijo de subconjunto ni sufijo de estilo),
-   tamaño, color, negrita y cursiva; cada imagen como PNG en línea con su tamaño en la página (CMYK o con alfa pasan a
-   RGB sobre blanco); salto de página entre páginas; hoja del tamaño de la primera página (A4, carta y oficio con su
-   medida exacta) y márgenes de ½ pulgada; título del PDF en `docProps/core.xml`; ZIP propio sin descriptores de datos.
+   tamaño, color, negrita y cursiva; cada imagen en línea con su tamaño en la página, dibujada por MuPDF directo a
+   lo sumo a 200 ppp de ese tamaño (nunca se agranda; CMYK o con transparencia quedan en RGB sobre blanco), en **JPG
+   calidad 85 si pasa de un megapíxel** (escaneos, fotos) y en PNG si es chica (logos, dibujos de línea); salto de página entre páginas; hoja del tamaño de la primera página (A4, carta y oficio con su
+   medida exacta) y márgenes de ½ pulgada; título del PDF en `docProps/core.xml`; ZIP propio sin descriptores de datos,
+   escrito directo al temporal (sin armar el archivo entero en memoria ni copiar las imágenes).
    Pruebas (fallaron antes con el escritor de MuPDF): `word_no_pierde_texto`, `word_lleva_las_imagenes`,
    `word_estilos`, `word_saltos_de_pagina`, `word_es_un_ooxml_bien_formado` (ZIP coherente y `xmllint` de cada parte),
-   `word_titulo_y_texto_raro` y `word_abre_en_libreoffice` (LibreOffice lo vuelve a PDF con todas las palabras), más
-   cinco unitarias de `docx.rs`. **No se pudo probar con Microsoft Word** (no está en esta Mac): va en la lista de abajo.
+   `word_titulo_y_texto_raro`, `word_abre_en_libreoffice` (LibreOffice lo vuelve a PDF con todas las palabras) y
+   `word_escaneo_no_explota`, más seis unitarias de `docx.rs`. **No se pudo probar con Microsoft Word** (no está en esta Mac): va en la lista de abajo.
 2. **Licencia IJG** de `jpeg-encoder` (arriba).
 
 ## Falta probar a mano
