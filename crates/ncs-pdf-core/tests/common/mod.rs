@@ -747,3 +747,37 @@ pub fn pdf_paginas_recursos(contenidos: &[&str], recursos: &str, w: f32, h: f32,
 
 /// Imagen de 2 × 2 píxeles CMYK (cian, magenta, amarillo, negro), sin comprimir.
 pub const IMAGEN_CMYK: &str = "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceCMYK /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 36 >>\nstream\nFF000000 00FF0000 0000FF00 000000FF>\nendstream";
+
+/// PDF A4 con una línea de texto por página y su `/Rotate` propio: `[("girada a 90", 90), ("girada a 270", 270)]`.
+pub fn pdf_paginas_giradas(paginas: &[(&str, i32)]) -> Vec<u8> {
+    let textos: Vec<&str> = paginas.iter().map(|(t, _)| *t).collect();
+    let mut objs = objetos_paginas(&textos, "");
+    for (i, (_, grados)) in paginas.iter().enumerate() {
+        // Objeto de la página i: 4 + 2i (índice 3 + 2i); termina en `>>`.
+        let pagina = &mut objs[3 + 2 * i];
+        pagina.truncate(pagina.len() - 2);
+        pagina.extend_from_slice(format!("/Rotate {grados} >>").as_bytes());
+    }
+    armar_pdf(&objs, 1, "")
+}
+
+/// Solicitud de una página con un formulario AcroForm: campos de texto «nombre» (con valor «María González») y
+/// «rut» (vacío), una casilla «acepta» y un campo de firma vacío «Firma solicitante» en [300 100 500 150].
+pub fn pdf_formulario() -> Vec<u8> {
+    let contenido = "BT /F1 18 Tf 72 780 Td (Solicitud de servicio) Tj ET \
+BT /F1 12 Tf 72 706 Td (Nombre:) Tj ET \
+BT /F1 12 Tf 72 666 Td (RUT:) Tj ET \
+BT /F1 12 Tf 92 626 Td (Acepto las condiciones) Tj ET \
+BT /F1 10 Tf 300 86 Td (Firma del solicitante) Tj ET";
+    pdf_una_pagina(
+        contenido,
+        "/Annots [6 0 R 7 0 R 8 0 R 9 0 R] ",
+        "/AcroForm << /Fields [6 0 R 7 0 R 8 0 R 9 0 R] /DR << /Font << /Helv 3 0 R >> >> /DA (/Helv 0 Tf 0 g) /NeedAppearances true >> ",
+        &[
+            "<< /FT /Tx /T (nombre) /Type /Annot /Subtype /Widget /Rect [140 700 450 722] /P 4 0 R /F 4 /DA (/Helv 11 Tf 0 g) /V (Mar\\355a Gonz\\341lez) /MK << /BC [0 0 0] >> >>",
+            "<< /FT /Tx /T (rut) /Type /Annot /Subtype /Widget /Rect [140 660 300 682] /P 4 0 R /F 4 /DA (/Helv 11 Tf 0 g) /MK << /BC [0 0 0] >> >>",
+            "<< /FT /Btn /T (acepta) /Type /Annot /Subtype /Widget /Rect [72 622 86 636] /P 4 0 R /F 4 /V /Off /AS /Off /MK << /BC [0 0 0] >> >>",
+            "<< /FT /Sig /T (Firma solicitante) /Type /Annot /Subtype /Widget /Rect [300 100 500 150] /P 4 0 R /F 4 /MK << /BC [0 0 0] >> >>",
+        ],
+    )
+}

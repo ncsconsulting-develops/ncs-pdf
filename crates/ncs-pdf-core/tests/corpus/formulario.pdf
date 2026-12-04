@@ -1,0 +1,49 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [6 0 R 7 0 R 8 0 R 9 0 R] /DR << /Font << /Helv 3 0 R >> >> /DA (/Helv 0 Tf 0 g) /NeedAppearances true >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [4 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R /Annots [6 0 R 7 0 R 8 0 R 9 0 R] >>
+endobj
+5 0 obj
+<< /Length 234 >>
+stream
+BT /F1 18 Tf 72 780 Td (Solicitud de servicio) Tj ET BT /F1 12 Tf 72 706 Td (Nombre:) Tj ET BT /F1 12 Tf 72 666 Td (RUT:) Tj ET BT /F1 12 Tf 92 626 Td (Acepto las condiciones) Tj ET BT /F1 10 Tf 300 86 Td (Firma del solicitante) Tj ET
+endstream
+endobj
+6 0 obj
+<< /FT /Tx /T (nombre) /Type /Annot /Subtype /Widget /Rect [140 700 450 722] /P 4 0 R /F 4 /DA (/Helv 11 Tf 0 g) /V (Mar\355a Gonz\341lez) /MK << /BC [0 0 0] >> >>
+endobj
+7 0 obj
+<< /FT /Tx /T (rut) /Type /Annot /Subtype /Widget /Rect [140 660 300 682] /P 4 0 R /F 4 /DA (/Helv 11 Tf 0 g) /MK << /BC [0 0 0] >> >>
+endobj
+8 0 obj
+<< /FT /Btn /T (acepta) /Type /Annot /Subtype /Widget /Rect [72 622 86 636] /P 4 0 R /F 4 /V /Off /AS /Off /MK << /BC [0 0 0] >> >>
+endobj
+9 0 obj
+<< /FT /Sig /T (Firma solicitante) /Type /Annot /Subtype /Widget /Rect [300 100 500 150] /P 4 0 R /F 4 /MK << /BC [0 0 0] >> >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000015 00000 n 
+0000000191 00000 n 
+0000000248 00000 n 
+0000000345 00000 n 
+0000000505 00000 n 
+0000000790 00000 n 
+0000000969 00000 n 
+0000001119 00000 n 
+0000001266 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R >>
+startxref
+1409
+%%EOF
