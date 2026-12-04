@@ -124,6 +124,8 @@ impl Doc {
         let pix = page.to_pixmap(&Matrix::new_scale(escala, escala), &Colorspace::device_rgb(), false, true)?;
         let mut png = Vec::new();
         pix.write_to(&mut png, ImageFormat::PNG)?;
+        // Al escribir, el Vec crece de a saltos: sin esto reserva hasta el doble y la caché ocupa más que su tope.
+        png.shrink_to_fit();
         Ok(RenderedPage { width: pix.width(), height: pix.height(), png })
     }
 
@@ -306,3 +308,24 @@ pub(crate) fn campos_de_firma(pdf: &PdfDocument) -> (bool, bool) {
 
 /// Tope de resultados de una búsqueda.
 pub(crate) const MAX_RESULTADOS: u32 = 1000;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// El PNG de una página no reserva de más: la caché lo cuenta por lo reservado (`cache::peso`).
+    #[test]
+    fn png_sin_memoria_de_sobra() {
+        let pdf = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n\
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n\
+4 0 obj<</Length 44>>stream\nBT /F1 24 Tf 72 720 Td (Hola mundo) Tj ET\nendstream endobj\n\
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n";
+        let dir = tempfile::tempdir().unwrap();
+        let ruta = dir.path().join("a.pdf");
+        std::fs::write(&ruta, pdf).unwrap();
+        let mut doc = Doc::abrir(&ruta).unwrap();
+        let p = doc.dibujar(0, 2.0).unwrap();
+        assert!(p.png.starts_with(b"\x89PNG"));
+        assert_eq!(p.png.capacity(), p.png.len());
+    }
+}
