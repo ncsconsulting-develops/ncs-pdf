@@ -454,3 +454,21 @@ pub fn pdf_varias_paginas(contenidos: &[&str]) -> Vec<u8> {
     }
     armar_pdf(&objs, 1, "")
 }
+
+/// PNG RGBA de `w`×`h`: la mitad izquierda negra opaca y la derecha transparente (para ver hacia dónde gira).
+pub fn png_mitad(w: u32, h: u32) -> Vec<u8> {
+    let mut datos = Vec::with_capacity((w * h * 4) as usize);
+    for _ in 0..h {
+        for x in 0..w {
+            datos.extend_from_slice(if x < w / 2 { &[0, 0, 0, 255] } else { &[255, 255, 255, 0] });
+        }
+    }
+    let mut salida = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut salida, w, h);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&datos).unwrap();
+    }
+    salida
+}

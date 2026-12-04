@@ -154,7 +154,7 @@ fn lugares_despues_de_firmar(bytes: &[u8], rects: &[ncs_pdf_core::RectPt]) -> (V
     let m = Engine::start();
     let id = m.open(&ruta).unwrap().id;
     let salida = d.path().join("contrato-firmado.pdf");
-    let estampas = rects.iter().map(|r| ncs_pdf_core::Estampa { pagina: 0, rect: *r, imagen: 0 }).collect();
+    let estampas = rects.iter().map(|r| ncs_pdf_core::Estampa { pagina: 0, rect: *r, imagen: 0, rotacion: 0.0 }).collect();
     let modo = m.estampar(id, vec![png_prueba(200, 80, 4)], estampas, vec![], salida.clone()).unwrap();
     let id2 = m.open(&salida).unwrap().id;
     (m.lugares_firma(id2).unwrap(), modo)
