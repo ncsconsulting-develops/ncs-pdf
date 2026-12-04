@@ -65,6 +65,7 @@ fn main() {
             firma_digital::certificado_p12,
             firma_digital::llavero_identidades,
             firma_digital::pkcs11_bibliotecas,
+            firma_digital::pkcs11_tokens,
             firma_digital::pkcs11_certificados,
             firma_digital::firmar_digital,
             firma_digital::verificar_firmas,

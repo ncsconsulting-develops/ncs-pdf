@@ -188,6 +188,8 @@ fn armar() -> Option<Pki> {
     emitir("rsa2048", rsa2048, "/C=CL/O=NCS Pruebas/serialNumber=11111111-1/CN=José Pérez Prueba", "inter", "hoja");
     emitir("rsa3072", rsa3072, "/C=CL/O=NCS Pruebas/CN=Ana Rojas Prueba", "inter", "hoja");
     emitir("ec256", ec256, "/C=CL/O=NCS Pruebas/CN=Luis Soto Prueba", "inter", "hoja");
+    emitir("revocado", rsa2048, "/C=CL/O=NCS Pruebas/CN=Certificado revocado", "inter", "hoja");
+    o(&["ca", "-config", "inter.cnf", "-cert", "inter.crt", "-keyfile", "inter.key", "-revoke", "revocado.crt", "-crl_reason", "keyCompromise"]);
     emitir("tsa", rsa2048, "/C=CL/O=NCS Pruebas/CN=TSA de prueba NCS", "inter", "tsa");
     emitir("ocsp", rsa2048, "/C=CL/O=NCS Pruebas/CN=OCSP de prueba NCS", "inter", "ocsp");
 
@@ -195,14 +197,14 @@ fn armar() -> Option<Pki> {
         o(&["ca", "-gencrl", "-config", &format!("{ca}.cnf"), "-cert", &format!("{ca}.crt"), "-keyfile", &format!("{ca}.key"), "-out", &format!("{ca}.crl.pem")]);
         o(&["crl", "-in", &format!("{ca}.crl.pem"), "-outform", "DER", "-out", &format!("{ca}.crl")]);
     }
-    for c in ["raiz", "inter", "rsa2048", "rsa3072", "ec256", "tsa", "ocsp"] {
+    for c in ["raiz", "inter", "rsa2048", "rsa3072", "ec256", "revocado", "tsa", "ocsp"] {
         o(&["x509", "-in", &format!("{c}.crt"), "-outform", "DER", "-out", &format!("{c}.der")]);
     }
     let cadena = [std::fs::read(dir.join("inter.crt")).ok()?, std::fs::read(dir.join("raiz.crt")).ok()?].concat();
     std::fs::write(dir.join("cadena.pem"), &cadena).ok()?;
     std::fs::write(dir.join("cadena-tsa.pem"), &cadena).ok()?;
     let pass = format!("pass:{CLAVE_P12}");
-    for h in ["rsa2048", "rsa3072", "ec256"] {
+    for h in ["rsa2048", "rsa3072", "ec256", "revocado"] {
         let (k, c) = (format!("{h}.key"), format!("{h}.crt"));
         o(&["pkcs12", "-export", "-inkey", &k, "-in", &c, "-certfile", "cadena.pem", "-name", h, "-out", &format!("{h}-aes.p12"), "-passout", &pass]);
         o(&[

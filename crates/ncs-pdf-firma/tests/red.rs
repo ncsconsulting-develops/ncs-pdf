@@ -6,7 +6,7 @@
 mod common;
 
 use ncs_pdf_firma::ltv::recolectar;
-use ncs_pdf_firma::red::{RedHttp, SinRed};
+use ncs_pdf_firma::red::{Red, RedHttp, SinRed};
 use ncs_pdf_firma::tsa::{hora, leer_token, sellar};
 use ncs_pdf_firma::ErrorFirma;
 
@@ -61,6 +61,44 @@ fn ltv_sin_respuesta_avisa() {
     assert!(!r.completa());
     assert_eq!(r.faltan.len(), 2);
     assert_eq!(r.certs.len(), 3);
+}
+
+/// Un intermediario que altera el último byte (la firma) de las respuestas OCSP y, si se pide, de las CRL.
+struct Alterada {
+    crl_tambien: bool,
+}
+impl ncs_pdf_firma::red::Red for Alterada {
+    fn post(&self, url: &str, tipo: &str, cuerpo: &[u8]) -> Result<Vec<u8>, ErrorFirma> {
+        let mut r = RedHttp::default().post(url, tipo, cuerpo)?;
+        if url.ends_with("/ocsp") {
+            let n = r.len() - 1;
+            r[n] ^= 0xFF;
+        }
+        Ok(r)
+    }
+    fn get(&self, url: &str) -> Result<Vec<u8>, ErrorFirma> {
+        let mut r = RedHttp::default().get(url)?;
+        if self.crl_tambien {
+            let n = r.len() - 1;
+            r[n] ^= 0xFF;
+        }
+        Ok(r)
+    }
+}
+
+#[test]
+fn ocsp_o_crl_alterados_no_se_aceptan() {
+    let Some(pki) = common::pki_o_saltear("alterados") else { return };
+    let cadena = vec![pki.cert("rsa2048"), pki.cert("inter"), pki.cert("raiz")];
+    // OCSP con la firma rota: se usa la CRL (válida) en su lugar.
+    let r = recolectar(&Alterada { crl_tambien: false }, &cadena);
+    assert!(r.completa(), "{:?}", r.faltan);
+    assert_eq!(r.ocsps.len(), 0);
+    assert_eq!(r.crls.len(), 2);
+    // Todo alterado: falta la información de los dos.
+    let r = recolectar(&Alterada { crl_tambien: true }, &cadena);
+    assert_eq!(r.faltan.len(), 2);
+    assert!(r.ocsps.is_empty() && r.crls.is_empty());
 }
 
 /// Deja la PKI de prueba en `~/ncs-build/ncs-pdf/muestras-etapa4/pki` y el servidor local andando un rato

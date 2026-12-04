@@ -14,7 +14,7 @@ export interface PaginaRef { doc: DocId; page: number; rotacion: number }
 export interface RectPt { x0: number; y0: number; x1: number; y1: number }
 export interface SearchHit { page: number; rects: RectPt[] }
 export interface OutlineItem { title: string; page: number | null; children: OutlineItem[] }
-export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Certificado" | "ImagenGrande" | "Internal";
+export type TipoError = "NotFound" | "NotAPdf" | "Corrupt" | "Locked" | "NoSuchDoc" | "PageOutOfRange" | "SinPaginas" | "Escritura" | "Certificado" | "CertificadoSoloCampos" | "ReservaChica" | "CampoFirma" | "ImagenGrande" | "Internal";
 export interface EngineError { tipo: TipoError; detalle?: unknown }
 
 export const abrirDocumento = (ruta: string) => invoke<OpenOutcome>("abrir_documento", { ruta });
@@ -37,7 +37,7 @@ export const existe = (ruta: string) => invoke<boolean>("existe", { ruta });
 export const archivosPendientes = () => invoke<string[]>("archivos_pendientes");
 
 /** Lugar donde parece que va una firma. `rect` en puntos de la página tal como se ve (como la búsqueda). */
-export interface LugarFirma { pagina: number; rect: RectPt; tipo: "campo" | "texto" | "linea"; etiqueta: string }
+export interface LugarFirma { pagina: number; rect: RectPt; tipo: "campo" | "texto" | "linea"; etiqueta: string; campo?: string | null }
 export interface FirmaGuardada { id: string; nombre: string; tipo: "dibujada" | "imagen"; ancho: number; alto: number }
 /** Una firma colocada: qué firma de la biblioteca, en qué página y dónde (puntos de vista). */
 export interface EstampaUi { pagina: number; rect: RectPt; firma: string }
@@ -80,7 +80,7 @@ export type AvisoFirma =
   | { tipo: "Revocado"; detalle: string[] };
 export interface ResultadoFirma { nivel: Nivel; avisos: AvisoFirma[]; firmante: InfoCertificado }
 export type TipoErrorFirma =
-  | "Contrasena" | "SinClave" | "Formato" | "Algoritmo" | "Cancelado" | "Pin" | "PinBloqueado" | "Dispositivo" | "Red"
+  | "Contrasena" | "SinClave" | "Formato" | "Algoritmo" | "Cancelado" | "Pin" | "PinBloqueado" | "Dispositivo" | "Revocado" | "Red"
   | "SelloInvalido" | "Motor" | "Interno";
 export interface ErrorFirma { tipo: TipoErrorFirma; detalle?: unknown }
 export interface EstadoFirma {
@@ -90,6 +90,7 @@ export interface EstadoFirma {
   hora_declarada: string | null;
   hora_sello: string | null;
   sello_valido: boolean | null;
+  sello_confiable: boolean | null;
   integridad: "intacta" | "alterada" | "ilegible";
   cubre_todo: boolean;
   firmas_despues: number;
@@ -108,7 +109,9 @@ export const firmaGuardarAjustes = (nuevos: AjustesFirma) => invoke<AjustesFirma
 export const certificadoP12 = (ruta: string, contrasena: string) => invoke<InfoCertificado>("certificado_p12", { ruta, contrasena });
 export const llaveroIdentidades = () => invoke<IdentidadLlavero[]>("llavero_identidades");
 export const pkcs11Bibliotecas = () => invoke<string[]>("pkcs11_bibliotecas");
-export const pkcs11Certificados = (modulo: string, pin: string) => invoke<CertToken[]>("pkcs11_certificados", { modulo, pin });
+export interface TokenP11 { ranura: number; nombre: string }
+export const pkcs11Tokens = (modulo: string) => invoke<TokenP11[]>("pkcs11_tokens", { modulo });
+export const pkcs11Certificados = (modulo: string, ranura: number, pin: string) => invoke<CertToken[]>("pkcs11_certificados", { modulo, ranura, pin });
 export const firmarDigital = (id: DocId, origen: Origen, campo: string | null, apariencia: AparienciaUi | null, destino: string) =>
   invoke<ResultadoFirma>("firmar_digital", { id, origen, campo, apariencia, destino });
 export const verificarFirmas = (id: DocId) => invoke<EstadoFirma[]>("verificar_firmas", { id });
@@ -118,6 +121,7 @@ export function mensajeErrorFirma(e: unknown, t: (clave: string, v?: Record<stri
   const err = (e && typeof e === "object" && "tipo" in e ? e : { tipo: "Interno", detalle: String(e) }) as ErrorFirma;
   if (err.tipo === "Motor") return mensajeError(comoError(err.detalle), t);
   const base = t(`errorFirma.${err.tipo}`);
+  if (err.tipo === "Revocado" && Array.isArray(err.detalle)) return t("errorFirma.Revocado", { nombres: err.detalle.join(", ") });
   const conDetalle = ["Formato", "Algoritmo", "Dispositivo", "Red", "SelloInvalido", "Interno"];
   return conDetalle.includes(err.tipo) && typeof err.detalle === "string" && err.detalle ? `${base} (${err.detalle})` : base;
 }

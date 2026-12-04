@@ -2,7 +2,7 @@
 // Copyright (C) 2026 NCS Developer
 import type { EstadoFirma } from "../api";
 import { t } from "../i18n";
-import { resumenEstado, type Resumen } from "./digital";
+import { resumenEstado, resumenGeneral } from "./digital";
 
 const fechaHora = (iso: string | null) => (iso ? iso.replace("T", " ").replace(/Z$/, " UTC") : "—");
 
@@ -12,7 +12,7 @@ function Firma({ e, onIrAPagina }: { e: EstadoFirma; onIrAPagina: (n: number) =>
   return (
     <li className={`firma-digital ${r}`}>
       <div className="firma-digital-cabecera">
-        <span className={`insignia ${r}`}>{t(`digital.${r}`)}</span>
+        <span className={`insignia ${r}`}>{t(r === "ilegible" ? "digital.ilegibleResumen" : `digital.${r}`)}</span>
         <strong>{nombre}</strong>
       </div>
       <ul className="firma-digital-detalle">
@@ -20,6 +20,7 @@ function Firma({ e, onIrAPagina }: { e: EstadoFirma; onIrAPagina: (n: number) =>
         {!e.sello_documento && <li>{t("digital.horaDeclarada")}: {fechaHora(e.hora_declarada)}</li>}
         {e.hora_sello && <li>{t("digital.horaSello")}: {fechaHora(e.hora_sello)}</li>}
         {e.sello_valido === false && <li className="mal">{t("digital.selloInvalido")}</li>}
+        {e.sello_valido && e.sello_confiable === false && <li className="regular">{t("digital.selloNoConfiable")}</li>}
         <li className={e.integridad === "intacta" ? "" : "mal"}>{t(`digital.${e.integridad}`)}</li>
         {e.cubre_todo && <li>{t("digital.cubreTodo")}</li>}
         {e.firmas_despues > 0 && <li>{t("digital.firmasDespues", { n: e.firmas_despues })}</li>}
@@ -40,7 +41,7 @@ function Firma({ e, onIrAPagina }: { e: EstadoFirma; onIrAPagina: (n: number) =>
 }
 
 /** Panel con las firmas digitales del documento y su estado. */
-export function PanelFirmasDigitales({ estados, onCerrar, onIrAPagina }: { estados: EstadoFirma[] | null; onCerrar: () => void; onIrAPagina: (n: number) => void }) {
+export function PanelFirmasDigitales({ estados, onCerrar, onIrAPagina }: { estados: EstadoFirma[] | "error" | null; onCerrar: () => void; onIrAPagina: (n: number) => void }) {
   return (
     <aside className="panel-digital" aria-labelledby="panel-digital-titulo">
       <div className="panel-firmas-cabecera panel-digital-cabecera">
@@ -49,10 +50,11 @@ export function PanelFirmasDigitales({ estados, onCerrar, onIrAPagina }: { estad
       </div>
       <div className="panel-firmas-cuerpo">
         {estados === null && <p className="tenue" role="status">{t("digital.verificando")}</p>}
-        {estados?.length === 0 && <p className="tenue">{t("digital.panelVacio")}</p>}
-        {!!estados?.length && (
+        {estados === "error" && <p className="aviso-error" role="alert">{t("digital.errorVerificar")}</p>}
+        {Array.isArray(estados) && estados.length === 0 && <p className="tenue">{t("digital.panelVacio")}</p>}
+        {Array.isArray(estados) && estados.length > 0 && (
           <ul className="firmas-digitales">
-            {estados.map((e) => <Firma key={e.campo} e={e} onIrAPagina={onIrAPagina} />)}
+            {estados.map((e, i) => <Firma key={`${i}-${e.campo}`} e={e} onIrAPagina={onIrAPagina} />)}
           </ul>
         )}
         <p className="tenue nota">{t("digital.adobe")}</p>
@@ -61,20 +63,16 @@ export function PanelFirmasDigitales({ estados, onCerrar, onIrAPagina }: { estad
   );
 }
 
-/** Resumen de todas las firmas: la peor de ellas. */
-export function resumenGeneral(estados: EstadoFirma[]): Resumen {
-  const rs = estados.map(resumenEstado);
-  return rs.includes("invalida") ? "invalida" : rs.includes("advertencia") ? "advertencia" : "valida";
-}
-
 /** Banda que avisa que el documento abierto está firmado digitalmente. */
-export function AvisoFirmado({ estados, onVer }: { estados: EstadoFirma[] | null; onVer: () => void }) {
-  const r = estados?.length ? resumenGeneral(estados) : null;
-  const texto = { valida: "digital.bandaValidas", advertencia: "digital.bandaAdvertencia", invalida: "digital.bandaInvalida" };
+export function AvisoFirmado({ estados, onVer }: { estados: EstadoFirma[] | "error" | null; onVer: () => void }) {
+  const lista = Array.isArray(estados) ? estados : null;
+  const r = lista?.length ? resumenGeneral(lista) : null;
+  const texto = { valida: "digital.bandaValidas", advertencia: "digital.bandaAdvertencia", ilegible: "digital.bandaIlegible", invalida: "digital.bandaInvalida" };
+  const estado = estados === "error" ? t("digital.errorVerificar") : r ? t(texto[r]) : t("digital.verificando");
   return (
     <div className={`aviso-firmar aviso-firmado ${r ?? ""}`} role="status">
       <span>
-        {t("digital.banda", { n: estados?.length ?? 1 })} {r ? t(texto[r]) : t("digital.verificando")}
+        {t("digital.banda", { n: lista?.length || 1 })} {estado}
       </span>
       <button onClick={onVer}>{t("digital.verFirmas")}</button>
     </div>

@@ -23,6 +23,8 @@ pub enum ErrorFirma {
     PinBloqueado,
     #[error("error del dispositivo: {0}")]
     Dispositivo(String),
+    #[error("el certificado está revocado: {0:?}")]
+    Revocado(Vec<String>),
     #[error("error de red: {0}")]
     Red(String),
     #[error("el sello de tiempo no es válido: {0}")]

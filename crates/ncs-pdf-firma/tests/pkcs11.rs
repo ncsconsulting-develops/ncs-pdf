@@ -5,7 +5,7 @@
 
 mod common;
 
-use ncs_pdf_firma::pkcs11::{certificados, TokenPkcs11};
+use ncs_pdf_firma::pkcs11::{certificados, tokens, TokenPkcs11};
 use ncs_pdf_firma::{cms, ErrorFirma, Firmante};
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
@@ -82,7 +82,10 @@ fn softhsm_firma() {
         return;
     };
     let pin = Zeroizing::new(PIN.to_string());
-    let certs = certificados(&lib, &pin).unwrap();
+    let ts = tokens(&lib).unwrap();
+    assert_eq!(ts.len(), 1, "{ts:?}");
+    assert_eq!(ts[0].nombre, "NCS prueba");
+    let certs = certificados(&lib, ts[0].ranura, &pin).unwrap();
     assert_eq!(certs.len(), 2, "{certs:?}");
     for (hoja, id) in [("rsa2048", "a1b2"), ("ec256", "c3d4")] {
         let c = certs.iter().find(|c| c.id == id).unwrap();
@@ -102,12 +105,13 @@ fn pin_erroneo_es_error_pin() {
     let _g = UNO_A_LA_VEZ.lock().unwrap_or_else(|e| e.into_inner());
     let Some(pki) = common::pki_o_saltear("softhsm_pin") else { return };
     let Some(lib) = token(pki) else { return };
-    let r = certificados(&lib, &Zeroizing::new("000000".into()));
+    let ranura = tokens(&lib).unwrap()[0].ranura;
+    let r = certificados(&lib, ranura, &Zeroizing::new("000000".into()));
     assert_eq!(r.err(), Some(ErrorFirma::Pin));
 }
 
 #[test]
 fn biblioteca_inexistente_es_error_claro() {
-    let r = certificados(std::path::Path::new("/no/existe.dylib"), &Zeroizing::new(PIN.into()));
+    let r = tokens(std::path::Path::new("/no/existe.dylib"));
     assert!(matches!(r, Err(ErrorFirma::Dispositivo(_))));
 }

@@ -124,7 +124,7 @@ export function App() {
   const [firmandoDigital, setFirmandoDigital] = useState<string | null>(null);
   const [panelDigital, setPanelDigital] = useState(false);
   /** Estado de las firmas digitales de cada documento abierto (se comprueban una vez, sin red). */
-  const [verificaciones, setVerificaciones] = useState<Record<api.DocId, api.EstadoFirma[]>>({});
+  const [verificaciones, setVerificaciones] = useState<Record<api.DocId, api.EstadoFirma[] | "error">>({});
   /** Lugar elegido cuando todavía no había firmas: se firma ahí apenas se guarde la primera. */
   const lugarPendiente = useRef<{ clave: string; lugar: api.LugarFirma } | null>(null);
   useEffect(() => {
@@ -652,6 +652,7 @@ export function App() {
       } catch (e) {
         const err = e as api.ErrorFirma;
         if (err?.tipo === "Motor" && api.comoError(err.detalle).tipo === "Certificado") return t("digital.certificadoDocumento");
+        if (err?.tipo === "Motor" && api.comoError(err.detalle).tipo === "CertificadoSoloCampos") return t("errores.CertificadoSoloCampos");
         return api.mensajeErrorFirma(e, t);
       }
       if (apariencia && colocada) firmasDe(clave, (f) => firmas.quitar(f, colocada));
@@ -682,7 +683,7 @@ export function App() {
     api
       .verificarFirmas(idVerif)
       .then((e) => vivo && setVerificaciones((v) => ({ ...v, [idVerif]: e })))
-      .catch(() => vivo && setVerificaciones((v) => ({ ...v, [idVerif]: [] })));
+      .catch(() => vivo && setVerificaciones((v) => ({ ...v, [idVerif]: "error" })));
     return () => {
       vivo = false;
     };

@@ -48,7 +48,10 @@
     "SinPaginas": "There are no pages to save.",
     "Escritura": "Could not write the file. Check that the folder exists and that you have permission.",
     "Certificado": "The PDF is certified and its author does not allow adding visual signatures: the certification would become invalid.",
-    "ImagenGrande": "The image is too large. Use one under 50 megapixels."
+    "ImagenGrande": "The image is too large. Use one under 50 megapixels.",
+    "CertificadoSoloCampos": "The PDF is certified and its author only allows signing in its existing signature fields. Place the signature on one of them.",
+    "ReservaChica": "The signature did not fit in the space reserved in the file.",
+    "CampoFirma": "That empty signature field was not found in the document."
   },
   "lateral": {
     "miniaturas": "Pages",
@@ -500,7 +503,14 @@
     "nivel": "PAdES level: {nivel}",
     "noPades": "{tipo} signature (not PAdES).",
     "pagina": "On page {n}",
-    "adobe": "The final test of validity is Adobe Acrobat Reader: the green check depends on the certificate issuer being on Adobe's trust list."
+    "adobe": "The final test of validity is Adobe Acrobat Reader: the green check depends on the certificate issuer being on Adobe's trust list.",
+    "ilegibleResumen": "Could not be checked",
+    "bandaIlegible": "Some signatures could not be read (damaged or unsupported format).",
+    "selloNoConfiable": "The timestamp authority is not trusted on this Mac: its time was not used to validate the certificate.",
+    "errorVerificar": "The signatures of this document could not be checked.",
+    "token": "Token",
+    "buscarTokens": "Find connected tokens",
+    "tokensNinguno": "No tokens are connected with that library. Plug in the token and search again."
   },
   "errorFirma": {
     "Contrasena": "The password is not correct.",
@@ -514,6 +524,7 @@
     "Red": "Could not connect",
     "SelloInvalido": "The timestamp is not valid",
     "Motor": "Document error",
-    "Interno": "Internal error"
+    "Interno": "Internal error",
+    "Revocado": "The certificate is revoked ({nombres}): the document was not signed."
   }
 }

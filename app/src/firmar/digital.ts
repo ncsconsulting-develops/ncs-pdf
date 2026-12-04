@@ -39,16 +39,25 @@ export function campoDeColocada(c: { pagina: number; caja: Caja }, lugares: Luga
   const cx = c.caja.x + c.caja.ancho / 2;
   const cy = c.caja.y + c.caja.alto / 2;
   const l = lugares.find((l) => l.tipo === "campo" && l.pagina === c.pagina && cx >= l.rect.x0 && cx <= l.rect.x1 && cy >= l.rect.y0 && cy <= l.rect.y1);
-  return l?.etiqueta ?? null;
+  return l ? (l.campo ?? l.etiqueta) : null;
 }
 
-export type Resumen = "valida" | "advertencia" | "invalida";
+export type Resumen = "valida" | "advertencia" | "ilegible" | "invalida";
 
-/** Válida: intacta, de confianza y sin cambios después (salvo otras firmas o datos de validación). */
+/** Válida: intacta, de confianza y sin cambios después (salvo otras firmas o datos de validación). Ilegible: no se
+ * pudo leer (no quiere decir que el documento haya cambiado). */
 export function resumenEstado(e: EstadoFirma): Resumen {
-  if (e.integridad !== "intacta") return "invalida";
-  if (e.confianza.estado !== "confiable" || e.otros_cambios_despues > 0 || e.sello_valido === false) return "advertencia";
+  if (e.integridad === "alterada") return "invalida";
+  if (e.integridad === "ilegible") return "ilegible";
+  if (e.confianza.estado !== "confiable" || e.otros_cambios_despues > 0 || e.sello_valido === false || e.sello_confiable === false) return "advertencia";
   return "valida";
+}
+
+/** Resumen de todas las firmas: la peor de ellas. */
+export function resumenGeneral(estados: EstadoFirma[]): Resumen {
+  const orden: Resumen[] = ["invalida", "ilegible", "advertencia"];
+  const rs = estados.map(resumenEstado);
+  return orden.find((r) => rs.includes(r)) ?? "valida";
 }
 
 export type RedFirma = "ninguna" | "tsa" | "tsaLtv" | "ltv";

@@ -71,7 +71,7 @@ pub fn recolectar(red: &dyn Red, cadena: &[Vec<u8>]) -> Revocacion {
             }
             Err(_) => {}
         }
-        match crl(red, c) {
+        match crl(red, c, emisor) {
             Ok((lista, revocado)) => {
                 if !r.crls.contains(&lista) {
                     r.crls.push(lista);
@@ -140,7 +140,7 @@ fn ocsp(red: &dyn Red, c: &Certificate, emisor: &Certificate) -> Result<(Vec<u8>
     let mut ultimo = ErrorFirma::Red("sin dirección OCSP".into());
     for url in urls_aia(c) {
         match red.post(&url, "application/ocsp-request", &cuerpo) {
-            Ok(resp) => match leer_ocsp(&resp, &id) {
+            Ok(resp) => match leer_ocsp(&resp, &id, emisor) {
                 Ok((revocado, certs)) => return Ok((resp, revocado, certs)),
                 Err(e) => ultimo = e,
             },
@@ -150,8 +150,32 @@ fn ocsp(red: &dyn Red, c: &Certificate, emisor: &Certificate) -> Result<(Vec<u8>
     Err(ultimo)
 }
 
-/// Comprueba una respuesta OCSP: estado exitoso, respuesta básica con nuestro certificado.
-fn leer_ocsp(der: &[u8], id: &CertId) -> Result<(bool, Vec<Vec<u8>>), ErrorFirma> {
+/// Segundos UNIX de ahora.
+fn ahora() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// Tolerancia de reloj entre este equipo y los servidores.
+const TOLERANCIA: i64 = 300;
+
+fn unix(t: &x509_cert::time::Time) -> i64 {
+    t.to_unix_duration().as_secs() as i64
+}
+
+const OID_OCSP_SIGNING: der::oid::ObjectIdentifier = der::oid::ObjectIdentifier::new_unwrap("1.3.6.1.5.5.7.3.9");
+
+/// ¿`c` está firmado por la clave de `emisor`?
+fn firmado_por(c: &[u8], emisor: &[u8]) -> bool {
+    let Ok(cert) = Certificate::from_der(c) else { return false };
+    let Some(tbs) = crate::der_crudo::primero(c) else { return false };
+    let Some(firma) = cert.signature.as_bytes() else { return false };
+    crate::verificar::firma_x509_valida(emisor, cert.signature_algorithm.oid, tbs, firma)
+}
+
+/// Comprueba una respuesta OCSP: estado exitoso, respuesta básica con nuestro certificado, firmada por el emisor o
+/// por un respondedor delegado (emitido por el emisor, con uso «OCSPSigning») y vigente. Sin esto, alguien en el
+/// medio (OCSP suele ir por http) podría inventar el estado del certificado.
+fn leer_ocsp(der: &[u8], id: &CertId, emisor: &Certificate) -> Result<(bool, Vec<Vec<u8>>), ErrorFirma> {
     let r = OcspResponse::from_der(der)?;
     if r.response_status != OcspResponseStatus::Successful {
         return Err(ErrorFirma::Red(format!("OCSP: {:?}", r.response_status)));
@@ -160,13 +184,52 @@ fn leer_ocsp(der: &[u8], id: &CertId) -> Result<(bool, Vec<Vec<u8>>), ErrorFirma
     if bytes.response_type != OID_OCSP_BASIC {
         return Err(ErrorFirma::Red("OCSP de tipo desconocido".into()));
     }
-    let basica = BasicOcspResponse::from_der(bytes.response.as_bytes())?;
+    let crudo = bytes.response.as_bytes();
+    let basica = BasicOcspResponse::from_der(crudo)?;
+    let emisor_der = emisor.to_der()?;
+    let es_el = |c: &Certificate| match &basica.tbs_response_data.responder_id {
+        x509_ocsp::ResponderId::ByName(n) => *n == c.tbs_certificate.subject,
+        x509_ocsp::ResponderId::ByKey(k) => {
+            k.as_bytes() == Sha1::digest(c.tbs_certificate.subject_public_key_info.subject_public_key.raw_bytes()).as_slice()
+        }
+    };
+    let firmante: Vec<u8> = if es_el(emisor) {
+        emisor_der.clone()
+    } else {
+        let delegado = basica
+            .certs
+            .as_ref()
+            .and_then(|cs| cs.iter().find(|c| es_el(c)))
+            .ok_or_else(|| ErrorFirma::Red("OCSP: no se sabe quién firmó la respuesta".into()))?;
+        let d = delegado.to_der()?;
+        let eku = delegado
+            .tbs_certificate
+            .get::<x509_cert::ext::pkix::ExtendedKeyUsage>()
+            .ok()
+            .flatten()
+            .is_some_and(|(_, e)| e.0.contains(&OID_OCSP_SIGNING));
+        if delegado.tbs_certificate.issuer != emisor.tbs_certificate.subject || !eku || !firmado_por(&d, &emisor_der) {
+            return Err(ErrorFirma::Red("OCSP: el respondedor no está autorizado por el emisor".into()));
+        }
+        d
+    };
+    let tbs = crate::der_crudo::primero(crudo).ok_or_else(|| ErrorFirma::Red("OCSP ilegible".into()))?;
+    let firma = basica.signature.as_bytes().unwrap_or_default();
+    if !crate::verificar::firma_x509_valida(&firmante, basica.signature_algorithm.oid, tbs, firma) {
+        return Err(ErrorFirma::Red("OCSP: la firma de la respuesta no es válida".into()));
+    }
     let una = basica
         .tbs_response_data
         .responses
         .iter()
         .find(|s| s.cert_id.serial_number == id.serial_number && s.cert_id.issuer_key_hash == id.issuer_key_hash)
         .ok_or_else(|| ErrorFirma::Red("OCSP no responde por el certificado".into()))?;
+    let t = ahora();
+    if una.this_update.0.to_unix_duration().as_secs() as i64 > t + TOLERANCIA
+        || una.next_update.as_ref().is_some_and(|n| (n.0.to_unix_duration().as_secs() as i64) < t - TOLERANCIA)
+    {
+        return Err(ErrorFirma::Red("OCSP: la respuesta no está vigente".into()));
+    }
     let revocado = match &una.cert_status {
         CertStatus::Good(_) => false,
         CertStatus::Revoked(_) => true,
@@ -176,13 +239,29 @@ fn leer_ocsp(der: &[u8], id: &CertId) -> Result<(bool, Vec<Vec<u8>>), ErrorFirma
     Ok((revocado, certs))
 }
 
-/// Baja la CRL de `c` y dice si está revocado.
-fn crl(red: &dyn Red, c: &Certificate) -> Result<(Vec<u8>, bool), ErrorFirma> {
+/// Baja la CRL de `c` y dice si está revocado. La CRL tiene que ser del emisor, estar firmada por él y vigente.
+fn crl(red: &dyn Red, c: &Certificate, emisor: &Certificate) -> Result<(Vec<u8>, bool), ErrorFirma> {
+    let emisor_der = emisor.to_der()?;
     let mut ultimo = ErrorFirma::Red("sin dirección de CRL".into());
     for url in urls_crl(c) {
         match red.get(&url) {
             Ok(d) => match x509_cert::crl::CertificateList::from_der(&d) {
                 Ok(lista) => {
+                    let tbs = crate::der_crudo::primero(&d).unwrap_or_default();
+                    let firma = lista.signature.as_bytes().unwrap_or_default();
+                    let t = ahora();
+                    if lista.tbs_cert_list.issuer != emisor.tbs_certificate.subject
+                        || !crate::verificar::firma_x509_valida(&emisor_der, lista.signature_algorithm.oid, tbs, firma)
+                    {
+                        ultimo = ErrorFirma::Red("CRL: no está firmada por el emisor".into());
+                        continue;
+                    }
+                    if unix(&lista.tbs_cert_list.this_update) > t + TOLERANCIA
+                        || lista.tbs_cert_list.next_update.as_ref().is_some_and(|n| unix(n) < t - TOLERANCIA)
+                    {
+                        ultimo = ErrorFirma::Red("CRL: no está vigente".into());
+                        continue;
+                    }
                     let revocado = lista
                         .tbs_cert_list
                         .revoked_certificates

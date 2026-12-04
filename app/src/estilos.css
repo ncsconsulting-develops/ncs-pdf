@@ -359,3 +359,5 @@ button.biblioteca-firma { width: 100%; padding: 0; border: none; background: tra
 .enlace { background: none; border: none; padding: 0; color: var(--foco); text-decoration: underline; cursor: pointer; font: inherit; }
 .dialogo-digital label.casilla input { min-height: 0; }
 .dialogo-digital fieldset.opciones { gap: 2px; }
+.aviso-firmado.ilegible { background: color-mix(in srgb, #d99a1e 18%, var(--panel)); }
+.insignia.ilegible { background: #5d6475; }

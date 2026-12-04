@@ -34,7 +34,7 @@ pub enum Aviso {
     LtvSinSello,
     /// No se consiguió la revocación de estos certificados.
     LtvIncompleto(Vec<String>),
-    /// La revocación dice que estos certificados están revocados.
+    /// La revocación dice que estos certificados de la TSA están revocados (si es el del firmante, no se firma).
     Revocado(Vec<String>),
 }
 
@@ -79,7 +79,7 @@ fn ahora() -> u64 {
 /// Bytes reservados para el CMS: certificados, la firma y, con sello, el token de la TSA (con su cadena).
 fn reserva_inicial(f: &dyn Firmante, con_sello: bool) -> usize {
     let certs: usize = f.certificado().len() + f.cadena().iter().map(|c| c.len()).sum::<usize>();
-    4096 + certs + 1024 + if con_sello { 16384 } else { 0 }
+    4096 + certs + 1024 + if con_sello { 32768 } else { 0 }
 }
 
 /// Firma el documento abierto `id`. No escribe nada en disco: devuelve los bytes.
@@ -129,6 +129,10 @@ pub fn firmar_documento(motor: &Engine, id: DocId, f: &mut dyn Firmante, red: &d
         let mut cadena = vec![f.certificado().to_vec()];
         cadena.extend(f.cadena().iter().cloned());
         let mut rev = recolectar(red, &cadena);
+        // Un certificado del firmante revocado: no se escribe nada (la firma no valdría).
+        if !rev.revocados.is_empty() {
+            return Err(ErrorFirma::Revocado(rev.revocados));
+        }
         if let Some(t) = &token
             && let Ok(l) = cms::leer(t)
             && let Some(tsa_cert) = &l.firmante

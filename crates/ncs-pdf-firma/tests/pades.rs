@@ -282,3 +282,11 @@ fn bytes_agregados_sin_eof_son_un_cambio() {
     assert!(!e.cubre_todo);
     assert_eq!(e.otros_cambios_despues, 1);
 }
+
+#[test]
+fn certificado_revocado_no_se_firma() {
+    let Some(pki) = common::pki_o_saltear("revocado") else { return };
+    let (m, id, _d) = abrir(&common::pdf_simple("Contrato", false), None);
+    let r = firmar_documento(&m, id, &mut p12(pki, "revocado"), &RedHttp::default(), opciones(Some(pki.url("tsa")), true));
+    assert!(matches!(r, Err(ErrorFirma::Revocado(_))), "{:?}", r.map(|x| x.nivel));
+}

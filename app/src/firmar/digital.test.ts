@@ -2,7 +2,7 @@
 // Copyright (C) 2026 NCS Developer
 import { expect, test } from "vitest";
 import type { EstadoFirma, LugarFirma } from "../api";
-import { campoDeColocada, fechaFirma, lineasApariencia, rectApariencia, redDeAjustes, resumenEstado } from "./digital";
+import { campoDeColocada, fechaFirma, lineasApariencia, rectApariencia, redDeAjustes, resumenEstado, resumenGeneral } from "./digital";
 
 const A4 = { width: 595, height: 842 };
 
@@ -27,16 +27,16 @@ test("líneas de la apariencia: firmante y fecha con zona horaria", () => {
 
 test("una firma colocada sobre un campo de firma vacío usa ese campo", () => {
   const lugares: LugarFirma[] = [
-    { pagina: 0, rect: { x0: 300, y0: 692, x1: 500, y1: 742 }, tipo: "campo", etiqueta: "Firma cliente" },
+    { pagina: 0, rect: { x0: 300, y0: 692, x1: 500, y1: 742 }, tipo: "campo", etiqueta: "Firma cliente", campo: "form1[0].Firma cliente" },
     { pagina: 0, rect: { x0: 50, y0: 100, x1: 200, y1: 150 }, tipo: "linea", etiqueta: "Firma" },
   ];
-  expect(campoDeColocada({ pagina: 0, caja: { x: 320, y: 700, ancho: 120, alto: 30 } }, lugares)).toBe("Firma cliente");
+  expect(campoDeColocada({ pagina: 0, caja: { x: 320, y: 700, ancho: 120, alto: 30 } }, lugares)).toBe("form1[0].Firma cliente");
   expect(campoDeColocada({ pagina: 1, caja: { x: 320, y: 700, ancho: 120, alto: 30 } }, lugares)).toBeNull();
   expect(campoDeColocada({ pagina: 0, caja: { x: 60, y: 110, ancho: 100, alto: 30 } }, lugares)).toBeNull();
 });
 
 const base: EstadoFirma = {
-  campo: "Firma 1", firmante: null, nombre_declarado: null, hora_declarada: null, hora_sello: null, sello_valido: null,
+  campo: "Firma 1", firmante: null, nombre_declarado: null, hora_declarada: null, hora_sello: null, sello_valido: null, sello_confiable: null,
   integridad: "intacta", cubre_todo: true, firmas_despues: 0, validacion_despues: 0, otros_cambios_despues: 0,
   confianza: { estado: "confiable" }, nivel: "B-B", sub_filter: "ETSI.CAdES.detached", pagina: null, visible: false, sello_documento: false,
 };
@@ -48,7 +48,8 @@ test("resumen del estado de una firma", () => {
   expect(resumenEstado({ ...base, otros_cambios_despues: 1, cubre_todo: false })).toBe("advertencia");
   expect(resumenEstado({ ...base, sello_valido: false })).toBe("advertencia");
   expect(resumenEstado({ ...base, integridad: "alterada" })).toBe("invalida");
-  expect(resumenEstado({ ...base, integridad: "ilegible" })).toBe("invalida");
+  expect(resumenEstado({ ...base, integridad: "ilegible" })).toBe("ilegible");
+  expect(resumenEstado({ ...base, sello_valido: true, sello_confiable: false })).toBe("advertencia");
 });
 
 test("qué red usa la firma según los ajustes", () => {
@@ -57,4 +58,11 @@ test("qué red usa la firma según los ajustes", () => {
   expect(redDeAjustes({ tsa: "http://tsa", ltv: false, pkcs11: "" })).toBe("tsa");
   expect(redDeAjustes({ tsa: "http://tsa", ltv: true, pkcs11: "" })).toBe("tsaLtv");
   expect(redDeAjustes({ tsa: "", ltv: true, pkcs11: "" })).toBe("ltv");
+});
+
+test("resumen general: la peor de las firmas", () => {
+  expect(resumenGeneral([base, { ...base, integridad: "ilegible" }])).toBe("ilegible");
+  expect(resumenGeneral([{ ...base, integridad: "alterada" }, { ...base, integridad: "ilegible" }])).toBe("invalida");
+  expect(resumenGeneral([base, { ...base, otros_cambios_despues: 1 }])).toBe("advertencia");
+  expect(resumenGeneral([base])).toBe("valida");
 });

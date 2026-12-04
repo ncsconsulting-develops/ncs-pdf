@@ -58,6 +58,8 @@ export function DialogoFirmaDigital({ colocada, variasColocadas, campo, onFirmar
   const [bibliotecas, setBibliotecas] = useState<string[]>([]);
   const [modulo, setModulo] = useState("");
   const [pin, setPin] = useState("");
+  const [tokens, setTokens] = useState<api.TokenP11[] | null>(null);
+  const [ranura, setRanura] = useState<number | null>(null);
   const [certsToken, setCertsToken] = useState<api.CertToken[] | null>(null);
   const [elegidoToken, setElegidoToken] = useState<string | null>(null);
   const [apariencia, setApariencia] = useState<Apariencia>(colocada ? "visible" : "invisible");
@@ -104,6 +106,7 @@ export function DialogoFirmaDigital({ colocada, variasColocadas, campo, onFirmar
     if (typeof r === "string") {
       setModulo(r);
       setCertsToken(null);
+      setTokens(null);
     }
   };
 
@@ -120,10 +123,26 @@ export function DialogoFirmaDigital({ colocada, variasColocadas, campo, onFirmar
     }
   };
 
-  const buscarToken = async () => {
+  const buscarTokens = async () => {
     setOcupado(true);
     try {
-      const c = await api.pkcs11Certificados(modulo, pin);
+      const ts = await api.pkcs11Tokens(modulo);
+      setTokens(ts);
+      setRanura(ts[0]?.ranura ?? null);
+      setCertsToken(null);
+      setError(null);
+    } catch (e) {
+      setError(api.mensajeErrorFirma(e, t));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  const buscarToken = async () => {
+    if (ranura == null) return;
+    setOcupado(true);
+    try {
+      const c = await api.pkcs11Certificados(modulo, ranura, pin);
       setCertsToken(c);
       setElegidoToken(c[0] ? `${c[0].ranura}:${c[0].id}` : null);
       setError(null);
@@ -254,20 +273,34 @@ export function DialogoFirmaDigital({ colocada, variasColocadas, campo, onFirmar
             <label>
               {t("digital.biblioteca")}
               {bibliotecas.length > 0 ? (
-                <select value={modulo} onChange={(e) => { setModulo(e.currentTarget.value); setCertsToken(null); }}>
+                <select value={modulo} onChange={(e) => { setModulo(e.currentTarget.value); setCertsToken(null); setTokens(null); }}>
                   {[...new Set([...bibliotecas, ...(modulo ? [modulo] : [])])].map((b) => <option key={b} value={b}>{b}</option>)}
                 </select>
               ) : (
                 <span className="tenue ruta-corta" title={modulo}>{modulo || t("digital.bibliotecaNinguna")}</span>
               )}
             </label>
-            <button type="button" onClick={elegirBiblioteca}>{t("digital.elegirBiblioteca")}</button>
-            <label>
-              {t("digital.pin")}
-              <input type="password" autoComplete="off" inputMode="numeric" value={pin} onChange={(e) => setPin(e.currentTarget.value)} />
-            </label>
-            <p className="tenue nota">{t("digital.pinNota")}</p>
-            <button type="button" onClick={buscarToken} disabled={!modulo || !pin || ocupado}>{t("digital.buscarToken")}</button>
+            <div className="dialogo-firma-fila">
+              <button type="button" onClick={elegirBiblioteca}>{t("digital.elegirBiblioteca")}</button>
+              <button type="button" onClick={buscarTokens} disabled={!modulo || ocupado}>{t("digital.buscarTokens")}</button>
+            </div>
+            {tokens?.length === 0 && <p className="tenue">{t("digital.tokensNinguno")}</p>}
+            {!!tokens?.length && (
+              <>
+                <label>
+                  {t("digital.token")}
+                  <select value={ranura ?? ""} onChange={(e) => { setRanura(Number(e.currentTarget.value)); setCertsToken(null); }}>
+                    {tokens.map((x) => <option key={x.ranura} value={x.ranura}>{x.nombre}</option>)}
+                  </select>
+                </label>
+                <label>
+                  {t("digital.pin")}
+                  <input type="password" autoComplete="off" inputMode="numeric" value={pin} onChange={(e) => setPin(e.currentTarget.value)} />
+                </label>
+                <p className="tenue nota">{t("digital.pinNota")}</p>
+                <button type="button" onClick={buscarToken} disabled={ranura == null || !pin || ocupado}>{t("digital.buscarToken")}</button>
+              </>
+            )}
             {certsToken?.length === 0 && <p className="tenue">{t("digital.tokenNinguno")}</p>}
             {!!certsToken?.length && (
               <ul className="lista-certificados" role="listbox" aria-label={t("digital.origen")}>

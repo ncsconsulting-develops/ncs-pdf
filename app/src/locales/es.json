@@ -48,7 +48,10 @@
     "SinPaginas": "No hay páginas para guardar.",
     "Escritura": "No se pudo escribir el archivo. Revise que la carpeta exista y que tenga permiso.",
     "Certificado": "El PDF está certificado y su autor no permite agregarle firmas visuales: se invalidaría la certificación.",
-    "ImagenGrande": "La imagen es demasiado grande. Use una de menos de 50 megapíxeles."
+    "ImagenGrande": "La imagen es demasiado grande. Use una de menos de 50 megapíxeles.",
+    "CertificadoSoloCampos": "El PDF está certificado y su autor solo permite firmar en los campos de firma que ya tiene. Coloque la firma sobre uno de ellos.",
+    "ReservaChica": "La firma no cupo en el espacio reservado en el archivo.",
+    "CampoFirma": "No se encontró ese campo de firma vacío en el documento."
   },
   "lateral": {
     "miniaturas": "Páginas",
@@ -500,7 +503,14 @@
     "nivel": "Nivel PAdES: {nivel}",
     "noPades": "Firma {tipo} (no es PAdES).",
     "pagina": "En la página {n}",
-    "adobe": "La prueba de validez definitiva es Adobe Acrobat Reader: el visto verde depende de que el emisor del certificado esté en la lista de confianza de Adobe."
+    "adobe": "La prueba de validez definitiva es Adobe Acrobat Reader: el visto verde depende de que el emisor del certificado esté en la lista de confianza de Adobe.",
+    "ilegibleResumen": "No se pudo comprobar",
+    "bandaIlegible": "Hay firmas que no se pudieron leer (formato dañado o no soportado).",
+    "selloNoConfiable": "La autoridad del sello de tiempo no es de confianza para este Mac: su hora no se usó para validar el certificado.",
+    "errorVerificar": "No se pudieron comprobar las firmas de este documento.",
+    "token": "Token",
+    "buscarTokens": "Buscar tokens conectados",
+    "tokensNinguno": "No hay tokens conectados con esa biblioteca. Conecte el token y vuelva a buscar."
   },
   "errorFirma": {
     "Contrasena": "La contraseña no es correcta.",
@@ -514,6 +524,7 @@
     "Red": "No se pudo conectar",
     "SelloInvalido": "El sello de tiempo no es válido",
     "Motor": "Error del documento",
-    "Interno": "Error interno"
+    "Interno": "Error interno",
+    "Revocado": "El certificado está revocado ({nombres}): no se firmó el documento."
   }
 }

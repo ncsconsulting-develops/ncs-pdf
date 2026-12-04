@@ -120,29 +120,45 @@ pub struct CertToken {
     pub info: InfoCertificado,
 }
 
-/// Certificados con clave privada de todos los tokens conectados. Con el PIN se ven también las claves que el
-/// token esconde hasta iniciar sesión.
-pub fn certificados(modulo: &Path, pin_usuario: &Zeroizing<String>) -> Result<Vec<CertToken>, ErrorFirma> {
+/// Un token conectado (ranura con un token inicializado).
+#[derive(Debug, Clone, Serialize)]
+pub struct Token {
+    pub ranura: u64,
+    pub nombre: String,
+}
+
+/// Tokens conectados, sin iniciar sesión (no gasta intentos de PIN).
+pub fn tokens(modulo: &Path) -> Result<Vec<Token>, ErrorFirma> {
     let ctx = cargar(modulo)?;
     let mut out = Vec::new();
     for ranura in ctx.get_slots_with_token().map_err(error)? {
         // Ranuras con un token sin inicializar (o que el módulo no reconoce) se saltan.
         let Ok(info) = ctx.get_token_info(ranura) else { continue };
-        if !info.token_initialized() {
+        if info.token_initialized() {
+            out.push(Token { ranura: ranura.id(), nombre: info.label().trim().to_string() });
+        }
+    }
+    Ok(out)
+}
+
+/// Certificados con clave privada del token de la ranura `ranura`. El PIN se prueba solo en ese token: probarlo
+/// en todos gastaría intentos (y podría bloquear) los otros.
+pub fn certificados(modulo: &Path, ranura: u64, pin_usuario: &Zeroizing<String>) -> Result<Vec<CertToken>, ErrorFirma> {
+    let ctx = cargar(modulo)?;
+    let slot = Slot::try_from(ranura).map_err(error)?;
+    let token = ctx.get_token_info(slot).map(|t| t.label().trim().to_string()).unwrap_or_default();
+    let s = ctx.open_ro_session(slot).map_err(error)?;
+    entrar(&s, &pin(pin_usuario))?;
+    let mut out = Vec::new();
+    for (der, id) in certs_de(&s)? {
+        let Ok(info) = info_certificado(&der) else { continue };
+        // Sin CKA_ID no se puede saber cuál clave es la suya.
+        if id.is_empty() || !info.uso_firma || algoritmo_de(&der).is_err() || clave_privada(&s, &id)?.is_none() {
             continue;
         }
-        let token = info.label().trim().to_string();
-        let Ok(s) = ctx.open_ro_session(ranura) else { continue };
-        entrar(&s, &pin(pin_usuario))?;
-        for (der, id) in certs_de(&s)? {
-            let Ok(info) = info_certificado(&der) else { continue };
-            if !info.uso_firma || algoritmo_de(&der).is_err() || clave_privada(&s, &id)?.is_none() {
-                continue;
-            }
-            out.push(CertToken { ranura: ranura.id(), token: token.clone(), id: hex(&id), info });
-        }
-        let _ = s.logout();
+        out.push(CertToken { ranura, token: token.clone(), id: hex(&id), info });
     }
+    let _ = s.logout();
     Ok(out)
 }
 
@@ -165,7 +181,7 @@ impl TokenPkcs11 {
         let p = pin(pin_usuario);
         entrar(&sesion, &p)?;
         let certs = certs_de(&sesion)?;
-        let (certificado, id) = certs.iter().find(|(_, id)| hex(id) == id_hex).cloned().ok_or(ErrorFirma::SinClave)?;
+        let (certificado, id) = certs.iter().find(|(_, id)| !id.is_empty() && hex(id) == id_hex).cloned().ok_or(ErrorFirma::SinClave)?;
         let clave = clave_privada(&sesion, &id)?.ok_or(ErrorFirma::SinClave)?;
         let siempre_pin = sesion
             .get_attributes(clave, &[AttributeType::AlwaysAuthenticate])

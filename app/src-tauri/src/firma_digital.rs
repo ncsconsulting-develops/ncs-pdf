@@ -167,11 +167,18 @@ pub fn pkcs11_bibliotecas() -> Vec<String> {
     ncs_pdf_firma::pkcs11::bibliotecas_habituales().into_iter().map(|p| p.to_string_lossy().into_owned()).collect()
 }
 
+/// Tokens conectados (sin pedir el PIN).
 #[tauri::command]
-pub async fn pkcs11_certificados(modulo: String, pin: String) -> Result<Vec<ncs_pdf_firma::pkcs11::CertToken>, ErrorFirma> {
+pub async fn pkcs11_tokens(modulo: String) -> Result<Vec<ncs_pdf_firma::pkcs11::Token>, ErrorFirma> {
+    en_hilo(move || ncs_pdf_firma::pkcs11::tokens(Path::new(&modulo))).await
+}
+
+/// Certificados del token elegido; el PIN se prueba solo en ese token.
+#[tauri::command]
+pub async fn pkcs11_certificados(modulo: String, ranura: u64, pin: String) -> Result<Vec<ncs_pdf_firma::pkcs11::CertToken>, ErrorFirma> {
     en_hilo(move || {
         let pin = Zeroizing::new(pin);
-        ncs_pdf_firma::pkcs11::certificados(Path::new(&modulo), &pin)
+        ncs_pdf_firma::pkcs11::certificados(Path::new(&modulo), ranura, &pin)
     })
     .await
 }
