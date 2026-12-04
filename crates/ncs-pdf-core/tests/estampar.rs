@@ -292,3 +292,19 @@ fn contenido_quita_derechos_de_reader() {
     assert_eq!(r.unwrap(), ModoFirma::Contenido);
     assert_eq!(contar(&std::fs::read(&salida).unwrap(), b"UR3"), 0);
 }
+
+/// Firma visual de un PDF cualquiera en sus lugares detectados, para verificar a mano (p. ej. con `pdfsig` un PDF
+/// con una firma digital real): `NCS_ENTRADA=a.pdf NCS_SALIDA=b.pdf cargo test -p ncs-pdf-core --test estampar
+/// -- --ignored archivo_externo`.
+#[test]
+#[ignore]
+fn archivo_externo() {
+    let (Ok(entrada), Ok(salida)) = (std::env::var("NCS_ENTRADA"), std::env::var("NCS_SALIDA")) else { return };
+    let (m, id) = abrir(Path::new(&entrada));
+    let lugares = m.lugares_firma(id).unwrap();
+    assert!(!lugares.is_empty(), "sin lugares detectados");
+    let estampas = lugares.iter().map(|l| Estampa { pagina: l.pagina, rect: l.rect, imagen: 0 }).collect();
+    let modo = m.estampar(id, vec![png_prueba(300, 100, 10)], estampas, vec![], PathBuf::from(&salida)).unwrap();
+    comprobar_qpdf(Path::new(&salida));
+    println!("{salida}: {} lugares, {modo:?}", lugares.len());
+}
