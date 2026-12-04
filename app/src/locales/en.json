@@ -147,7 +147,20 @@
     "idiomaSistema": "System",
     "idiomaEs": "Español",
     "idiomaEn": "English",
-    "buscarActualizaciones": "Check for Updates…"
+    "buscarActualizaciones": "Check for Updates…",
+    "sistema": {
+      "servicios": "Services",
+      "ocultar": "Hide {app}",
+      "ocultarOtros": "Hide Others",
+      "mostrarTodo": "Show All",
+      "cortar": "Cut",
+      "copiar": "Copy",
+      "pegar": "Paste",
+      "seleccionarTodo": "Select All",
+      "pantallaCompleta": "Enter Full Screen",
+      "minimizar": "Minimize",
+      "cerrarVentana": "Close Window"
+    }
   },
   "organizar": {
     "barra": "Tools for organizing pages",

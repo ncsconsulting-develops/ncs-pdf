@@ -147,7 +147,20 @@
     "idiomaSistema": "Sistema",
     "idiomaEs": "Español",
     "idiomaEn": "English",
-    "buscarActualizaciones": "Buscar actualizaciones…"
+    "buscarActualizaciones": "Buscar actualizaciones…",
+    "sistema": {
+      "servicios": "Servicios",
+      "ocultar": "Ocultar {app}",
+      "ocultarOtros": "Ocultar otros",
+      "mostrarTodo": "Mostrar todo",
+      "cortar": "Cortar",
+      "copiar": "Copiar",
+      "pegar": "Pegar",
+      "seleccionarTodo": "Seleccionar todo",
+      "pantallaCompleta": "Entrar en pantalla completa",
+      "minimizar": "Minimizar",
+      "cerrarVentana": "Cerrar ventana"
+    }
   },
   "organizar": {
     "barra": "Herramientas para organizar páginas",

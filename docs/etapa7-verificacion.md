@@ -93,9 +93,13 @@ dos veces en memoria (la copia del motor y la de MuPDF) y el store de MuPDF (256
   - su contraseña, que está en el **Llavero** de esta Mac: Acceso a Llaveros → buscar «NCS PDF actualizador» (cuenta
     `ncs-pdf`) → Mostrar contraseña.
   Las dos cosas juntas; no las suba al repositorio ni las mande por correo.
-- [ ] **La interfaz en inglés**: Acerca de / menú NCS PDF → Language → English (o un Mac en inglés con «Sistema»),
+- [ ] **La interfaz en inglés**: menú NCS PDF → Idioma → English (con la interfaz en inglés, NCS PDF → Language →
+  Español para volver; o un Mac en inglés con «Sistema»),
   reiniciar, y recorrer las pestañas, los menús y los diálogos: que no quede nada en español ni una clave cruda, y que
   el inglés suene natural. Volver a «Sistema» y comprobar que sigue al Mac.
+- [ ] **Los ítems del sistema en el menú**, en los dos idiomas: Servicios, Ocultar NCS PDF, Ocultar otros, Mostrar todo
+  (menú NCS PDF), Cortar, Copiar, Pegar, Seleccionar todo (Edición), Entrar en pantalla completa (Ver), Minimizar y
+  Cerrar ventana (Ventana). Los textos los pone la app (`menu.sistema.*`): el `Info.plist` no traduce estos ítems.
 - [ ] **Una actualización de punta a punta**: instalar la 0.1.0; compilar una 0.1.1 (versión en `tauri.conf.json` y
   `package.json`), servirla con un `latest.json` firmado (por ejemplo, un servidor local con el `endpoints` cambiado
   solo para la prueba, o una release de prueba privada), «Buscar actualizaciones…» → «Instalar y reiniciar» → que

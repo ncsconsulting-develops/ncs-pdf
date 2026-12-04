@@ -9,7 +9,7 @@ import { definicionMenu, type IdMenu, type Item, type Predefinido, type Submenu 
 export async function instalarMenu(acciones: Record<IdMenu, () => void>, idioma: PreferenciaIdioma): Promise<void> {
   const elemento = (i: Item | Predefinido | DefSubmenu): Promise<MenuItem | CheckMenuItem | PredefinedMenuItem | Submenu> => {
     if ("titulo" in i) return submenu(i);
-    if ("predef" in i) return PredefinedMenuItem.new({ item: i.predef });
+    if ("predef" in i) return PredefinedMenuItem.new({ item: i.predef, text: i.texto });
     const base = { id: i.id, text: i.texto, accelerator: i.atajo, action: () => acciones[i.id]() };
     return i.marcado === undefined ? MenuItem.new(base) : CheckMenuItem.new({ ...base, checked: i.marcado });
   };

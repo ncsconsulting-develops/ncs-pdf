@@ -8,7 +8,8 @@ un corpus de PDF de prueba con una prueba de humo de todas las funciones.
 
 **Architecture:** El idioma deja de ser solo «el del sistema»: se elige en el menú (Sistema / Español / English), se
 guarda en `localStorage` y se aplica al reiniciar la app (`tauri-plugin-process`); el `Info.plist` declara ambos idiomas
-para que los elementos del sistema (Servicios, Ocultar, Salir) salgan en el mismo. El actualizador usa
+para los paneles del sistema; los ítems predefinidos del menú (Servicios, Ocultar, Copiar…) llevan su texto traducido
+desde `locales` (corrección de la revisión final: el `Info.plist` solo no los traduce). El actualizador usa
 `tauri-plugin-updater` con la clave minisign nueva (pública en `tauri.conf.json`, privada en
 `~/.config/ncs-pdf/actualizador.key`, contraseña en el Llavero) y un `latest.json` en las releases de GitHub; el
 empaquetado firma los artefactos y arma el `latest.json`, sin subir nada. Rendimiento: se mide la secuencia real de

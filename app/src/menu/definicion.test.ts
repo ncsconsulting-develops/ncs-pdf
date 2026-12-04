@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import es from "../locales/es.json";
 import en from "../locales/en.json";
 import { aplanar, traducir } from "../i18n";
-import { definicionMenu, type Item, type Submenu } from "./definicion";
+import { definicionMenu, type Item, type Predefinido, type Submenu } from "./definicion";
 
 const todos = (s: Submenu): Item[] => s.items.flatMap((i) => ("id" in i ? [i] : "titulo" in i ? todos(i) : []));
 const items = (d: ReturnType<typeof definicionMenu>): Item[] => d.flatMap(todos);
@@ -123,4 +123,44 @@ test("buscar actualizaciones: en el menú de la app, después del idioma, con te
   expect((item as Item).texto).toBe("menu.buscarActualizaciones");
   expect(aplanar(es)["menu.buscarActualizaciones"]).toBe("Buscar actualizaciones…");
   expect(aplanar(en)["menu.buscarActualizaciones"]).toBeTruthy();
+});
+
+const predefinidos = (d: ReturnType<typeof definicionMenu>): Predefinido[] => {
+  const de = (s: Submenu): Predefinido[] => s.items.flatMap((i) => ("predef" in i ? [i] : "titulo" in i ? de(i) : []));
+  return d.flatMap(de);
+};
+
+test("predefinidos del sistema: todos menos el separador llevan texto propio (muda los deja en inglés si no)", () => {
+  const lista = predefinidos(definicionMenu((k) => k)).filter((p) => p.predef !== "Separator");
+  expect(lista.length).toBeGreaterThan(0);
+  for (const p of lista) expect(p.texto, p.predef).toMatch(/^menu\.sistema\./);
+});
+
+for (const [nombre, dic] of [["es", es], ["en", en]] as const) {
+  test(`predefinidos del sistema: textos en ${nombre}`, () => {
+    const plano = aplanar(dic);
+    for (const p of predefinidos(definicionMenu((k) => k)).filter((x) => x.predef !== "Separator")) expect(plano[p.texto!], p.texto).toBeTruthy();
+    const t = (k: string, v?: Record<string, string | number>) => traducir(plano, k, v);
+    for (const p of predefinidos(definicionMenu(t)).filter((x) => x.predef !== "Separator")) {
+      expect(p.texto, p.predef).not.toMatch(/^menu\.|\{/);
+    }
+  });
+}
+
+test("predefinidos del sistema: etiquetas de macOS en español", () => {
+  const t = (k: string, v?: Record<string, string | number>) => traducir(aplanar(es), k, v);
+  const por = Object.fromEntries(predefinidos(definicionMenu(t)).filter((p) => p.predef !== "Separator").map((p) => [p.predef, p.texto]));
+  expect(por).toMatchObject({
+    Services: "Servicios",
+    Hide: "Ocultar NCS PDF",
+    HideOthers: "Ocultar otros",
+    ShowAll: "Mostrar todo",
+    Cut: "Cortar",
+    Copy: "Copiar",
+    Paste: "Pegar",
+    SelectAll: "Seleccionar todo",
+    Minimize: "Minimizar",
+    Fullscreen: "Entrar en pantalla completa",
+    CloseWindow: "Cerrar ventana",
+  });
 });
