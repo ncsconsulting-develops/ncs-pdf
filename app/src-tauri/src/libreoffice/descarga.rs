@@ -50,13 +50,15 @@ pub fn paquete() -> Option<&'static Paquete> {
     }
 }
 
-fn agente() -> ureq::Agent {
+/// `solo_https`: la app siempre `true` (también rechaza redirecciones a http); `false` solo lo usan las pruebas locales.
+fn agente(solo_https: bool) -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
     // Sin tiempo global (son 300 MB); sí de conexión y de cada lectura.
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(30)))
         .timeout_per_read(Some(Duration::from_secs(30)))
+        .https_only(solo_https)
         .http_status_as_error(true)
         .user_agent("NCS PDF")
         .tls_config(tls)
@@ -78,17 +80,21 @@ fn hex(bytes: &[u8]) -> String {
 /// SHA-256 y recién ahí renombra. `avance(hecho, total)` devuelve `false` para cancelar. Ante cualquier error o
 /// cancelación borra el `.part`.
 pub fn bajar(url: &str, tamano: u64, sha256: &str, destino: &Path, avance: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), ErrorConversion> {
+    bajar_con(true, url, tamano, sha256, destino, avance)
+}
+
+fn bajar_con(solo_https: bool, url: &str, tamano: u64, sha256: &str, destino: &Path, avance: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), ErrorConversion> {
     let parte = parte_de(destino);
-    let r = bajar_a(url, tamano, sha256, &parte, avance).and_then(|()| std::fs::rename(&parte, destino).map_err(|e| ErrorConversion::Descarga(e.to_string())));
+    let r = bajar_a(solo_https, url, tamano, sha256, &parte, avance).and_then(|()| std::fs::rename(&parte, destino).map_err(|e| ErrorConversion::Descarga(e.to_string())));
     if r.is_err() {
         let _ = std::fs::remove_file(&parte);
     }
     r
 }
 
-fn bajar_a(url: &str, tamano: u64, sha256: &str, parte: &Path, avance: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), ErrorConversion> {
+fn bajar_a(solo_https: bool, url: &str, tamano: u64, sha256: &str, parte: &Path, avance: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), ErrorConversion> {
     let malo = |e: &dyn std::fmt::Display| ErrorConversion::Descarga(e.to_string());
-    let respuesta = agente().get(url).call().map_err(|e| malo(&e))?;
+    let respuesta = agente(solo_https).get(url).call().map_err(|e| malo(&e))?;
     let mut lector = respuesta.into_body().into_reader();
     let mut archivo = std::fs::File::create(parte).map_err(|e| malo(&e))?;
     let mut suma = Sha256::new();
@@ -183,7 +189,9 @@ fn instalar_desde(dmg: &Path, datos: &Path, equipo: &str) -> Result<PathBuf, Err
 #[cfg(target_os = "macos")]
 fn comprobar_firma(app: &Path, equipo: &str) -> Result<(), ErrorConversion> {
     use std::process::Command;
-    let v = Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(app).output().map_err(|e| ErrorConversion::Verificacion(e.to_string()))?;
+    // Requisito designado: cadena de Apple y hoja con OU del equipo; así un certificado propio con ese OU no pasa.
+    let requisito = format!("-R=anchor apple generic and certificate leaf[subject.OU] = \"{equipo}\"");
+    let v = Command::new("codesign").args(["--verify", "--deep", "--strict"]).arg(requisito).arg(app).output().map_err(|e| ErrorConversion::Verificacion(e.to_string()))?;
     if !v.status.success() {
         return Err(ErrorConversion::Verificacion(format!("la firma no es válida: {}", String::from_utf8_lossy(&v.stderr).trim())));
     }
@@ -231,6 +239,22 @@ mod pruebas {
         format!("http://127.0.0.1:{puerto}/x.dmg")
     }
 
+    /// Las pruebas bajan de 127.0.0.1 por http; la app nunca.
+    fn bajar_local(url: &str, tamano: u64, sha256: &str, destino: &Path, avance: &mut dyn FnMut(u64, u64) -> bool) -> Result<(), ErrorConversion> {
+        bajar_con(false, url, tamano, sha256, destino, avance)
+    }
+
+    #[test]
+    fn produccion_rechaza_http() {
+        let d = tempfile::tempdir().unwrap();
+        let bytes = datos(10_000);
+        let url = servidor(bytes.clone());
+        let destino = d.path().join("a.dmg");
+        let r = bajar(&url, bytes.len() as u64, &sha(&bytes), &destino, &mut |_, _| true);
+        assert!(matches!(r, Err(ErrorConversion::Descarga(_))), "{r:?}");
+        assert!(!destino.exists() && !parte_de(&destino).exists());
+    }
+
     fn datos(n: usize) -> Vec<u8> {
         (0..n).map(|i| (i % 251) as u8).collect()
     }
@@ -242,7 +266,7 @@ mod pruebas {
         let url = servidor(bytes.clone());
         let destino = d.path().join("a.dmg");
         let mut ultimo = (0, 0);
-        bajar(&url, bytes.len() as u64, &sha(&bytes), &destino, &mut |h, t| {
+        bajar_local(&url, bytes.len() as u64, &sha(&bytes), &destino, &mut |h, t| {
             ultimo = (h, t);
             true
         })
@@ -258,7 +282,7 @@ mod pruebas {
         let bytes = datos(50_000);
         let url = servidor(bytes.clone());
         let destino = d.path().join("a.dmg");
-        let r = bajar(&url, bytes.len() as u64, &sha(b"otra cosa"), &destino, &mut |_, _| true);
+        let r = bajar_local(&url, bytes.len() as u64, &sha(b"otra cosa"), &destino, &mut |_, _| true);
         assert!(matches!(r, Err(ErrorConversion::Verificacion(_))), "{r:?}");
         assert!(!destino.exists() && !parte_de(&destino).exists());
     }
@@ -269,7 +293,7 @@ mod pruebas {
         let bytes = datos(100_000);
         let url = servidor([bytes.clone(), bytes.clone()].concat());
         let destino = d.path().join("a.dmg");
-        let r = bajar(&url, bytes.len() as u64, &sha(&bytes), &destino, &mut |_, _| true);
+        let r = bajar_local(&url, bytes.len() as u64, &sha(&bytes), &destino, &mut |_, _| true);
         assert!(matches!(r, Err(ErrorConversion::Descarga(_))), "{r:?}");
         assert!(!destino.exists() && !parte_de(&destino).exists());
     }
@@ -280,7 +304,7 @@ mod pruebas {
         let bytes = datos(1_000_000);
         let url = servidor(bytes.clone());
         let destino = d.path().join("a.dmg");
-        let r = bajar(&url, bytes.len() as u64, &sha(&bytes), &destino, &mut |h, t| h < t / 2);
+        let r = bajar_local(&url, bytes.len() as u64, &sha(&bytes), &destino, &mut |h, t| h < t / 2);
         assert!(matches!(r, Err(ErrorConversion::Cancelado)), "{r:?}");
         assert!(!destino.exists() && !parte_de(&destino).exists());
     }
