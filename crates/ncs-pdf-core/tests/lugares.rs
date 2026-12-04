@@ -147,3 +147,84 @@ fn lugares_por_rango_de_paginas() {
     let primera = m.lugares_firma_paginas(id, 0, 1).unwrap();
     assert_eq!(primera.iter().map(|l| l.rect).collect::<Vec<_>>(), todos.iter().filter(|l| l.pagina == 0).map(|l| l.rect).collect::<Vec<_>>());
 }
+
+/// Firma `bytes` con una imagen negra en cada `rects` (vista, página 0) y devuelve los lugares de la copia.
+fn lugares_despues_de_firmar(bytes: &[u8], rects: &[ncs_pdf_core::RectPt]) -> (Vec<LugarFirma>, ncs_pdf_core::ModoFirma) {
+    let (d, ruta) = escribir_tmp("contrato.pdf", bytes);
+    let m = Engine::start();
+    let id = m.open(&ruta).unwrap().id;
+    let salida = d.path().join("contrato-firmado.pdf");
+    let estampas = rects.iter().map(|r| ncs_pdf_core::Estampa { pagina: 0, rect: *r, imagen: 0 }).collect();
+    let modo = m.estampar(id, vec![png_prueba(200, 80, 4)], estampas, vec![], salida.clone()).unwrap();
+    let id2 = m.open(&salida).unwrap().id;
+    (m.lugares_firma(id2).unwrap(), modo)
+}
+
+/// La firma como la coloca la app en un lugar: la más grande que cabe, apoyada abajo (proporción 2,5).
+fn encajada(r: &ncs_pdf_core::RectPt) -> ncs_pdf_core::RectPt {
+    let (w, h) = (r.x1 - r.x0, r.y1 - r.y0);
+    let ancho = w.min(h * 2.5);
+    let alto = ancho / 2.5;
+    ncs_pdf_core::RectPt { x0: r.x0 + (w - ancho) / 2.0, y0: r.y1 - alto, x1: r.x0 + (w + ancho) / 2.0, y1: r.y1 }
+}
+
+#[test]
+fn copia_firmada_no_vuelve_a_marcar_el_lugar() {
+    // La salida `-firmado.pdf` de la app: la firma va en el contenido, sobre el lugar de la línea.
+    let antes = lugares(&pdf_para_firmar());
+    assert_eq!(antes.len(), 3);
+    let linea = antes.iter().find(|l| l.etiqueta == "Firma del trabajador").unwrap();
+    let (despues, modo) = lugares_despues_de_firmar(&pdf_para_firmar(), &[encajada(&linea.rect)]);
+    assert_eq!(modo, ncs_pdf_core::ModoFirma::Contenido);
+    assert_eq!(despues.len(), 2, "{despues:#?}");
+    assert!(despues.iter().all(|l| l.etiqueta != "Firma del trabajador"), "{despues:#?}");
+}
+
+#[test]
+fn sellos_sobre_el_lugar_lo_ocupan() {
+    // PDF ya firmado digitalmente: la firma visual va como sello (anotación /Stamp con la imagen).
+    let bytes = pdf_una_pagina(
+        CONTENIDO_CONTRATO,
+        "/Annots [6 0 R]",
+        "/AcroForm << /Fields [6 0 R] /SigFlags 3 >> ",
+        &[
+            "<< /FT /Sig /T (Previa) /Type /Annot /Subtype /Widget /Rect [0 0 0 0] /P 4 0 R /F 132 /V 7 0 R >>",
+            "<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /ByteRange [0 10 20 30] /Contents <3082000000> >>",
+        ],
+    );
+    let antes = lugares(&bytes);
+    assert_eq!(antes.len(), 3, "{antes:#?}");
+    let rects: Vec<_> = antes.iter().filter(|l| l.tipo != TipoLugar::Texto).map(|l| encajada(&l.rect)).collect();
+    let (despues, modo) = lugares_despues_de_firmar(&bytes, &rects);
+    assert_eq!(modo, ncs_pdf_core::ModoFirma::Incremental);
+    assert_eq!(despues.len(), 1, "solo queda «p.p.»: {despues:#?}");
+    assert_eq!(despues[0].tipo, TipoLugar::Texto);
+}
+
+#[test]
+fn sello_sin_imagen_y_campo_firmado_visualmente_ocupan() {
+    // Un sello vectorial (sin imagen) sobre la línea y una imagen dibujada sobre un campo de firma vacío.
+    let c = format!(
+        "{CONTENIDO_CONTRATO} q 200 0 0 50 300 100 cm BI /W 2 /H 1 /CS /G /BPC 8 /F /AHx ID 0000> EI Q"
+    );
+    let bytes = pdf_una_pagina(
+        &c,
+        "/Annots [6 0 R 7 0 R]",
+        "/AcroForm << /Fields [7 0 R] >> ",
+        &[
+            "<< /Type /Annot /Subtype /Stamp /Rect [72 642 220 690] /Name /Approved /P 4 0 R >>",
+            "<< /FT /Sig /T (Cliente) /Type /Annot /Subtype /Widget /Rect [300 100 500 150] /P 4 0 R /F 4 >>",
+        ],
+    );
+    let ls = lugares(&bytes);
+    assert!(ls.iter().all(|l| l.tipo != TipoLugar::Campo), "el campo ya tiene una firma encima: {ls:#?}");
+    assert!(ls.iter().all(|l| l.etiqueta != "Firma del trabajador"), "{ls:#?}");
+    assert_eq!(ls.len(), 2, "{ls:#?}");
+}
+
+#[test]
+fn escaneo_de_fondo_no_tapa_los_lugares() {
+    // Una imagen que cubre toda la hoja (un escaneo con texto encima) no cuenta como firma.
+    let c = format!("q 595 0 0 842 0 0 cm BI /W 2 /H 2 /CS /G /BPC 8 /F /AHx ID f0f0f0f0> EI Q {CONTENIDO_CONTRATO}");
+    assert_eq!(lugares(&pdf_una_pagina(&c, "", "", &[])).len(), 3);
+}

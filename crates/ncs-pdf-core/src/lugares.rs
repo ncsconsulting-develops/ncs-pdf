@@ -8,7 +8,9 @@
 use crate::geometria::Mat;
 use crate::{EngineError, LugarFirma, RectPt, TipoLugar};
 use mupdf::pdf::{PdfDocument, PdfObject};
-use mupdf::{TextBlockContent, TextPageFlags};
+use mupdf::{ColorParams, Colorspace, Device, Image, Matrix, NativeDevice, TextBlockContent, TextPageFlags};
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// Un tramo de texto de una línea: se corta donde hay un hueco grande (dos firmas lado a lado).
 #[derive(Debug, Clone)]
@@ -31,7 +33,77 @@ pub(crate) fn detectar_pagina(pdf: &PdfDocument, i: u32) -> Vec<LugarFirma> {
     if let Ok(tramos) = tramos_de_pagina(pdf, i) {
         lugares.extend(lugares_de_texto(&tramos, i));
     }
-    sin_cruces(lugares)
+    let lugares = sin_cruces(lugares);
+    // Un lugar que ya tiene una firma encima (por ejemplo, la copia firmada que guarda la app) no se marca de nuevo.
+    let ocupado = firmas_puestas(pdf, i).unwrap_or_default();
+    lugares.into_iter().filter(|l| !ocupado.iter().any(|f| tapa(f, &l.rect))).collect()
+}
+
+/// Lo que se dibuja en la página (contenido y anotaciones), en coordenadas de vista.
+#[derive(Default)]
+struct Dibujo {
+    /// Caja de cada imagen dibujada.
+    imagenes: Vec<RectPt>,
+}
+
+/// Caja del cuadrado unidad transformado por `m` (así se ubica una imagen en la página).
+fn caja_unidad(m: &Matrix) -> RectPt {
+    Mat::from(m.clone()).rect(&RectPt { x0: 0.0, y0: 0.0, x1: 1.0, y1: 1.0 })
+}
+
+impl NativeDevice for Dibujo {
+    fn fill_image(&mut self, _img: &Image, cmt: Matrix, _alpha: f32, _cp: ColorParams) {
+        self.imagenes.push(caja_unidad(&cmt));
+    }
+
+    fn fill_image_mask(&mut self, _img: &Image, cmt: Matrix, _cs: &Colorspace, _color: &[f32], _alpha: f32, _cp: ColorParams) {
+        self.imagenes.push(caja_unidad(&cmt));
+    }
+}
+
+/// Dibuja la página `i` (con sus anotaciones) en un dispositivo que solo anota qué hay y dónde.
+fn dibujo_de_pagina(pdf: &PdfDocument, i: u32) -> Result<Dibujo, EngineError> {
+    let pagina = pdf.load_page(i as i32)?;
+    let dibujo = Rc::new(RefCell::new(Dibujo::default()));
+    let dispositivo = Device::from_native(dibujo.clone())?;
+    pagina.run(&dispositivo, &Matrix::IDENTITY)?;
+    drop(dispositivo);
+    Ok(std::mem::take(&mut *dibujo.borrow_mut()))
+}
+
+/// Firmas que ya están en la página `i`: imágenes (salvo las que cubren media hoja o más: un escaneo de fondo) y
+/// anotaciones de sello o de tinta. Los campos de firma ya firmados no se detectan como lugares (`campos_vacios`).
+fn firmas_puestas(pdf: &PdfDocument, i: u32) -> Result<Vec<RectPt>, EngineError> {
+    let pagina = pdf.load_pdf_page(i as i32)?;
+    let ctm: Mat = pagina.ctm()?.into();
+    let b = pdf.load_page(i as i32)?.bounds()?;
+    let hoja = ((b.x1 - b.x0) * (b.y1 - b.y0)).max(1.0);
+    let mut out: Vec<RectPt> = dibujo_de_pagina(pdf, i)?.imagenes.into_iter().filter(|r| area(r) < hoja * 0.5).collect();
+    if let Some(annots) = pagina.object().get_dict("Annots")? {
+        for k in 0..annots.len()? as i32 {
+            let Some(a) = annots.get_array(k)? else { continue };
+            let tipo = a.get_dict("Subtype")?;
+            if !(nombre_es(&tipo, b"Stamp") || nombre_es(&tipo, b"Ink")) {
+                continue;
+            }
+            let Some(r) = a.get_dict("Rect")? else { continue };
+            let v: Vec<f32> = (0..4).map(|j| r.get_array(j).ok().flatten().and_then(|x| x.as_float().ok()).unwrap_or(0.0)).collect();
+            out.push(ctm.rect(&RectPt { x0: v[0].min(v[2]), y0: v[1].min(v[3]), x1: v[0].max(v[2]), y1: v[1].max(v[3]) }));
+        }
+    }
+    Ok(out)
+}
+
+fn area(r: &RectPt) -> f32 {
+    (r.x1 - r.x0).max(0.0) * (r.y1 - r.y0).max(0.0)
+}
+
+/// ¿La firma `f` tapa el lugar `l`? Se cruzan en al menos un cuarto del menor de los dos (una firma colocada en un
+/// lugar casi siempre queda dentro de él; un logo que apenas roza el borde no cuenta).
+fn tapa(f: &RectPt, l: &RectPt) -> bool {
+    let cruce = RectPt { x0: f.x0.max(l.x0), y0: f.y0.max(l.y0), x1: f.x1.min(l.x1), y1: f.y1.min(l.y1) };
+    let menor = area(f).min(area(l));
+    menor > 0.0 && area(&cruce) >= 0.25 * menor
 }
 
 /// Quita los lugares que se cruzan con otro de más prioridad (campo > línea > texto), conservando el orden.
