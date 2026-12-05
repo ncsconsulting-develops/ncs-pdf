@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import { useEffect, useRef } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { t } from "../i18n";
+
+/** Donde se baja LibreOffice cuando NCS PDF no puede bajarlo (Windows y Linux). */
+export const URL_LIBREOFFICE = "https://www.libreoffice.org/download/";
 
 interface Props {
   /** Si NCS PDF puede bajarlo en este sistema; si no, solo se explica cómo instalarlo a mano. */
@@ -10,7 +14,10 @@ interface Props {
   onResponder: (bajar: boolean) => void;
 }
 
-/** Ofrece bajar LibreOffice (hace falta para convertir documentos de oficina). Nada se baja sin este «sí». */
+/**
+ * Ofrece bajar LibreOffice (hace falta para convertir documentos de oficina). Nada se baja sin este «sí». Donde no se
+ * puede bajar (Windows, Linux), ofrece abrir la página de descarga de libreoffice.org en el navegador.
+ */
 export function DialogoLibreOffice({ puedeDescargar, onResponder }: Props) {
   const primeroRef = useRef<HTMLButtonElement>(null);
   useEffect(() => primeroRef.current?.focus(), []);
@@ -37,9 +44,20 @@ export function DialogoLibreOffice({ puedeDescargar, onResponder }: Props) {
               </button>
             </>
           ) : (
-            <button ref={primeroRef} className="principal" onClick={() => onResponder(false)}>
-              {t("convertir.libreoffice.entendido")}
-            </button>
+            <>
+              <button ref={primeroRef} onClick={() => onResponder(false)}>
+                {t("convertir.libreoffice.ahoraNo")}
+              </button>
+              <button
+                className="principal"
+                onClick={() => {
+                  openUrl(URL_LIBREOFFICE).catch(() => {});
+                  onResponder(false);
+                }}
+              >
+                {t("convertir.libreoffice.irAlSitio")}
+              </button>
+            </>
           )}
         </div>
       </div>

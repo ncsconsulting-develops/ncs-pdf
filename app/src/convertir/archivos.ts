@@ -6,6 +6,11 @@
 
 export const EXT_IMAGEN = ["png", "jpg", "jpeg", "tif", "tiff", "heic", "heif"];
 export const EXT_OFICINA = ["doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "ppt", "pptx", "odp"];
+/** Fotos HEIC/HEIF: solo se convierten en macOS (con `sips`). */
+export const EXT_HEIC = ["heic", "heif"];
+
+/** Extensiones del diálogo de elegir qué pasar a PDF (sin HEIC donde no se puede). */
+export const extensionesAPdf = (heic: boolean) => [...EXT_IMAGEN.filter((e) => heic || !EXT_HEIC.includes(e)), ...EXT_OFICINA];
 
 export type TipoArchivo = "pdf" | "imagen" | "oficina" | "otro";
 export type FormatoImagen = "png" | "jpg";
@@ -32,11 +37,16 @@ export function tipoArchivo(ruta: string): TipoArchivo {
 export type PlanAPdf =
   | { tipo: "imagenes"; rutas: string[] }
   | { tipo: "oficina"; ruta: string }
-  | { error: "mezcla" | "variasOficina" | "noAdmitido"; nombre?: string };
+  | { error: "mezcla" | "variasOficina" | "noAdmitido" | "heic"; nombre?: string };
 
-/** Qué se hace con los archivos elegidos: varias imágenes en un PDF, o un documento de oficina. */
-export function planAPdf(rutas: string[]): PlanAPdf {
+/**
+ * Qué se hace con los archivos elegidos: varias imágenes en un PDF, o un documento de oficina. Sin `heic` (Windows y
+ * Linux), una foto HEIC/HEIF da el error `heic` en vez de fallar al convertir.
+ */
+export function planAPdf(rutas: string[], heic = true): PlanAPdf {
   if (!rutas.length) return { error: "noAdmitido" };
+  const foto = heic ? -1 : rutas.findIndex((r) => EXT_HEIC.includes(extension(r)));
+  if (foto >= 0) return { error: "heic", nombre: nombreArchivo(rutas[foto]) };
   const tipos = rutas.map(tipoArchivo);
   const otro = tipos.findIndex((x) => x !== "imagen" && x !== "oficina");
   if (otro >= 0) return { error: "noAdmitido", nombre: nombreArchivo(rutas[otro]) };

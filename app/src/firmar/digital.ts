@@ -3,7 +3,7 @@
 
 // Lógica pura de la firma digital en la interfaz: apariencia visible, campo de firma, resumen de la verificación
 // y qué conexiones hará la firma según los ajustes.
-import type { AjustesFirma, EstadoFirma, LugarFirma, RectPt } from "../api";
+import type { AjustesFirma, EstadoFirma, LugarFirma, Origen, RectPt } from "../api";
 import type { Caja, Tam } from "./colocar";
 
 /** Alto de cada línea de texto bajo la firma (puntos) y margen de la banda. */
@@ -67,4 +67,9 @@ export function redDeAjustes(a: AjustesFirma): RedFirma {
   const tsa = a.tsa.trim() !== "";
   if (tsa) return a.ltv ? "tsaLtv" : "tsa";
   return a.ltv ? "ltv" : "ninguna";
+}
+
+/** De dónde puede salir la clave en este sistema: el Llavero solo existe en macOS. */
+export function origenesFirma(llavero: boolean): Array<Origen["tipo"]> {
+  return llavero ? ["p12", "llavero", "token"] : ["p12", "token"];
 }
