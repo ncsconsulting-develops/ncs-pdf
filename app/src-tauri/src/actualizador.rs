@@ -46,7 +46,9 @@ fn verifica(datos: &[u8], sig_b64: &str, pubkey_b64: &str) -> bool {
 }
 
 fn cli_tauri() -> Option<PathBuf> {
-    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../node_modules/.bin/tauri");
+    // En Windows npm deja `tauri.cmd` (el `tauri` sin extensión es un script de sh).
+    let nombre = if cfg!(windows) { "tauri.cmd" } else { "tauri" };
+    let p = Path::new(env!("CARGO_MANIFEST_DIR")).join("../node_modules/.bin").join(nombre);
     p.exists().then_some(p)
 }
 
