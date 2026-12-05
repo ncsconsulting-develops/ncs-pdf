@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 NCS Developer
 import { expect, test } from "vitest";
-import { nombreDestino, nombresImagenes, paginasUnicas, planAPdf, porcentaje, tipoArchivo } from "./archivos";
+import { extensionesAPdf, nombreDestino, nombresImagenes, paginasUnicas, planAPdf, porcentaje, tipoArchivo } from "./archivos";
 
 test("tipoArchivo: por la extensión, sin importar mayúsculas", () => {
   expect(tipoArchivo("/a/FOTO.HEIC")).toBe("imagen");
@@ -17,6 +17,20 @@ test("tipoArchivo: por la extensión, sin importar mayúsculas", () => {
 
 test("planAPdf: imágenes en el mismo orden", () => {
   expect(planAPdf(["/a/3.png", "/a/1.jpg", "/a/2.HEIC"])).toEqual({ tipo: "imagenes", rutas: ["/a/3.png", "/a/1.jpg", "/a/2.HEIC"] });
+});
+
+test("planAPdf sin HEIC (Windows, Linux): la foto HEIC se avisa antes de convertir", () => {
+  expect(planAPdf(["/a/3.png", "/a/2.HEIC"], false)).toEqual({ error: "heic", nombre: "2.HEIC" });
+  expect(planAPdf(["C:\\fotos\\viaje.heif"], false)).toEqual({ error: "heic", nombre: "viaje.heif" });
+  expect(planAPdf(["/a/3.png", "/a/1.jpg"], false)).toEqual({ tipo: "imagenes", rutas: ["/a/3.png", "/a/1.jpg"] });
+  expect(planAPdf(["/a/carta.docx"], false)).toEqual({ tipo: "oficina", ruta: "/a/carta.docx" });
+});
+
+test("extensionesAPdf: sin HEIC donde no se puede", () => {
+  expect(extensionesAPdf(true)).toContain("heic");
+  expect(extensionesAPdf(false)).not.toContain("heic");
+  expect(extensionesAPdf(false)).not.toContain("heif");
+  expect(extensionesAPdf(false)).toEqual(expect.arrayContaining(["png", "jpg", "tiff", "docx", "odp"]));
 });
 
 test("planAPdf: un documento de oficina", () => {

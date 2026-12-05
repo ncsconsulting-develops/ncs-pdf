@@ -309,13 +309,27 @@ pub fn archivos_pendientes(pendientes: State<'_, Pendientes>) -> Vec<String> {
 
 /// PDF pasados como argumentos (Windows/Linux abren así los archivos asociados; en Mac sirve para pruebas).
 pub fn pdfs_de_argumentos(args: impl IntoIterator<Item = String>) -> Vec<String> {
+    let cwd = std::env::current_dir().unwrap_or_default();
+    pdfs_de_argumentos_en(args, &cwd)
+}
+
+/// Como `pdfs_de_argumentos`, con las rutas relativas resueltas contra `cwd` (la carpeta de la instancia que las
+/// recibió: con `single-instance`, la de la segunda). Acepta también URL `file://` (algunos escritorios de Linux).
+pub fn pdfs_de_argumentos_en(args: impl IntoIterator<Item = String>, cwd: &Path) -> Vec<String> {
     args.into_iter()
         .skip(1)
-        .filter(|a| {
-            let p = std::path::Path::new(a);
-            p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        .filter_map(|a| {
+            let p = if a.starts_with("file://") { url::Url::parse(&a).ok()?.to_file_path().ok()? } else { PathBuf::from(&a) };
+            let p = if p.is_relative() { cwd.join(p) } else { p };
+            (p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))).then(|| p.to_string_lossy().into_owned())
         })
         .collect()
+}
+
+/// Sistema operativo (`macos`, `windows` o `linux`): la interfaz decide qué funciones ofrece.
+#[tauri::command]
+pub fn plataforma() -> &'static str {
+    std::env::consts::OS
 }
 
 #[cfg(test)]
@@ -431,6 +445,12 @@ mod tests {
             dir.to_string_lossy().into_owned(),
         ];
         assert_eq!(pdfs_de_argumentos(args), vec![si.to_string_lossy().into_owned()]);
+        // Relativa a la carpeta de la instancia que la recibió, y como URL file://.
+        let relativa = vec!["exe".to_string(), "Contrato Ñuñoa.PDF".to_string()];
+        assert_eq!(pdfs_de_argumentos_en(relativa, &dir), vec![si.to_string_lossy().into_owned()]);
+        let url = url::Url::from_file_path(&si).unwrap().to_string();
+        assert!(url.contains("%20"), "{url}");
+        assert_eq!(pdfs_de_argumentos_en(vec!["exe".to_string(), url], Path::new("/otra")), vec![si.to_string_lossy().into_owned()]);
         std::fs::remove_dir_all(dir).ok();
     }
 

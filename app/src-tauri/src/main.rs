@@ -20,7 +20,23 @@ use ncs_pdf_core::Engine;
 use tauri::{Emitter, Manager};
 
 fn main() {
-    let app = tauri::Builder::default()
+    let constructor = tauri::Builder::default();
+    // Windows y Linux: abrir otro PDF con la app abierta lanza una segunda instancia; el plugin (primero de todos) le
+    // pasa los argumentos a esta y la cierra. Los PDF van a la cola y a la ventana, como `RunEvent::Opened` en macOS.
+    #[cfg(not(target_os = "macos"))]
+    let constructor = constructor.plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
+        let rutas = comandos::pdfs_de_argumentos_en(args, std::path::Path::new(&cwd));
+        if !rutas.is_empty() {
+            app.state::<Pendientes>().0.lock().unwrap_or_else(|e| e.into_inner()).extend(rutas.clone());
+            let _ = app.emit("abrir-archivos", rutas);
+        }
+        if let Some(v) = app.get_webview_window("main") {
+            let _ = v.unminimize();
+            let _ = v.show();
+            let _ = v.set_focus();
+        }
+    }));
+    let app = constructor
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         // Reiniciar la app (al cambiar el idioma o después de actualizar).
@@ -57,6 +73,7 @@ fn main() {
             comandos::indice,
             comandos::cerrar_documento,
             comandos::archivos_pendientes,
+            comandos::plataforma,
             comandos::imprimir,
             comandos::componer,
             comandos::guardar_copia,

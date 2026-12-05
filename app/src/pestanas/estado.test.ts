@@ -7,7 +7,7 @@ import type { DocInfo } from "../api";
 import { vacio as firmarVacio } from "../firmar/estado";
 import { agregar as agregarEdicion, vacio as editarVacio } from "../editar/estado";
 
-const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false, cifrado: false, firmas_digitales: false, permite_editar: true, permite_anotar: true, docmdp: null };
+const info: DocInfo = { page_count: 2, pages: [{ width: 595, height: 842, rotacion: 0 }, { width: 595, height: 842, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false, cifrado: false, firmas_digitales: false, permite_editar: true, permite_anotar: true, permite_imprimir: true, docmdp: null };
 
 function con(...acciones: Parameters<typeof reducir>[1][]): Estado {
   return acciones.reduce(reducir, inicial);

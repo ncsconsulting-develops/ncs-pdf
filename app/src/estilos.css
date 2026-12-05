@@ -431,3 +431,14 @@ textarea.ed-nota-texto {
 .progreso-conversion p { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
 .progreso-conversion .progreso-nota { font-size: 12px; }
 .progreso-porcentaje { font-variant-numeric: tabular-nums; }
+
+/* Impresión fuera de macOS (imprimir/web.ts): solo las páginas, una por hoja, achicadas para entrar. */
+#impresion { display: none; }
+@media print {
+  @page { margin: 5mm; }
+  html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+  body > :not(#impresion) { display: none !important; }
+  #impresion { display: block; }
+  #impresion img { display: block; width: 100%; height: 99vh; break-inside: avoid; object-fit: contain; break-after: page; page-break-after: always; }
+  #impresion img:last-child { break-after: auto; page-break-after: auto; }
+}

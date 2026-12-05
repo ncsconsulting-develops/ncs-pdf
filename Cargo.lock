@@ -2783,7 +2783,7 @@ dependencies = [
 
 [[package]]
 name = "ncs-pdf-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "minisign-verify",
@@ -2802,15 +2802,17 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-opener",
  "tauri-plugin-process",
+ "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tempfile",
  "ureq",
+ "url",
  "zeroize",
 ]
 
 [[package]]
 name = "ncs-pdf-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -2824,7 +2826,7 @@ dependencies = [
 
 [[package]]
 name = "ncs-pdf-firma"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cms 0.2.3",
  "core-foundation 0.10.1",
@@ -4979,6 +4981,22 @@ checksum = "74ae3d8549ae564c0397377373e262f340908eb23a5b9fbe03f2a00007dc0038"
 dependencies = [
  "tauri",
  "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-single-instance"
+version = "2.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "726b6da0dd5bd1344f84f4108a622c07d01923baacb5c803a605189672c5352f"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]

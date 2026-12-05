@@ -6,7 +6,8 @@ import { createElement, useCallback, useRef, useState, type ReactNode } from "re
 import * as api from "../api";
 import type { Confirmacion } from "../dialogos/DialogoConfirmar";
 import { t } from "../i18n";
-import { EXT_IMAGEN, EXT_OFICINA, nombreArchivo, nombreDestino, nombresImagenes, planAPdf, sinExtension, type Avance } from "./archivos";
+import { funciones } from "../plataforma";
+import { extensionesAPdf, nombreArchivo, nombreDestino, nombresImagenes, planAPdf, sinExtension, type Avance } from "./archivos";
 import { DialogoImagenes, type EleccionImagenes } from "./DialogoImagenes";
 import { DialogoLibreOffice } from "./DialogoLibreOffice";
 import { DialogoProgreso, type Progreso } from "./DialogoProgreso";
@@ -170,11 +171,11 @@ export function usarConvertir(enganches: Enganches) {
       flujo(async () => {
         let rutas = dadas;
         if (!rutas) {
-          const elegidos = await open({ multiple: true, filters: [{ name: t("convertir.filtro"), extensions: [...EXT_IMAGEN, ...EXT_OFICINA] }] });
+          const elegidos = await open({ multiple: true, filters: [{ name: t("convertir.filtro"), extensions: extensionesAPdf(funciones().heic) }] });
           rutas = [elegidos ?? []].flat();
         }
         if (!rutas.length) return;
-        const plan = planAPdf(rutas);
+        const plan = planAPdf(rutas, funciones().heic);
         if ("error" in plan) return e.current.avisar(t(`convertir.plan.${plan.error}`, { nombre: plan.nombre ?? "" }));
         if (plan.tipo === "oficina" && !(await asegurarLibreOffice())) return;
         const primera = plan.tipo === "oficina" ? plan.ruta : plan.rutas[0];

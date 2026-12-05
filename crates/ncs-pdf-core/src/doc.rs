@@ -84,6 +84,7 @@ impl Doc {
         let (firmado, firmas_digitales) = campos_de_firma(&self.pdf);
         let cifrado = self.pdf.trailer().ok().and_then(|t| t.get_dict("Encrypt").ok().flatten()).is_some();
         let (permite_editar, permite_anotar) = permisos(&self.pdf);
+        let permite_imprimir = permite_imprimir(&self.pdf);
         let docmdp = docmdp(&self.pdf);
         let info = DocInfo {
             page_count: n,
@@ -96,6 +97,7 @@ impl Doc {
             firmas_digitales,
             permite_editar,
             permite_anotar,
+            permite_imprimir,
             docmdp,
         };
         self.info = Some(info.clone());
@@ -227,6 +229,11 @@ pub(crate) fn permisos(pdf: &PdfDocument) -> (bool, bool) {
 /// ¿El autor deja copiar el contenido (`/P` con el bit de copiar)? Sin cifrar, sí.
 pub(crate) fn permite_copiar(pdf: &PdfDocument) -> bool {
     bits_p(pdf).is_none_or(|p| p & Permission::COPY.bits() != 0)
+}
+
+/// ¿El autor deja imprimir (`/P` con el bit de imprimir)? Sin cifrar, sí.
+pub(crate) fn permite_imprimir(pdf: &PdfDocument) -> bool {
+    bits_p(pdf).is_none_or(|p| p & Permission::PRINT.bits() != 0)
 }
 
 /// `/P` de `/Encrypt`, si el PDF está cifrado.

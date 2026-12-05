@@ -3,6 +3,7 @@
 import { CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu } from "@tauri-apps/api/menu";
 import type { PreferenciaIdioma } from "../idioma";
 import { t } from "../i18n";
+import { plataforma } from "../plataforma";
 import { definicionMenu, type IdMenu, type Item, type Predefinido, type Submenu as DefSubmenu } from "./definicion";
 
 /** Arma el menú de la app y lo instala. `acciones[id]` se llama al elegir cada opción; `idioma` marca el elegido. */
@@ -15,6 +16,6 @@ export async function instalarMenu(acciones: Record<IdMenu, () => void>, idioma:
   };
   const submenu = async (s: DefSubmenu): Promise<Submenu> =>
     Submenu.new({ text: s.titulo, items: await Promise.all(s.items.map(elemento)) });
-  const menu = await Menu.new({ items: await Promise.all(definicionMenu(t, idioma).map(submenu)) });
+  const menu = await Menu.new({ items: await Promise.all(definicionMenu(t, idioma, plataforma() === "macos").map(submenu)) });
   await menu.setAsAppMenu();
 }

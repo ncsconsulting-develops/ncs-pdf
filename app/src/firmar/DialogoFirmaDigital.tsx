@@ -5,7 +5,8 @@ import { open } from "@tauri-apps/plugin-dialog";
 import * as api from "../api";
 import { t } from "../i18n";
 import type { Caja, Tam } from "./colocar";
-import { lineasApariencia, rectApariencia, redDeAjustes } from "./digital";
+import { lineasApariencia, origenesFirma, rectApariencia, redDeAjustes } from "./digital";
+import { funciones } from "../plataforma";
 
 /** La firma colocada que sirve de apariencia visible. */
 export interface ColocadaDigital {
@@ -102,7 +103,8 @@ export function DialogoFirmaDigital({ colocada, variasColocadas, campo, onFirmar
   };
 
   const elegirBiblioteca = async () => {
-    const r = await open({ multiple: false, filters: [{ name: "PKCS#11", extensions: ["dylib", "so"] }] });
+    const extensiones = funciones().extensionesPkcs11;
+    const r = await open({ multiple: false, filters: extensiones ? [{ name: "PKCS#11", extensions: extensiones }] : undefined });
     if (typeof r === "string") {
       setModulo(r);
       setCertsToken(null);
@@ -222,7 +224,7 @@ export function DialogoFirmaDigital({ colocada, variasColocadas, campo, onFirmar
 
         <fieldset className="opciones">
           <legend>{t("digital.origen")}</legend>
-          {(["p12", "llavero", "token"] as TipoOrigen[]).map((o) => (
+          {origenesFirma(funciones().llavero).map((o) => (
             <label key={o} className="casilla">
               <input type="radio" name="origen" checked={tipo === o} onChange={() => { setTipo(o); setError(null); }} />
               {t(`digital.origen${o === "p12" ? "P12" : o === "llavero" ? "Llavero" : "Token"}`)}

@@ -99,15 +99,19 @@ fn escritura_fallida_no_deja_rastro() {
     let res = m.componer(vec![r(id, 0, 0)], d.path().join("no-existe").join("x.pdf"));
     assert!(matches!(res, Err(EngineError::Escritura(_))), "{res:?}");
 
-    let solo_lectura = d.path().join("solo-lectura");
-    std::fs::create_dir(&solo_lectura).unwrap();
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&solo_lectura, std::fs::Permissions::from_mode(0o555)).unwrap();
-    let res = m.componer(vec![r(id, 0, 0)], solo_lectura.join("x.pdf"));
-    let vacia = std::fs::read_dir(&solo_lectura).unwrap().count() == 0;
-    std::fs::set_permissions(&solo_lectura, std::fs::Permissions::from_mode(0o755)).unwrap();
-    assert!(matches!(res, Err(EngineError::Escritura(_))), "{res:?}");
-    assert!(vacia, "no deben quedar temporales");
+    // Carpeta sin permiso de escritura: solo en Unix (en Windows el atributo de solo lectura no rige en carpetas).
+    #[cfg(unix)]
+    {
+        let solo_lectura = d.path().join("solo-lectura");
+        std::fs::create_dir(&solo_lectura).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&solo_lectura, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let res = m.componer(vec![r(id, 0, 0)], solo_lectura.join("x.pdf"));
+        let vacia = std::fs::read_dir(&solo_lectura).unwrap().count() == 0;
+        std::fs::set_permissions(&solo_lectura, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(matches!(res, Err(EngineError::Escritura(_))), "{res:?}");
+        assert!(vacia, "no deben quedar temporales");
+    }
 }
 
 #[test]

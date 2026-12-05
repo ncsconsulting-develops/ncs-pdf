@@ -17,25 +17,70 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
-/// Rutas habituales de bibliotecas PKCS#11 en macOS (solo las que existen).
+/// Rutas habituales de bibliotecas PKCS#11 de este sistema (solo las que existen).
 pub fn bibliotecas_habituales() -> Vec<PathBuf> {
-    [
-        "/usr/local/lib/libeTPkcs11.dylib",                                  // SafeNet eToken
-        "/Library/Frameworks/eToken.framework/Versions/Current/libeToken.dylib", // SafeNet (antiguo)
-        "/usr/local/lib/libIDPrimePKCS11.dylib",                             // Thales IDPrime
-        "/usr/local/lib/libcastle.1.0.0.dylib",                              // ePass2003
-        "/usr/local/lib/libbit4ipki.dylib",                                  // Bit4id
-        "/usr/local/lib/libbit4xpki.dylib",                                  // Bit4id
-        "/usr/local/lib/libykcs11.dylib",                                    // YubiKey
-        "/opt/homebrew/lib/libykcs11.dylib",
-        "/Library/OpenSC/lib/opensc-pkcs11.so",                              // OpenSC
-        "/opt/homebrew/lib/opensc-pkcs11.so",
-        "/usr/local/lib/opensc-pkcs11.so",
-    ]
-    .iter()
-    .map(PathBuf::from)
-    .filter(|p| p.is_file())
-    .collect()
+    candidatas(std::env::consts::OS, &|v| std::env::var_os(v)).into_iter().filter(|p| p.is_file()).collect()
+}
+
+/// Rutas habituales de bibliotecas PKCS#11 en `so` (`macos`, `windows` o `linux`), existan o no. Puro: `entorno`
+/// da las variables (en Windows, `SystemRoot` y `ProgramFiles`).
+pub fn candidatas(so: &str, entorno: &dyn Fn(&str) -> Option<std::ffi::OsString>) -> Vec<PathBuf> {
+    match so {
+        "macos" => [
+            "/usr/local/lib/libeTPkcs11.dylib",                                      // SafeNet eToken
+            "/Library/Frameworks/eToken.framework/Versions/Current/libeToken.dylib", // SafeNet (antiguo)
+            "/usr/local/lib/libIDPrimePKCS11.dylib",                                 // Thales IDPrime
+            "/usr/local/lib/libcastle.1.0.0.dylib",                                  // ePass2003
+            "/usr/local/lib/libbit4ipki.dylib",                                      // Bit4id
+            "/usr/local/lib/libbit4xpki.dylib",                                      // Bit4id
+            "/usr/local/lib/libykcs11.dylib",                                        // YubiKey
+            "/opt/homebrew/lib/libykcs11.dylib",
+            "/Library/OpenSC/lib/opensc-pkcs11.so", // OpenSC
+            "/opt/homebrew/lib/opensc-pkcs11.so",
+            "/usr/local/lib/opensc-pkcs11.so",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect(),
+        "windows" => {
+            let mut v = Vec::new();
+            let sistema = entorno("SystemRoot").filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+            let system32 = sistema.join("System32");
+            for dll in [
+                "eTPKCS11.dll",          // SafeNet eToken
+                "IDPrimePKCS1164.dll",   // Thales IDPrime
+                "ShuttleCsp11_3003.dll", // ePass2003
+                "bit4ipki.dll",          // Bit4id
+                "bit4xpki.dll",          // Bit4id
+                "opensc-pkcs11.dll",     // OpenSC
+            ] {
+                v.push(system32.join(dll));
+            }
+            if let Some(pf) = entorno("ProgramFiles").filter(|s| !s.is_empty()).map(PathBuf::from) {
+                v.push(pf.join("OpenSC Project").join("OpenSC").join("pkcs11").join("opensc-pkcs11.dll"));
+                v.push(pf.join("Yubico").join("Yubico PIV Tool").join("bin").join("libykcs11.dll"));
+            }
+            v
+        }
+        "linux" => [
+            "/usr/lib/libeTPkcs11.so",                // SafeNet eToken
+            "/usr/lib/libIDPrimePKCS11.so",           // Thales IDPrime
+            "/usr/lib/libcastle.so.1.0.0",            // ePass2003
+            "/usr/lib/libbit4ipki.so",                // Bit4id
+            "/usr/lib/libbit4xpki.so",                // Bit4id
+            "/usr/lib/x86_64-linux-gnu/libykcs11.so", // YubiKey
+            "/usr/lib64/libykcs11.so",
+            "/usr/lib/x86_64-linux-gnu/opensc-pkcs11.so", // OpenSC (Debian, Ubuntu)
+            "/usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so",
+            "/usr/lib64/opensc-pkcs11.so", // OpenSC (Fedora)
+            "/usr/lib64/pkcs11/opensc-pkcs11.so",
+            "/usr/lib/opensc-pkcs11.so",
+        ]
+        .iter()
+        .map(PathBuf::from)
+        .collect(),
+        _ => Vec::new(),
+    }
 }
 
 fn error(e: ErrorP11) -> ErrorFirma {
@@ -225,5 +270,39 @@ impl Firmante for TokenPkcs11 {
 impl Drop for TokenPkcs11 {
     fn drop(&mut self) {
         let _ = self.sesion.logout();
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn textos(v: Vec<PathBuf>) -> Vec<String> {
+        v.iter().map(|p| p.to_string_lossy().replace('\\', "/")).collect()
+    }
+
+    #[test]
+    fn candidatas_segun_el_sistema() {
+        let mac = textos(candidatas("macos", &|_| None));
+        assert!(mac.iter().all(|p| p.ends_with(".dylib") || p.ends_with(".so")), "{mac:?}");
+
+        let entorno = |v: &str| match v {
+            "SystemRoot" => Some(r"D:\WINDOWS".into()),
+            "ProgramFiles" => Some(r"D:\Program Files".into()),
+            _ => None,
+        };
+        let win = textos(candidatas("windows", &entorno));
+        assert!(win.iter().all(|p| p.starts_with("D:/") && p.ends_with(".dll")), "{win:?}");
+        assert!(win.contains(&"D:/WINDOWS/System32/eTPKCS11.dll".to_string()));
+        assert!(win.contains(&"D:/Program Files/OpenSC Project/OpenSC/pkcs11/opensc-pkcs11.dll".to_string()));
+        // Sin variables: System32 de C:, sin Archivos de programa.
+        let sin = textos(candidatas("windows", &|_| None));
+        assert!(sin.iter().all(|p| p.starts_with("C:/Windows/System32/")), "{sin:?}");
+
+        let linux = textos(candidatas("linux", &|_| None));
+        assert!(linux.iter().all(|p| p.starts_with('/') && p.contains(".so")), "{linux:?}");
+        assert!(!linux.iter().any(|p| p.ends_with(".dylib")));
+
+        assert!(candidatas("freebsd", &|_| None).is_empty());
     }
 }

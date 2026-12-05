@@ -14,6 +14,8 @@ import { t } from "./i18n";
 import { BarraPestanas } from "./pestanas/BarraPestanas";
 import { cambiosEditar, cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Pestana } from "./pestanas/estado";
 import { avisosAntesDeCopiar } from "./organizador/avisos";
+import { imprimirEnInterfaz } from "./imprimir/web";
+import { funciones } from "./plataforma";
 import { Miniaturas } from "./visor/Miniaturas";
 import { Visor } from "./visor/Visor";
 import { BarraBusqueda } from "./busqueda/BarraBusqueda";
@@ -299,7 +301,15 @@ export function App() {
   const imprimirPestana = useCallback(async (p: Pestana) => {
     if (p.id == null || p.estado !== "lista") return;
     try {
-      await api.imprimir(p.id, contrasenas.current.get(p.clave) ?? null);
+      if (funciones().imprimirNativo) await api.imprimir(p.id, contrasenas.current.get(p.clave) ?? null);
+      else {
+        const id = p.id;
+        const info = await api.infoDocumento(id).catch(() => Promise.reject("Documento"));
+        await imprimirEnInterfaz(id, info, api.urlPagina, {
+          alPreparar: () => setAviso(t("imprimir.preparando")),
+          alAbrir: () => setAviso(null),
+        });
+      }
     } catch (e) {
       setAviso(t("imprimir.error", { motivo: api.mensajeImpresion(e, t) }));
     }

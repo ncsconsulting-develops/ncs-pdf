@@ -149,7 +149,7 @@ pub fn clasificar(rutas: &[PathBuf]) -> Result<Origen, ErrorConversion> {
 pub fn a_pdf_desde(rutas: &[PathBuf], destino: &Path, datos: &Path, aplicaciones: &Path, cancelar: &AtomicBool, enviar: &mut dyn FnMut(Avance)) -> Result<(), ErrorConversion> {
     match clasificar(rutas)? {
         Origen::Oficina => {
-            let (soffice, _) = libreoffice::ubicar(datos, aplicaciones).ok_or(if cfg!(target_os = "macos") { ErrorConversion::SinLibreOffice } else { ErrorConversion::NoDisponible })?;
+            let (soffice, _) = libreoffice::ubicar(datos, aplicaciones).ok_or(ErrorConversion::SinLibreOffice)?;
             enviar(Avance { hecho: 0, total: 1 });
             libreoffice::a_pdf(&soffice, &datos.join("libreoffice-perfil"), &rutas[0], destino, LIMITE_LIBREOFFICE, cancelar)?;
             enviar(Avance { hecho: 1, total: 1 });
@@ -193,7 +193,7 @@ pub struct EstadoLibreOffice {
     pub tamano_mb: u32,
 }
 
-/// Dónde mira la app si hay un LibreOffice instalado por el usuario.
+/// Dónde mira la app si hay un LibreOffice instalado por el usuario (en Windows y Linux, `ubicar` busca solo).
 fn aplicaciones() -> PathBuf {
     #[cfg(target_os = "macos")]
     return PathBuf::from("/Applications");

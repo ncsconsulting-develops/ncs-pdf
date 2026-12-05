@@ -164,3 +164,21 @@ test("predefinidos del sistema: etiquetas de macOS en español", () => {
     CloseWindow: "Cerrar ventana",
   });
 });
+
+test("fuera de macOS: sin Servicios, Ocultar ni Pantalla completa, y sin separadores sobrantes", () => {
+  const pc = definicionMenu((k) => k, "sistema", false);
+  const todos = (s: { items: unknown[] }[]): unknown[] => s.flatMap((x) => x.items.flatMap((i) => (typeof i === "object" && i && "items" in i ? [i, ...todos([i as { items: unknown[] }])] : [i])));
+  const predef = todos(pc).filter((i): i is { predef: string } => typeof i === "object" && i !== null && "predef" in i).map((i) => i.predef);
+  for (const p of ["Services", "Hide", "HideOthers", "ShowAll", "Fullscreen"]) expect(predef).not.toContain(p);
+  for (const s of pc) {
+    const es = (i: unknown) => typeof i === "object" && i !== null && "predef" in i && (i as { predef: string }).predef === "Separator";
+    expect(es(s.items[0])).toBe(false);
+    expect(es(s.items[s.items.length - 1])).toBe(false);
+    s.items.forEach((i, n) => expect(es(i) && es(s.items[n + 1])).toBe(false));
+  }
+  // Lo demás sigue: salir, copiar/pegar y minimizar.
+  expect(predef).toEqual(expect.arrayContaining(["Copy", "Paste", "Minimize"]));
+  expect(pc[0].items.some((i) => "id" in i && i.id === "salir")).toBe(true);
+  // En Mac no cambia.
+  expect(definicionMenu((k) => k)).toEqual(definicionMenu((k) => k, "sistema", true));
+});

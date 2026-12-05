@@ -9,12 +9,12 @@ export interface OpenOutcome { id: DocId; locked: boolean }
 /** `rotacion`: /Rotate original de la página (0, 90, 180 o 270); `width`/`height` ya rotados. */
 export interface PageSize { width: number; height: number; rotacion: number }
 /**
- * `permite_editar` / `permite_anotar`: restricciones del autor (permisos del PDF). `docmdp`: certificación
+ * `permite_editar` / `permite_anotar` / `permite_imprimir`: restricciones del autor (permisos del PDF). `docmdp`: certificación
  * (`P` = 1 sin cambios, 2 formularios y firmas, 3 también anotaciones), o null.
  */
 export interface DocInfo {
   page_count: number; pages: PageSize[]; title: string | null; path: string; firmado: boolean; anotaciones: boolean; cifrado: boolean;
-  firmas_digitales: boolean; permite_editar: boolean; permite_anotar: boolean; docmdp: number | null;
+  firmas_digitales: boolean; permite_editar: boolean; permite_anotar: boolean; permite_imprimir: boolean; docmdp: number | null;
 }
 /** Una página de una receta. `rotacion`: la agregada por el usuario (múltiplo de 90). */
 export interface PaginaRef { doc: DocId; page: number; rotacion: number }

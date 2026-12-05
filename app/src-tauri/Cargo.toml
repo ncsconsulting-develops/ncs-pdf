@@ -21,6 +21,7 @@ zeroize = "1"
 sha2 = "0.10"
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
 serde.workspace = true
+url = "2"
 serde_json.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
@@ -34,6 +35,10 @@ objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSData", "NSString", "NSDictionary"] }
 objc2-app-kit = { version = "0.3", features = ["NSPrintOperation", "NSPrintInfo", "NSWindow", "NSResponder", "NSView"] }
 objc2-pdf-kit = { version = "0.3", features = ["PDFDocument", "objc2-app-kit"] }
+
+# Windows y Linux: abrir un PDF con la app ya abierta lo manda a la ventana existente (en macOS lo hace RunEvent::Opened).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = "2"
 
 [dev-dependencies]
 base64 = "0.23"

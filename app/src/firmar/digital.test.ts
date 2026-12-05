@@ -2,7 +2,7 @@
 // Copyright (C) 2026 NCS Developer
 import { expect, test } from "vitest";
 import type { EstadoFirma, LugarFirma } from "../api";
-import { campoDeColocada, fechaFirma, lineasApariencia, rectApariencia, redDeAjustes, resumenEstado, resumenGeneral } from "./digital";
+import { campoDeColocada, fechaFirma, lineasApariencia, origenesFirma, rectApariencia, redDeAjustes, resumenEstado, resumenGeneral } from "./digital";
 
 const A4 = { width: 595, height: 842 };
 
@@ -65,4 +65,9 @@ test("resumen general: la peor de las firmas", () => {
   expect(resumenGeneral([{ ...base, integridad: "alterada" }, { ...base, integridad: "ilegible" }])).toBe("invalida");
   expect(resumenGeneral([base, { ...base, otros_cambios_despues: 1 }])).toBe("advertencia");
   expect(resumenGeneral([base])).toBe("valida");
+});
+
+test("orígenes de la clave: sin Llavero fuera de macOS", () => {
+  expect(origenesFirma(true)).toEqual(["p12", "llavero", "token"]);
+  expect(origenesFirma(false)).toEqual(["p12", "token"]);
 });

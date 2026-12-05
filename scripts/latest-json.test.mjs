@@ -76,3 +76,25 @@ test("también arma latest-sitio.json: igual, pero con la url de ncsconsulting.c
     },
   });
 });
+
+test("Windows (.exe de NSIS) y Linux (.AppImage) junto a macOS, con la url del nombre publicado", () => {
+  const mac = preparar("NCS-PDF_0.2.0_aarch64.app.tar.gz");
+  const win = preparar("NCS-PDF_0.2.0_x64-setup.exe");
+  const lin = preparar("NCS-PDF_0.2.0_amd64.AppImage");
+  execFileSync("node", [script, "0.2.0", mac.tgz, mac.sig, win.tgz, win.sig, lin.tgz, lin.sig, "Windows y Linux."]);
+  const gh = JSON.parse(readFileSync(join(mac.dir, "latest.json"), "utf8"));
+  const sitio = JSON.parse(readFileSync(join(mac.dir, "latest-sitio.json"), "utf8"));
+  assert.deepEqual(Object.keys(gh.platforms).sort(), ["darwin-aarch64", "linux-x86_64", "windows-x86_64"]);
+  const base = "https://github.com/ncsconsulting-develops/ncs-pdf/releases/download/v0.2.0";
+  assert.deepEqual(gh.platforms["windows-x86_64"], { signature: FIRMA, url: `${base}/NCS-PDF_0.2.0_x64-setup.exe` });
+  assert.deepEqual(gh.platforms["linux-x86_64"], { signature: FIRMA, url: `${base}/NCS-PDF_0.2.0_amd64.AppImage` });
+  assert.equal(sitio.platforms["windows-x86_64"].url, "https://www.ncsconsulting.cl/descargas/pdf/NCS-PDF_0.2.0_x64-setup.exe");
+});
+
+test("un artefacto con el nombre de compilación (otra versión o espacios) no se acepta", () => {
+  const otra = preparar("NCS-PDF_0.1.0_x64-setup.exe");
+  assert.throws(() => execFileSync("node", [script, "0.2.0", otra.tgz, otra.sig], { stdio: "pipe" }));
+  const crudo = preparar("NCS PDF_0.2.0_x64-setup.exe");
+  assert.throws(() => execFileSync("node", [script, "0.2.0", crudo.tgz, crudo.sig], { stdio: "pipe" }));
+  assert.equal(existsSync(join(otra.dir, "latest.json")), false);
+});
