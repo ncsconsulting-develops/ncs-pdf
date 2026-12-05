@@ -19,7 +19,11 @@ use zeroize::Zeroizing;
 
 const CONF: &str = include_str!("../tauri.conf.json");
 const ID_CLAVE: &str = "minisign public key: 0A7D7A123A0ADD9F";
-const ENDPOINT: &str = "https://github.com/ncsconsulting-develops/ncs-pdf/releases/latest/download/latest.json";
+/// Primero la última release de GitHub; si no responde, la copia en el sitio (mismo latest.json, urls del sitio).
+const ENDPOINTS: [&str; 2] = [
+    "https://github.com/ncsconsulting-develops/ncs-pdf/releases/latest/download/latest.json",
+    "https://www.ncsconsulting.cl/descargas/pdf/latest.json",
+];
 
 fn conf() -> serde_json::Value {
     serde_json::from_str(CONF).expect("tauri.conf.json válido")
@@ -102,7 +106,7 @@ fn pubkey_es_la_del_proyecto() {
     assert!(b64(&pk).contains(ID_CLAVE), "la pubkey no es la del proyecto");
     PublicKey::decode(&b64(&pk)).expect("pubkey minisign válida");
     let c = conf();
-    assert_eq!(c["plugins"]["updater"]["endpoints"], serde_json::json!([ENDPOINT]));
+    assert_eq!(c["plugins"]["updater"]["endpoints"], serde_json::json!(ENDPOINTS));
     assert_eq!(c["bundle"]["createUpdaterArtifacts"], serde_json::json!(true));
 }
 

@@ -3,9 +3,9 @@
 Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y convertir PDF.
 Hecho por **NCS Developer**, sin depender de software comercial.
 
-> Estado: en construcción. Listas: etapa 1 (lector e impresión), etapa 2 (organizar páginas), etapa 3 (cinta de
-> herramientas y firma visual), etapa 4 (firma digital con certificado y verificación), etapa 5 (escribir y editar),
-> etapa 6 (conversiones) y etapa 7 (inglés, actualizaciones y rendimiento). Todavía no se publicó.
+> **Versión 0.1.0** (macOS 12+, Apple Silicon). Descarga: https://www.ncsconsulting.cl/pdf.php o las
+> [releases de GitHub](https://github.com/ncsconsulting-develops/ncs-pdf/releases). Cambios de cada versión: `CHANGELOG.md`.
+> Windows y Linux vendrán más adelante.
 
 ## Etapas
 
@@ -35,7 +35,8 @@ Instalador (`.app` y `.dmg` en `~/ncs-build/ncs-pdf/target/release/bundle/`):
 bash scripts/empaquetar.sh
 ```
 
-La app está firmada ad hoc y sin notarizar: la primera vez, clic derecho → Abrir.
+La app está firmada ad hoc y sin notarizar: la primera vez macOS avisa que no puede verificarla; se abre desde
+Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente» (en macOS 14 o anterior, también clic derecho → Abrir).
 
 ## Firma digital
 
@@ -105,8 +106,9 @@ y `en.json`; las pruebas exigen que los dos tengan las mismas claves y que no ha
 ## Actualizaciones
 
 - **Qué se conecta**: al abrir (y cada hora, pero como mucho una vez cada 24 horas) NCS PDF consulta
-  `https://github.com/ncsconsulting-develops/ncs-pdf/releases/latest/download/latest.json`, solo por https. Si hay una
-  versión nueva, muestra sus notas; solo si usted elige «Instalar y reiniciar» la baja (desde las releases de GitHub).
+  `https://github.com/ncsconsulting-develops/ncs-pdf/releases/latest/download/latest.json` y, si GitHub no responde,
+  `https://www.ncsconsulting.cl/descargas/pdf/latest.json` (la misma información), solo por https. Si hay una
+  versión nueva, muestra sus notas; solo si usted elige «Instalar y reiniciar» la baja (de donde respondió).
   No envía nada suyo: es una descarga como la de cualquier página.
 - **Cómo apagarlo**: **Acerca de NCS PDF** → desmarcar «Buscar actualizaciones al abrir». Así NCS PDF no se conecta a
   nada salvo que usted pulse «Buscar actualizaciones» (en Acerca de o en el menú de la app).
@@ -123,12 +125,15 @@ contraseña en el Llavero). Sin la clave privada no se pueden publicar actualiza
 un respaldo de las dos cosas.
 
 `bash scripts/empaquetar.sh`, si encuentra la clave, arma además `target/release/bundle/actualizacion/`: el
-`NCS-PDF_<versión>_aarch64.app.tar.gz`, su `.sig` y el `latest.json` (con `scripts/latest-json.mjs`), y verifica después
+`NCS-PDF_<versión>_aarch64.app.tar.gz`, su `.sig`, el `latest.json` (urls de GitHub) y el `latest-sitio.json` (urls del
+sitio), con `scripts/latest-json.mjs`, y verifica después
 de compilar que el artefacto valida con la clave pública. No publica nada. Para publicar una versión:
 
-1. Subir la versión en `app/src-tauri/tauri.conf.json` (y `app/package.json`) y empaquetar.
-2. Crear la release con la etiqueta `v<versión>` y subirle el `.app.tar.gz` y el `latest.json` (y el `.dmg` para
-   instalaciones nuevas).
+1. Subir la versión en `app/src-tauri/tauri.conf.json` (y `app/package.json`), anotarla en `CHANGELOG.md` y
+   empaquetar.
+2. Crear la release con la etiqueta `v<versión>` y subirle el `.dmg`, el `.app.tar.gz`, su `.sig` y el `latest.json`.
+3. Subir al sitio (`/descargas/pdf/`) el `.dmg`, el `.app.tar.gz` y el `latest-sitio.json` **con el nombre
+   `latest.json`** (el `latest.json` del sitio va al final, cuando lo demás ya está), y agregar la versión a `pdf.php`.
 
 **Regla (`requireSignedVersion`)**: la versión de `tauri.conf.json` = la etiqueta de la release = la `version` del
 `latest.json`. La firma lleva la versión adentro y la app rechaza una actualización cuyo `latest.json` anuncie otra

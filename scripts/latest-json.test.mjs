@@ -60,3 +60,19 @@ test("datos que faltan o versión inválida: falla sin escribir nada", () => {
   assert.throws(() => execFileSync("node", [script, "0.1.0", tgz, join(dirname(tgz), "no-existe.sig")], { stdio: "pipe" }));
   assert.equal(existsSync(join(dir, "latest.json")), false);
 });
+
+test("también arma latest-sitio.json: igual, pero con la url de ncsconsulting.cl", () => {
+  const { dir, tgz, sig } = preparar("NCS-PDF_0.1.0_aarch64.app.tar.gz");
+  execFileSync("node", [script, "0.1.0", tgz, sig, "Notas."]);
+  const gh = JSON.parse(readFileSync(join(dir, "latest.json"), "utf8"));
+  const sitio = JSON.parse(readFileSync(join(dir, "latest-sitio.json"), "utf8"));
+  assert.equal(sitio.version, gh.version);
+  assert.equal(sitio.notes, gh.notes);
+  assert.equal(sitio.pub_date, gh.pub_date);
+  assert.deepEqual(sitio.platforms, {
+    "darwin-aarch64": {
+      signature: FIRMA,
+      url: "https://www.ncsconsulting.cl/descargas/pdf/NCS-PDF_0.1.0_aarch64.app.tar.gz",
+    },
+  });
+});
