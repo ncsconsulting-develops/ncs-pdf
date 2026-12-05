@@ -24,6 +24,7 @@
   "vacio": {
     "titulo": "Open a PDF to get started",
     "texto": "Drag it into this window or use Open. You can also double-click it in Finder.",
+    "texto@pc": "Drag it into this window or use Open. You can also double-click it in your file manager.",
     "privacidad": "Your documents never leave this computer."
   },
   "cargando": "Opening {nombre}…",
@@ -82,7 +83,8 @@
       "NoDisponible": "Printing isn't available on this system yet.",
       "Documento": "The document was closed. Open it again.",
       "Interno": "Something unexpected went wrong."
-    }
+    },
+    "preparando": "Preparing to print…"
   },
   "acerca": {
     "titulo": "About NCS PDF",
@@ -220,7 +222,8 @@
     "cancelar": "Cancel",
     "listo": "Saved {n} files to {carpeta}.",
     "parcial": "Saved {n} files; the next one failed: {motivo}",
-    "mostrar": "Show in Finder"
+    "mostrar": "Show in Finder",
+    "mostrar@pc": "Show in folder"
   },
   "inicio": {
     "pestana": "Home",
@@ -242,7 +245,8 @@
       },
       "imprimir": {
         "titulo": "Print",
-        "texto": "With your Mac's print dialog."
+        "texto": "With your Mac's print dialog.",
+        "texto@pc": "With the system print dialog."
       },
       "juntar": {
         "titulo": "Merge PDFs",
@@ -274,7 +278,8 @@
       },
       "firmaDigital": {
         "titulo": "Digital signature",
-        "texto": "With a .p12 certificate, Keychain, or a USB token."
+        "texto": "With a .p12 certificate, Keychain, or a USB token.",
+        "texto@pc": "With a .p12/.pfx certificate or a USB token."
       },
       "aWord": {
         "titulo": "PDF to Word",
@@ -443,7 +448,8 @@
       },
       "firmaDigital": {
         "nombre": "Sign with certificate",
-        "ayuda": "Sign digitally with a certificate (.p12/.pfx, Keychain, or USB token)"
+        "ayuda": "Sign digitally with a certificate (.p12/.pfx, Keychain, or USB token)",
+        "ayuda@pc": "Sign digitally with a certificate (.p12/.pfx or USB token)"
       },
       "agregarTexto": {
         "nombre": "Text",
@@ -685,7 +691,9 @@
     "validacionDespues": "Validation information (LTV) was added later.",
     "otrosCambios": "After it was signed, the document had {n} change(s) that aren't signatures (annotations, forms, or other).",
     "confiable": "The certificate is trusted on this Mac.",
+    "confiable@pc": "The certificate is trusted on this computer.",
     "noConfiable": "The certificate isn't trusted on this Mac ({detalle}). It may still be valid: check the issuer.",
+    "noConfiable@pc": "The certificate isn't trusted on this computer ({detalle}). It may still be valid: check the issuer.",
     "noComprobada": "Couldn't check whether the certificate is trusted.",
     "nivel": "PAdES level: {nivel}",
     "noPades": "{tipo} signature (not PAdES).",
@@ -694,6 +702,7 @@
     "ilegibleResumen": "Couldn't be checked",
     "bandaIlegible": "Some signatures couldn't be read (damaged or unsupported format).",
     "selloNoConfiable": "The timestamp authority isn't trusted on this Mac, so its time wasn't used to validate the certificate.",
+    "selloNoConfiable@pc": "The timestamp authority isn't trusted on this computer, so its time wasn't used to validate the certificate.",
     "errorVerificar": "Couldn't check the signatures in this document.",
     "token": "Token",
     "buscarTokens": "Find connected tokens",
@@ -709,6 +718,7 @@
     "Pin": "That PIN isn't correct.",
     "PinBloqueado": "The token PIN is locked. Unlock it with the vendor's software.",
     "Dispositivo": "Token or Keychain error",
+    "Dispositivo@pc": "Token error",
     "Red": "Couldn't connect",
     "SelloInvalido": "The timestamp isn't valid",
     "Motor": "Document error",
@@ -843,7 +853,7 @@
       "bajar": "Download LibreOffice",
       "ahoraNo": "Not now",
       "manual": "To convert office documents, NCS PDF uses LibreOffice, which is free and open source. Install it from libreoffice.org and try again.",
-      "entendido": "OK"
+      "irAlSitio": "Go to libreoffice.org"
     },
     "guardado": "Saved {nombre}.",
     "sinTexto": "The PDF has no text that can be copied (it may be a scanned document).",
@@ -854,7 +864,9 @@
     "plan": {
       "mezcla": "Images and office documents can't be converted together. Convert them separately.",
       "variasOficina": "Office documents are converted one at a time. Choose just one.",
-      "noAdmitido": "“{nombre}” can't be converted to PDF. Choose images (PNG, JPG, TIFF, or HEIC) or a Word, Excel, PowerPoint, or OpenDocument file."
+      "noAdmitido": "“{nombre}” can't be converted to PDF. Choose images (PNG, JPG, TIFF, or HEIC) or a Word, Excel, PowerPoint, or OpenDocument file.",
+      "noAdmitido@pc": "“{nombre}” can't be converted to PDF. Choose images (PNG, JPG, or TIFF) or a Word, Excel, PowerPoint, or OpenDocument file.",
+      "heic": "“{nombre}” is a HEIC photo, which can't be converted on this system. Save it as JPG or PNG and try again."
     },
     "error": {
       "Cancelado": "Canceled.",

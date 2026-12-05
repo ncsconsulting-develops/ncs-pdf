@@ -3,6 +3,7 @@
 import es from "./locales/es.json";
 import en from "./locales/en.json";
 import { CLAVE_IDIOMA, leerPreferencia, resolverIdioma } from "./idioma";
+import { plataforma } from "./plataforma";
 
 type Arbol = { [k: string]: string | Arbol };
 export type Diccionario = Record<string, string>;
@@ -17,9 +18,24 @@ export function aplanar(arbol: Arbol, prefijo = ""): Diccionario {
   return out;
 }
 
-export function traducir(dic: Diccionario, clave: string, vars?: Record<string, string | number>): string {
-  const plantilla = dic[clave] ?? clave;
-  return plantilla.replace(/\{(\w+)\}/g, (m, nombre: string) => (vars && nombre in vars ? String(vars[nombre]) : m));
+/**
+ * Texto de `clave` con sus variables. Con `pc` (Windows y Linux): si existe `clave@pc` se usa esa variante (sin
+ * Finder, Llavero ni «su Mac») y los atajos de Mac pasan a los de PC (`⇧⌘S` → `Ctrl+Shift+S`).
+ */
+export function traducir(dic: Diccionario, clave: string, vars?: Record<string, string | number>, pc = false): string {
+  const plantilla = (pc ? dic[`${clave}@pc`] : undefined) ?? dic[clave] ?? clave;
+  const texto = plantilla.replace(/\{(\w+)\}/g, (m, nombre: string) => (vars && nombre in vars ? String(vars[nombre]) : m));
+  return pc ? atajosDePc(texto) : texto;
+}
+
+/** `⌘P` → `Ctrl+P`, `⇧⌘Z` → `Ctrl+Shift+Z`, `⌥⌘O` → `Ctrl+Alt+O`, `⌘-clic` → `Ctrl+clic`, `⌘ o ⇧` → `Ctrl o Shift`. */
+export function atajosDePc(texto: string): string {
+  const combinar = (nombres: string[], sig: string) => (sig ? `${nombres.join("+")}+${sig}` : nombres.join("+"));
+  return texto
+    .replace(/([⌥⇧]*)⌘-?(\S?)/gu, (_m, mods: string, sig: string) =>
+      combinar(["Ctrl", ...(mods.includes("⌥") ? ["Alt"] : []), ...(mods.includes("⇧") ? ["Shift"] : [])], sig),
+    )
+    .replace(/⇧-?(\S?)/gu, (_m, sig: string) => combinar(["Shift"], sig));
 }
 
 function preferenciaGuardada(): string | null {
@@ -40,4 +56,4 @@ export const idioma: "es" | "en" = resolverIdioma(
 const actual: Diccionario =
   idioma === "en" ? { ...aplanar(es as Arbol), ...aplanar(en as Arbol) } : aplanar(es as Arbol);
 
-export const t = (clave: string, vars?: Record<string, string | number>) => traducir(actual, clave, vars);
+export const t = (clave: string, vars?: Record<string, string | number>) => traducir(actual, clave, vars, plataforma() !== "macos");

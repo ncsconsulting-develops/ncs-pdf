@@ -24,6 +24,7 @@
   "vacio": {
     "titulo": "Abra un PDF para empezar",
     "texto": "Arrástrelo a esta ventana o use Abrir. También puede abrirlo desde el Finder con doble clic.",
+    "texto@pc": "Arrástrelo a esta ventana o use Abrir. También puede abrirlo con doble clic desde el explorador de archivos.",
     "privacidad": "Sus documentos no salen de esta computadora."
   },
   "cargando": "Abriendo {nombre}…",
@@ -82,7 +83,8 @@
       "NoDisponible": "Imprimir todavía no está disponible en este sistema.",
       "Documento": "El documento se cerró. Vuelva a abrirlo.",
       "Interno": "Ocurrió un error inesperado."
-    }
+    },
+    "preparando": "Preparando la impresión…"
   },
   "acerca": {
     "titulo": "Acerca de NCS PDF",
@@ -220,7 +222,8 @@
     "cancelar": "Cancelar",
     "listo": "Se guardaron {n} archivos en {carpeta}.",
     "parcial": "Se guardaron {n} archivos; el siguiente falló: {motivo}",
-    "mostrar": "Mostrar en el Finder"
+    "mostrar": "Mostrar en el Finder",
+    "mostrar@pc": "Mostrar en la carpeta"
   },
   "inicio": {
     "pestana": "Inicio",
@@ -242,7 +245,8 @@
       },
       "imprimir": {
         "titulo": "Imprimir",
-        "texto": "Con el diálogo de impresión de su Mac."
+        "texto": "Con el diálogo de impresión de su Mac.",
+        "texto@pc": "Con el diálogo de impresión del sistema."
       },
       "juntar": {
         "titulo": "Juntar PDF",
@@ -274,7 +278,8 @@
       },
       "firmaDigital": {
         "titulo": "Firma digital",
-        "texto": "Con certificado .p12, Llavero o token USB."
+        "texto": "Con certificado .p12, Llavero o token USB.",
+        "texto@pc": "Con certificado .p12/.pfx o token USB."
       },
       "aWord": {
         "titulo": "PDF a Word",
@@ -443,7 +448,8 @@
       },
       "firmaDigital": {
         "nombre": "Firmar con certificado",
-        "ayuda": "Firmar digitalmente con un certificado (.p12/.pfx, Llavero o token USB)"
+        "ayuda": "Firmar digitalmente con un certificado (.p12/.pfx, Llavero o token USB)",
+        "ayuda@pc": "Firmar digitalmente con un certificado (.p12/.pfx o token USB)"
       },
       "agregarTexto": {
         "nombre": "Texto",
@@ -685,7 +691,9 @@
     "validacionDespues": "Después se agregó información de validación (LTV).",
     "otrosCambios": "Después de firmarse, el documento tuvo {n} cambio(s) que no son firmas (anotaciones, formularios u otros).",
     "confiable": "El certificado es de confianza para este Mac.",
+    "confiable@pc": "El certificado es de confianza para este equipo.",
     "noConfiable": "El certificado no es de confianza para este Mac ({detalle}). Puede ser válido igual: verifique el emisor.",
+    "noConfiable@pc": "El certificado no es de confianza para este equipo ({detalle}). Puede ser válido igual: verifique el emisor.",
     "noComprobada": "No se pudo comprobar la confianza del certificado.",
     "nivel": "Nivel PAdES: {nivel}",
     "noPades": "Firma {tipo} (no es PAdES).",
@@ -694,6 +702,7 @@
     "ilegibleResumen": "No se pudo comprobar",
     "bandaIlegible": "Hay firmas que no se pudieron leer (formato dañado o no soportado).",
     "selloNoConfiable": "La autoridad del sello de tiempo no es de confianza para este Mac: su hora no se usó para validar el certificado.",
+    "selloNoConfiable@pc": "La autoridad del sello de tiempo no es de confianza para este equipo: su hora no se usó para validar el certificado.",
     "errorVerificar": "No se pudieron comprobar las firmas de este documento.",
     "token": "Token",
     "buscarTokens": "Buscar tokens conectados",
@@ -709,6 +718,7 @@
     "Pin": "El PIN no es correcto.",
     "PinBloqueado": "El PIN del token está bloqueado: desbloquéelo con el programa del fabricante.",
     "Dispositivo": "Error del token o del Llavero",
+    "Dispositivo@pc": "Error del token",
     "Red": "No se pudo conectar",
     "SelloInvalido": "El sello de tiempo no es válido",
     "Motor": "Error del documento",
@@ -843,7 +853,7 @@
       "bajar": "Bajar LibreOffice",
       "ahoraNo": "Ahora no",
       "manual": "Para convertir documentos de oficina, NCS PDF usa LibreOffice, gratuito y de código abierto. Instálelo desde libreoffice.org y vuelva a intentarlo.",
-      "entendido": "Entendido"
+      "irAlSitio": "Ir a libreoffice.org"
     },
     "guardado": "Se guardó {nombre}.",
     "sinTexto": "El PDF no tiene texto que se pueda copiar (puede ser un escaneo).",
@@ -854,7 +864,9 @@
     "plan": {
       "mezcla": "No se pueden mezclar imágenes y documentos de oficina. Conviértalos por separado.",
       "variasOficina": "Los documentos de oficina se convierten de a uno. Elija solo uno.",
-      "noAdmitido": "«{nombre}» no se puede convertir a PDF. Elija imágenes (PNG, JPG, TIFF o HEIC) o un documento de Word, Excel, PowerPoint u OpenDocument."
+      "noAdmitido": "«{nombre}» no se puede convertir a PDF. Elija imágenes (PNG, JPG, TIFF o HEIC) o un documento de Word, Excel, PowerPoint u OpenDocument.",
+      "noAdmitido@pc": "«{nombre}» no se puede convertir a PDF. Elija imágenes (PNG, JPG o TIFF) o un documento de Word, Excel, PowerPoint u OpenDocument.",
+      "heic": "«{nombre}» es una foto HEIC, que en este sistema no se puede convertir. Guárdela como JPG o PNG y vuelva a intentarlo."
     },
     "error": {
       "Cancelado": "Se canceló.",
