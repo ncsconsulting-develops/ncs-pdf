@@ -30,8 +30,31 @@ export interface Submenu {
 
 type T = (clave: string, vars?: Record<string, string | number>) => string;
 
-/** Menú de la app. Pura: la arma `construir.ts` con la API de Tauri. */
-export function definicionMenu(t: T, idioma: PreferenciaIdioma = "sistema"): Submenu[] {
+/** Elementos del sistema que solo existen en macOS (en Windows y Linux muda no los implementa). */
+const SOLO_MAC: ReadonlySet<Predefinido["predef"]> = new Set(["Services", "Hide", "HideOthers", "ShowAll", "Fullscreen"]);
+
+/** Quita los elementos solo de macOS y los separadores que quedan sobrando (al principio, al final o repetidos). */
+function sinLoDeMac(s: Submenu): Submenu {
+  const items: Submenu["items"] = [];
+  for (const i of s.items) {
+    if ("predef" in i && SOLO_MAC.has(i.predef)) continue;
+    const sep = "predef" in i && i.predef === "Separator";
+    const anterior = items[items.length - 1];
+    if (sep && (!anterior || ("predef" in anterior && anterior.predef === "Separator"))) continue;
+    items.push("titulo" in i ? sinLoDeMac(i) : i);
+  }
+  const ultimo = items[items.length - 1];
+  if (ultimo && "predef" in ultimo && ultimo.predef === "Separator") items.pop();
+  return { ...s, items };
+}
+
+/** Menú de la app. Pura: la arma `construir.ts` con la API de Tauri. `mac = false`: sin lo propio de macOS. */
+export function definicionMenu(t: T, idioma: PreferenciaIdioma = "sistema", mac = true): Submenu[] {
+  const menu = definicionCompleta(t, idioma);
+  return mac ? menu : menu.map(sinLoDeMac);
+}
+
+function definicionCompleta(t: T, idioma: PreferenciaIdioma): Submenu[] {
   const sis = (predef: Exclude<Predefinido["predef"], "Separator">, clave: string): Predefinido => ({
     predef,
     texto: t(`menu.sistema.${clave}`, { app: t("app.nombre") }),
