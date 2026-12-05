@@ -8,7 +8,7 @@
 //! `tauri signer sign` por variables de entorno, y su salida no se muestra.
 //!
 //! La mitad que firma con la clave del proyecto corre solo con `NCS_PDF_PROBAR_CLAVE=1` (así un `cargo test` común
-//! no pide la contraseña al Llavero). `NCS_PDF_ARTEFACTOS=<carpeta>` verifica los `.app.tar.gz` recién empaquetados
+//! no pide la contraseña al Llavero). `NCS_PDF_ARTEFACTOS=<carpeta>` verifica los artefactos (`.app.tar.gz`, `.exe`, `.AppImage`) recién firmados
 //! con la pubkey configurada. `scripts/empaquetar.sh` pone las dos después de compilar.
 
 use base64::Engine as _;
@@ -75,7 +75,10 @@ fn artefactos(carpeta: &Path) -> Vec<PathBuf> {
         .flatten()
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.to_string_lossy().ends_with(".app.tar.gz"))
+        .filter(|p| {
+            let n = p.to_string_lossy();
+            n.ends_with(".app.tar.gz") || n.ends_with(".exe") || n.ends_with(".AppImage")
+        })
         .collect();
     v.sort();
     v
@@ -98,6 +101,9 @@ fn artefactos_de_la_carpeta_pedida() {
     std::fs::write(dir.path().join("NCS-PDF_0.1.0_aarch64.app.tar.gz.sig"), b"x").unwrap();
     std::fs::write(dir.path().join("latest.json"), b"{}").unwrap();
     assert_eq!(artefactos(dir.path()), vec![dir.path().join("NCS-PDF_0.1.0_aarch64.app.tar.gz")]);
+    std::fs::write(dir.path().join("NCS-PDF_0.1.0_x64-setup.exe"), b"x").unwrap();
+    std::fs::write(dir.path().join("NCS-PDF_0.1.0_amd64.AppImage"), b"x").unwrap();
+    assert_eq!(artefactos(dir.path()).len(), 3);
 }
 
 #[test]
@@ -184,7 +190,7 @@ fn artefactos_empaquetados_verifican() {
     let lista = artefactos(Path::new(&carpeta));
     assert!(!lista.is_empty(), "no hay artefactos del actualizador en {}", Path::new(&carpeta).display());
     for p in lista {
-        let firma = std::fs::read_to_string(p.with_extension("gz.sig")).unwrap();
+        let firma = std::fs::read_to_string(format!("{}.sig", p.display())).unwrap();
         assert!(verifica(&std::fs::read(&p).unwrap(), &firma, &pubkey_configurada()), "{}", p.display());
         eprintln!("verificado con la pubkey del proyecto: {}", p.display());
     }
