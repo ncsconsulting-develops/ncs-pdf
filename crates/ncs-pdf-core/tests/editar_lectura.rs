@@ -176,7 +176,7 @@ fn permisos_en_info() {
     // Sin cifrar y sin certificar: todo permitido.
     let (_d, m, id) = abrir(&pdf_con_texto(&["libre"]));
     let info = m.info(id).unwrap();
-    assert!(info.permite_editar && info.permite_anotar);
+    assert!(info.permite_editar && info.permite_anotar && info.permite_imprimir);
     assert_eq!(info.docmdp, None);
 
     // Contraseña de propietario que solo deja imprimir y copiar.
@@ -188,7 +188,7 @@ fn permisos_en_info() {
     doc.write_to_with_options(&mut restringido, o).unwrap();
     let (_d, m, id) = abrir(&restringido);
     let info = m.info(id).unwrap();
-    assert!(!info.permite_editar && !info.permite_anotar, "{info:?}");
+    assert!(!info.permite_editar && !info.permite_anotar && info.permite_imprimir, "{info:?}");
 
     // Deja anotar pero no modificar.
     let doc = PdfDocument::from_bytes(&pdf_con_texto(&["anotable"])).unwrap();
@@ -199,6 +199,15 @@ fn permisos_en_info() {
     let (_d, m, id) = abrir(&anotable);
     let info = m.info(id).unwrap();
     assert!(!info.permite_editar && info.permite_anotar, "{info:?}");
+
+    // No deja imprimir.
+    let doc = PdfDocument::from_bytes(&pdf_con_texto(&["sin imprimir"])).unwrap();
+    let mut o = PdfWriteOptions::default();
+    o.set_encryption(Encryption::Aes256).set_owner_password("propietario").set_permissions(Permission::COPY);
+    let mut sin_imprimir = Vec::new();
+    doc.write_to_with_options(&mut sin_imprimir, o).unwrap();
+    let (_d, m, id) = abrir(&sin_imprimir);
+    assert!(!m.info(id).unwrap().permite_imprimir);
 
     // Certificado con DocMDP P=1.
     let certificado = pdf_una_pagina(

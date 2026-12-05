@@ -42,6 +42,8 @@ pub struct DocInfo {
     pub permite_editar: bool,
     /// ¿Deja agregar anotaciones (marcas)?
     pub permite_anotar: bool,
+    /// ¿Deja imprimir? (lo usa la impresión desde la interfaz, fuera de macOS).
+    pub permite_imprimir: bool,
     /// Certificación DocMDP (`/Perms /DocMDP`): `P` = 1 (sin cambios), 2 (formularios y firmas) o 3 (y anotaciones).
     pub docmdp: Option<i32>,
 }
