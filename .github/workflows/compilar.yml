@@ -30,7 +30,7 @@ jobs:
             destinos: nsis
           - so: ubuntu-22.04
             nombre: linux-x86_64
-            destinos: appimage,deb
+            destinos: appimage
     runs-on: ${{ matrix.so }}
     env:
       CARGO_TERM_COLOR: always
@@ -61,7 +61,7 @@ jobs:
           node --test ../scripts/latest-json.test.mjs
 
       - name: Pruebas de Rust
-        run: cargo test --workspace --locked
+        run: cargo test --workspace --locked --no-fail-fast
 
       - name: Compilación
         working-directory: app
@@ -75,4 +75,3 @@ jobs:
           path: |
             target/release/bundle/nsis/*.exe
             target/release/bundle/appimage/*.AppImage
-            target/release/bundle/deb/*.deb
