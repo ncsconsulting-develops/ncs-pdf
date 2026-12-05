@@ -70,6 +70,28 @@ jobs:
         shell: bash
         run: npx tauri build --bundles ${{ matrix.destinos }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
 
+      # La app compilada arranca y sigue viva 20 s (sin pantalla en Linux: Xvfb). No prueba la interfaz, solo que no se
+      # cae al abrir (WebView, MuPDF, menú, plugins).
+      - name: Arranque (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb
+          set +e
+          timeout 20 xvfb-run -a target/release/ncs-pdf
+          codigo=$?
+          echo "salida: $codigo"
+          test "$codigo" -eq 124
+
+      - name: Arranque (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath target\release\ncs-pdf.exe -PassThru
+          Start-Sleep -Seconds 20
+          if ($p.HasExited) { throw "La app se cerró sola (código $($p.ExitCode))" }
+          Stop-Process -Id $p.Id -Force
+          Write-Output "sigue viva a los 20 s"
+
       - uses: actions/upload-artifact@v4
         with:
           name: ncs-pdf-${{ matrix.nombre }}
