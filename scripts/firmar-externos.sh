@@ -14,7 +14,7 @@ source scripts/entorno.sh
 
 [[ $# -eq 2 ]] || { echo "Uso: bash scripts/firmar-externos.sh <id de ejecución> <carpeta destino>" >&2; exit 1; }
 ejecucion="$1"
-destino="$2"
+destino="$(mkdir -p "$2" && cd "$2" && pwd)"
 clave="$HOME/.config/ncs-pdf/actualizador.key"
 [[ -f "$clave" ]] || { echo "No está la clave del actualizador ($clave)." >&2; exit 1; }
 version="$(node -p 'require("./app/src-tauri/tauri.conf.json").version')"
@@ -23,7 +23,6 @@ crudo="$(mktemp -d)"
 trap 'rm -rf "$crudo"' EXIT
 echo "→ Artefactos de la ejecución $ejecucion"
 gh run download "$ejecucion" --dir "$crudo"
-mkdir -p "$destino"
 
 # Nombre de compilación → nombre de publicación (sin espacios, con la versión de tauri.conf.json).
 copiar() {
@@ -47,7 +46,8 @@ echo "→ Firma del actualizador"
   cd app
   for f in "$exe" "$appimage"; do
     rm -f "$f.sig"
-    npx tauri signer sign "$f" > /dev/null
+    # --app-version: la firma lleva la versión adentro (requireSignedVersion); sin ella la app la rechaza.
+    npx tauri signer sign --app-version "$version" "$f" > /dev/null
     [[ -s "$f.sig" ]] || { echo "No se generó $f.sig" >&2; exit 1; }
   done
 )

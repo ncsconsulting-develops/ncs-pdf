@@ -3,9 +3,9 @@
 Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y convertir PDF.
 Hecho por **NCS Developer**, sin depender de software comercial.
 
-> **Versión 0.1.0** (macOS 12+, Apple Silicon). Descarga: https://www.ncsconsulting.cl/pdf.php o las
-> [releases de GitHub](https://github.com/ncsconsulting-develops/ncs-pdf/releases). Cambios de cada versión: `CHANGELOG.md`.
-> Windows y Linux vendrán más adelante.
+> **Versión 0.2.0** para macOS 12+ (Apple Silicon), Windows 10/11 (64 bits) y Linux (x86_64, AppImage). Descarga:
+> https://www.ncsconsulting.cl/pdf.php o las [releases de GitHub](https://github.com/ncsconsulting-develops/ncs-pdf/releases).
+> Cambios de cada versión: `CHANGELOG.md`.
 
 ## Etapas
 
@@ -37,6 +37,19 @@ bash scripts/empaquetar.sh
 
 La app está firmada ad hoc y sin notarizar: la primera vez macOS avisa que no puede verificarla; se abre desde
 Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente» (en macOS 14 o anterior, también clic derecho → Abrir).
+
+## Windows y Linux
+
+El CI de GitHub (`.github/workflows/compilar.yml`) prueba y compila en cada push a `main` y a las ramas `etapa*`: el
+instalador NSIS de Windows (`…_x64-setup.exe`) y el `.AppImage` de Linux quedan como artefactos de la ejecución. Para
+compilar a mano: en Windows hacen falta Visual Studio Build Tools (C++) y LLVM; en Linux, los paquetes de
+`compilar.yml` (WebKitGTK 4.1, etc.); después `cd app && npm ci && npx tauri build --bundles nsis` (o `appimage`).
+
+Lo que cambia fuera de macOS: imprime desde la ventana de la app (las páginas van como imágenes al diálogo del sistema);
+no hay firma con el Llavero (sí con .p12/.pfx y token PKCS#11) ni conversión de HEIC; la confianza de los certificados
+de firmas ajenas queda «no comprobada»; LibreOffice se usa si está instalado (no se descarga desde la app). El
+instalador de Windows no está firmado con un certificado de código: SmartScreen avisa la primera vez («Más
+información» → «Ejecutar de todas formas»).
 
 ## Firma digital
 
@@ -129,11 +142,15 @@ un respaldo de las dos cosas.
 sitio), con `scripts/latest-json.mjs`, y verifica después
 de compilar que el artefacto valida con la clave pública. No publica nada. Para publicar una versión:
 
-1. Subir la versión en `app/src-tauri/tauri.conf.json` (y `app/package.json`), anotarla en `CHANGELOG.md` y
-   empaquetar.
-2. Crear la release con la etiqueta `v<versión>` y subirle el `.dmg`, el `.app.tar.gz`, su `.sig` y el `latest.json`.
-3. Subir al sitio (`/descargas/pdf/`) el `.dmg`, el `.app.tar.gz` y el `latest-sitio.json` **con el nombre
-   `latest.json`** (el `latest.json` del sitio va al final, cuando lo demás ya está), y agregar la versión a `pdf.php`.
+1. Subir la versión en `app/src-tauri/tauri.conf.json`, `app/package.json` y `Cargo.toml`, anotarla en `CHANGELOG.md`,
+   empujar y esperar el CI en verde; empaquetar la de macOS (`bash scripts/empaquetar.sh`).
+2. Firmar los instaladores de Windows y Linux del CI en esta Mac: `bash scripts/firmar-externos.sh <id de la ejecución>
+   <carpeta>`, y armar el `latest.json` con las tres plataformas: `node scripts/latest-json.mjs <versión>
+   <mac.app.tar.gz> <.sig> <x64-setup.exe> <.sig> <amd64.AppImage> <.sig> "<notas>"` (en la carpeta del primero).
+3. Crear la release con la etiqueta `v<versión>` y subirle el `.dmg`, el `.app.tar.gz`, el `.exe`, el `.AppImage`, sus
+   `.sig` y el `latest.json`.
+4. Subir al sitio (`/descargas/pdf/`) los mismos instaladores y el `latest-sitio.json` **con el nombre `latest.json`**
+   (el `latest.json` del sitio va al final, cuando lo demás ya está), y agregar la versión a `pdf.php`.
 
 **Regla (`requireSignedVersion`)**: la versión de `tauri.conf.json` = la etiqueta de la release = la `version` del
 `latest.json`. La firma lleva la versión adentro y la app rechaza una actualización cuyo `latest.json` anuncie otra

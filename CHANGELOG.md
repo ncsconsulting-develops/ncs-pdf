@@ -6,6 +6,24 @@ firmado y su `latest.json`. Las mismas copias están en https://www.ncsconsultin
 Each published version has its GitHub release (`v<version>`) with the installer, the signed update package and its
 `latest.json`. The same copies are at https://www.ncsconsulting.cl/pdf.php.
 
+## 0.2.0 — 2026-12-05
+
+Ahora también para **Windows 10/11** (64 bits, instalador) y **Linux** (x86_64, AppImage).
+
+- En Windows y Linux se imprime con el diálogo del sistema, se abre un PDF con doble clic (si la app ya está abierta,
+  llega a la misma ventana) y los atajos se muestran como Ctrl+….
+- Convertir documentos de oficina usa el LibreOffice instalado; si falta, la app indica dónde bajarlo.
+- Firma digital con .p12/.pfx o token USB; la firma con el Llavero y la conversión de HEIC siguen siendo solo de macOS.
+- macOS: sin cambios visibles.
+
+Now also for **Windows 10/11** (64-bit, installer) and **Linux** (x86_64, AppImage).
+
+- On Windows and Linux you print with the system dialog, open a PDF by double-clicking it (if the app is already open,
+  it goes to the same window), and shortcuts show as Ctrl+….
+- Converting office documents uses the installed LibreOffice; if it is missing, the app tells you where to get it.
+- Digital signature with a .p12/.pfx file or a USB token; Keychain signing and HEIC conversion remain macOS-only.
+- macOS: no visible changes.
+
 ## 0.1.0 — 2026-12-04
 
 Primera versión pública. macOS 12 o posterior, Apple Silicon.

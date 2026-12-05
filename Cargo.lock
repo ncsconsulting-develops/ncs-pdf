@@ -2783,7 +2783,7 @@ dependencies = [
 
 [[package]]
 name = "ncs-pdf-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "minisign-verify",
@@ -2812,7 +2812,7 @@ dependencies = [
 
 [[package]]
 name = "ncs-pdf-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "flate2",
  "jpeg-encoder",
@@ -2826,7 +2826,7 @@ dependencies = [
 
 [[package]]
 name = "ncs-pdf-firma"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cms 0.2.3",
  "core-foundation 0.10.1",
