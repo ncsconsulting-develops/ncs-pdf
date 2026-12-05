@@ -61,7 +61,9 @@ jobs:
           node --test ../scripts/latest-json.test.mjs
 
       - name: Pruebas de Rust
-        run: cargo test --workspace --locked --no-fail-fast
+        # En release: en debug, MuPDF (C) y la prueba de la app mezclan el runtime de C de depuración y el normal en
+        # Windows (LNK2005). Además comparte lo compilado con la compilación final.
+        run: cargo test --workspace --locked --no-fail-fast --release
 
       - name: Compilación
         working-directory: app

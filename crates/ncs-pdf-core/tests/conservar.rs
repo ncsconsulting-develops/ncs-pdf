@@ -179,6 +179,8 @@ fn juntar_con_un_pdf_con_contrasena_sale_sin_contrasena() {
     assert!(!Engine::start().open(&salida).unwrap().locked);
 }
 
+// Permisos Unix y enlaces simbólicos: solo en Unix.
+#[cfg(unix)]
 #[test]
 fn reemplazar_conserva_permisos_y_sigue_enlaces_simbolicos() {
     use std::os::unix::fs::PermissionsExt;
