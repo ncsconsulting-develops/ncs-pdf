@@ -160,7 +160,7 @@ test("firmar un documento que no permite modificaciones avisa (no bloquea)", asy
   const { avisosAlFirmar } = await import("./estado");
   const base = {
     page_count: 1, pages: [], title: null, path: "/x.pdf", firmado: false, anotaciones: true, cifrado: false,
-    firmas_digitales: false, permite_editar: true, permite_anotar: true, docmdp: null,
+    firmas_digitales: false, permite_editar: true, permite_anotar: true, permite_imprimir: true, docmdp: null,
   };
   expect(avisosAlFirmar(base)).toEqual([]);
   expect(avisosAlFirmar({ ...base, cifrado: true, permite_editar: false })).toEqual(["restringido"]);

@@ -38,7 +38,7 @@ const bloque: BloqueTexto = {
 
 const info = (cambios: Partial<DocInfo> = {}): DocInfo => ({
   page_count: 1, pages: [{ ...A4, rotacion: 0 }], title: null, path: "/a.pdf", firmado: false, anotaciones: false, cifrado: false,
-  firmas_digitales: false, permite_editar: true, permite_anotar: true, docmdp: null, ...cambios,
+  firmas_digitales: false, permite_editar: true, permite_anotar: true, permite_imprimir: true, docmdp: null, ...cambios,
 });
 
 test("agregar selecciona; con editar queda editándose", () => {
