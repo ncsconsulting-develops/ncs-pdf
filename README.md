@@ -157,6 +157,24 @@ de compilar que el artefacto valida con la clave pública. No publica nada. Para
 (así nadie puede presentar una versión vieja como nueva). Para volver a firmar un artefacto, solo con `tauri build`
 (lo que hace `empaquetar.sh`) o con `tauri signer sign --app-version <versión>`; sin `--app-version` la app lo rechaza.
 
+### Firma de Apple y notarización (macOS)
+
+Si el Llavero de la Mac que empaqueta tiene un certificado **Developer ID Application**, `empaquetar.sh` firma la .app
+con él (con «hardened runtime»), Tauri la manda a notarizar a Apple y le engrapa el resultado, y después el script
+firma, notariza y engrapa también el `.dmg`; al final comprueba con `spctl` que Gatekeeper los acepta como
+«Notarized Developer ID». Sin ese certificado la firma es ad hoc (macOS avisa «desarrollador no identificado»).
+
+Preparación, una sola vez por Mac:
+
+1. Xcode → Settings → Accounts → (cuenta del equipo) → Manage Certificates → «+» → **Developer ID Application**.
+   Queda en el Llavero con su clave privada (respaldarla: Llavero → Exportar → .p12).
+2. En [appleid.apple.com](https://appleid.apple.com) → Inicio de sesión y seguridad → **Contraseñas específicas para
+   apps** → crear una («NCS PDF notarización»).
+3. Guardarla en el Llavero (la pide sin mostrarla; la cuenta es el Apple ID):
+   `security add-generic-password -a "<apple id>" -s "NCS PDF notarización" -w`
+
+El equipo (Team ID) sale del nombre del certificado. Ninguna de estas credenciales entra al repositorio ni a GitHub.
+
 ## Privacidad
 
 NCS PDF no envía sus documentos a ningún lado: no tiene telemetría, analítica ni nube. La firma digital solo se

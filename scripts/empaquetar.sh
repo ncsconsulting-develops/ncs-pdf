@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 NCS Developer
 #
-# Compila NCS PDF para macOS: verifica licencias y pruebas, arma la .app y el .dmg (firma ad hoc) y, si la clave del
-# actualizador está en esta máquina, los archivos firmados del actualizador y su latest.json (no publica nada).
+# Compila NCS PDF para macOS: verifica licencias y pruebas, arma la .app y el .dmg y, si la clave del actualizador está
+# en esta máquina, los archivos firmados del actualizador y su latest.json (no publica nada).
+# Si el Llavero tiene un certificado «Developer ID Application», la .app y el .dmg se firman con él y Apple los notariza
+# (credenciales en el Llavero: ver README → «Firma de Apple y notarización»); si no, la firma es ad hoc.
 # Uso: bash scripts/empaquetar.sh
 set -euo pipefail
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,6 +22,36 @@ cargo test --workspace --quiet
 (cd app && npx vitest run)
 node --test scripts/latest-json.test.mjs
 
+echo "→ Identidad de Apple"
+identidad="$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application: .*\)"$/\1/p' | head -1)"
+if [[ -n "$identidad" ]]; then
+  equipo="${identidad##*(}"; equipo="${equipo%)}"
+  # Cuenta de Apple (atributo «acct») del ítem del Llavero; la contraseña específica para apps no sale de él hasta el
+  # subshell de la compilación.
+  apple_id="$(security find-generic-password -s "NCS PDF notarización" 2>/dev/null | sed -n 's/.*"acct"<blob>="\(.*\)"$/\1/p')"
+  if [[ -z "$apple_id" ]]; then
+    echo "Hay un certificado Developer ID pero falta el ítem «NCS PDF notarización» del Llavero (README)." >&2
+    exit 1
+  fi
+  echo "Firma: $identidad; notarización con la cuenta del equipo $equipo"
+  firma=(--config "{\"bundle\":{\"macOS\":{\"signingIdentity\":\"$identidad\"}}}")
+else
+  echo "AVISO: no hay certificado «Developer ID Application» en el Llavero: firma ad hoc, sin notarizar."
+  firma=()
+fi
+
+# Credenciales de Apple solo en el entorno del subshell que las usa.
+con_apple() {
+  if [[ -n "$identidad" ]]; then
+    APPLE_SIGNING_IDENTITY="$identidad"
+    APPLE_ID="$apple_id"
+    APPLE_TEAM_ID="$equipo"
+    APPLE_PASSWORD="$(security find-generic-password -s "NCS PDF notarización" -w)"
+    export APPLE_SIGNING_IDENTITY APPLE_ID APPLE_TEAM_ID APPLE_PASSWORD
+  fi
+  "$@"
+}
+
 echo "→ Compilación"
 bundle="$CARGO_TARGET_DIR/release/bundle"
 actualizacion="$bundle/actualizacion"
@@ -35,17 +67,30 @@ if [[ -f "$clave" ]]; then
     TAURI_SIGNING_PRIVATE_KEY_PATH="$clave"
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(security find-generic-password -a ncs-pdf -s "NCS PDF actualizador" -w)"
     export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-    cd app && npx tauri build
+    cd app && con_apple npx tauri build ${firma[@]+"${firma[@]}"}
   )
 else
   echo "AVISO: no está la clave del actualizador ($clave): se compila sin los archivos del actualizador."
-  (cd app && npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}')
+  (set +x; cd app && con_apple npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}' ${firma[@]+"${firma[@]}"})
 fi
 
 app="$bundle/macos/NCS PDF.app"
 echo "→ Firma"
 codesign --verify --deep --strict --verbose=2 "$app"
-ls -1 "$bundle/dmg/"*.dmg
+dmg="$(ls -1 "$bundle/dmg/"*.dmg | head -1)"
+echo "$dmg"
+if [[ -n "$identidad" ]]; then
+  echo "→ Notarización del .dmg"
+  # Tauri ya notarizó y engrapó la .app (y con ella el .app.tar.gz del actualizador); falta el .dmg que la contiene.
+  codesign --force --sign "$identidad" --timestamp "$dmg"
+  (set +x; con_apple sh -c 'xcrun notarytool submit "$1" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD" --wait' _ "$dmg")
+  xcrun stapler staple "$dmg"
+  echo "→ Gatekeeper"
+  xcrun stapler validate "$app"
+  xcrun stapler validate "$dmg"
+  spctl --assess --type execute --verbose=2 "$app" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID"
+  spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg" 2>&1 | tee /dev/stderr | grep -q "source=Notarized Developer ID"
+fi
 
 if [[ -f "$clave" ]]; then
   echo "→ Actualizador (sin publicar)"
