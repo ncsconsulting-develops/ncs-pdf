@@ -173,7 +173,12 @@ Preparación, una sola vez por Mac:
 3. Guardarla en el Llavero (la pide sin mostrarla; la cuenta es el Apple ID):
    `security add-generic-password -a "<apple id>" -s "NCS PDF notarización" -w`
 
-El equipo (Team ID) sale del nombre del certificado. Ninguna de estas credenciales entra al repositorio ni a GitHub.
+4. Y el perfil de `notarytool` para el `.dmg` (pide la misma contraseña, sin mostrarla):
+   `xcrun notarytool store-credentials ncs-pdf-notarizacion --apple-id "<apple id>" --team-id <Team ID>`
+
+Tauri lee la contraseña del ítem del Llavero (por el entorno de la compilación) y `notarytool`, del perfil; ninguna va
+en la línea de comandos. Si se cambia la contraseña específica para apps, hay que actualizar los dos (`-U` en el
+paso 3). El equipo (Team ID) sale del nombre del certificado. Ninguna de estas credenciales entra al repositorio ni a GitHub.
 
 ## Privacidad
 

@@ -29,8 +29,8 @@ if [[ -n "$identidad" ]]; then
   # Cuenta de Apple (atributo «acct») del ítem del Llavero; la contraseña específica para apps no sale de él hasta el
   # subshell de la compilación.
   apple_id="$(security find-generic-password -s "NCS PDF notarización" 2>/dev/null | sed -n 's/.*"acct"<blob>="\(.*\)"$/\1/p')"
-  if [[ -z "$apple_id" ]]; then
-    echo "Hay un certificado Developer ID pero falta el ítem «NCS PDF notarización» del Llavero (README)." >&2
+  if [[ -z "$apple_id" ]] || ! xcrun notarytool history --keychain-profile "ncs-pdf-notarizacion" >/dev/null 2>&1; then
+    echo "Hay un certificado Developer ID pero falta el ítem «NCS PDF notarización» o el perfil «ncs-pdf-notarizacion» (README)." >&2
     exit 1
   fi
   echo "Firma: $identidad; notarización con la cuenta del equipo $equipo"
@@ -83,7 +83,8 @@ if [[ -n "$identidad" ]]; then
   echo "→ Notarización del .dmg"
   # Tauri ya notarizó y engrapó la .app (y con ella el .app.tar.gz del actualizador); falta el .dmg que la contiene.
   codesign --force --sign "$identidad" --timestamp "$dmg"
-  (set +x; con_apple sh -c 'xcrun notarytool submit "$1" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_PASSWORD" --wait' _ "$dmg")
+  # Con el perfil de notarytool (README): la contraseña no aparece en la línea de comandos (`ps`).
+  xcrun notarytool submit "$dmg" --keychain-profile "ncs-pdf-notarizacion" --wait
   xcrun stapler staple "$dmg"
   echo "→ Gatekeeper"
   xcrun stapler validate "$app"
