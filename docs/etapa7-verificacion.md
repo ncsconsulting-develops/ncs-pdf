@@ -100,7 +100,9 @@ dos veces en memoria (la copia del motor y la de MuPDF) y el store de MuPDF (256
 - [ ] **Los ítems del sistema en el menú**, en los dos idiomas: Servicios, Ocultar NCS PDF, Ocultar otros, Mostrar todo
   (menú NCS PDF), Cortar, Copiar, Pegar, Seleccionar todo (Edición), Pantalla completa (Ver), Minimizar y
   Cerrar ventana (Ventana). Los textos los pone la app (`menu.sistema.*`): el `Info.plist` no traduce estos ítems.
-- [ ] **Una actualización de punta a punta**: instalar la 0.1.0; compilar una 0.1.1 (versión en `tauri.conf.json` y
+- [x] **Una actualización de punta a punta** — hecha por Nico el 2026-12-07 con las versiones publicadas: 0.1.0 →
+  0.2.1 desde «Buscar actualizaciones…»; la app instalada quedó idéntica a la publicada y notarizada. Falta probar la
+  pestaña con cambios sin guardar y «Más tarde». Texto original:: instalar la 0.1.0; compilar una 0.1.1 (versión en `tauri.conf.json` y
   `package.json`), servirla con un `latest.json` firmado (por ejemplo, un servidor local con el `endpoints` cambiado
   solo para la prueba, o una release de prueba privada), «Buscar actualizaciones…» → «Instalar y reiniciar» → que
   abra la 0.1.1. Probar también con una pestaña con cambios sin guardar (tiene que preguntar) y «Más tarde».
