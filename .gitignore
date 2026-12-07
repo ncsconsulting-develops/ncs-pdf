@@ -9,3 +9,7 @@ dist/
 
 # Instaladores compilados (se guardan aquí, no van al repo)
 instaladores/
+
+# Secretos locales (clave del actualizador): nunca al repo
+.env
+.env.*
