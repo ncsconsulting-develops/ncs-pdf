@@ -72,6 +72,9 @@ pub fn candidatas(so: &str, entorno: &dyn Fn(&str) -> Option<std::ffi::OsString>
             "/usr/lib64/libykcs11.so",
             "/usr/lib/x86_64-linux-gnu/opensc-pkcs11.so", // OpenSC (Debian, Ubuntu)
             "/usr/lib/x86_64-linux-gnu/pkcs11/opensc-pkcs11.so",
+            "/usr/lib/aarch64-linux-gnu/libykcs11.so", // Linux ARM64
+            "/usr/lib/aarch64-linux-gnu/opensc-pkcs11.so",
+            "/usr/lib/aarch64-linux-gnu/pkcs11/opensc-pkcs11.so",
             "/usr/lib64/opensc-pkcs11.so", // OpenSC (Fedora)
             "/usr/lib64/pkcs11/opensc-pkcs11.so",
             "/usr/lib/opensc-pkcs11.so",

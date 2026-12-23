@@ -31,6 +31,9 @@ jobs:
           - so: ubuntu-22.04
             nombre: linux-x86_64
             destinos: appimage
+          - so: ubuntu-22.04-arm
+            nombre: linux-aarch64
+            destinos: appimage
     runs-on: ${{ matrix.so }}
     env:
       CARGO_TERM_COLOR: always
