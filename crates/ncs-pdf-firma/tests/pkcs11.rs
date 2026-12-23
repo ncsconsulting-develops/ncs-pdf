@@ -16,7 +16,13 @@ const PIN: &str = "123456";
 
 fn softhsm() -> Option<(PathBuf, PathBuf)> {
     let util = common::herramienta(&["/opt/homebrew/bin/softhsm2-util", "/usr/local/bin/softhsm2-util"])?;
-    let lib = common::herramienta(&["/opt/homebrew/lib/softhsm/libsofthsm2.so", "/usr/local/lib/softhsm/libsofthsm2.so"])?;
+    // Homebrew en /opt/homebrew es solo arm64: un proceso x86_64 (pruebas de Mac Intel con Rosetta) no puede cargarla.
+    let libs: &[&str] = if cfg!(target_arch = "x86_64") {
+        &["/usr/local/lib/softhsm/libsofthsm2.so"]
+    } else {
+        &["/opt/homebrew/lib/softhsm/libsofthsm2.so", "/usr/local/lib/softhsm/libsofthsm2.so"]
+    };
+    let lib = common::herramienta(libs)?;
     Some((util, lib))
 }
 
