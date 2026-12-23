@@ -15,15 +15,16 @@ import { BarraPestanas } from "./pestanas/BarraPestanas";
 import { cambiosEditar, cambiosFirmar, cambiosOrganizar, conCambios, existe, inicial, otrasConCambios, reducir, type Pestana } from "./pestanas/estado";
 import { avisosAntesDeCopiar } from "./organizador/avisos";
 import { imprimirEnInterfaz } from "./imprimir/web";
-import { funciones } from "./plataforma";
+import { funciones, plataforma } from "./plataforma";
 import { Miniaturas } from "./visor/Miniaturas";
 import { Visor } from "./visor/Visor";
 import { BarraBusqueda } from "./busqueda/BarraBusqueda";
 import { anterior, aplanar, siguiente, vigente, type Resultado } from "./busqueda/resultados";
 import { PanelIndice } from "./indice/PanelIndice";
 import { AcercaDe } from "./dialogos/AcercaDe";
+import { escucharAtajos } from "./menu/atajos";
 import { instalarMenu } from "./menu/construir";
-import type { IdMenu } from "./menu/definicion";
+import { definicionMenu, type IdMenu } from "./menu/definicion";
 import { acercar, ajustarAncho, alejar } from "./visor/zoom";
 import { DialogoConfirmar, type Confirmacion } from "./dialogos/DialogoConfirmar";
 import { reemplazarConfirmacion } from "./confirmacion";
@@ -1254,6 +1255,9 @@ export function App() {
     ) as Record<IdMenu, () => void>;
     instalarMenu(proxy, prefIdioma).catch((e) => console.error("menú", e));
   }, [prefIdioma, vueltaMenu]);
+  useEffect(() => {
+    if (plataforma() === "windows") return escucharAtajos(definicionMenu(t, "sistema", false), (id) => acciones.current[id]());
+  }, []);
   useEffect(() => {
     // En teclados de EE. UU. «⌘+» es ⌘= (el menú usa la tecla +).
     const alTeclear = (e: KeyboardEvent) => {

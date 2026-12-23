@@ -10,11 +10,16 @@ Each published version has its GitHub release (`v<version>`) with the installer,
 
 - **macOS Intel:** instalador para Mac con procesador Intel (macOS 12 o posterior), firmado y notarizado por Apple.
 - **Linux ARM64:** AppImage para equipos ARM; la firma con token USB busca las bibliotecas en las rutas de ARM64.
-- macOS con Apple Silicon, Windows y Linux x86_64: sin cambios de funciones.
+- **Windows:** los atajos del menú ya funcionan (`Ctrl+F`, `Ctrl+P`, `Ctrl+O`, `Ctrl+Z`, zoom y los demás). Antes
+  `Ctrl+F` abría el buscador de Edge, `Ctrl+P` imprimía la ventana en vez del documento y `F5` cerraba los documentos
+  abiertos.
+- macOS con Apple Silicon y Linux x86_64: sin cambios de funciones.
 
 - **macOS Intel:** installer for Intel Macs (macOS 12 or later), signed and notarized by Apple.
 - **Linux ARM64:** AppImage for ARM computers; USB token signing looks for libraries in the ARM64 paths.
-- macOS on Apple Silicon, Windows and Linux x86_64: no feature changes.
+- **Windows:** menu shortcuts now work (`Ctrl+F`, `Ctrl+P`, `Ctrl+O`, `Ctrl+Z`, zoom and the rest). Previously `Ctrl+F`
+  opened the Edge find bar, `Ctrl+P` printed the window instead of the document, and `F5` closed the open documents.
+- macOS on Apple Silicon and Linux x86_64: no feature changes.
 
 ## 0.2.1 — 2026-12-07
 
