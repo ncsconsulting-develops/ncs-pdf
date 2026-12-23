@@ -6,6 +6,16 @@ firmado y su `latest.json`. Las mismas copias están en https://www.ncsconsultin
 Each published version has its GitHub release (`v<version>`) with the installer, the signed update package and its
 `latest.json`. The same copies are at https://www.ncsconsulting.cl/pdf.php.
 
+## 0.2.2 — 2026-12-23
+
+- **macOS Intel:** instalador para Mac con procesador Intel (macOS 12 o posterior), firmado y notarizado por Apple.
+- **Linux ARM64:** AppImage para equipos ARM; la firma con token USB busca las bibliotecas en las rutas de ARM64.
+- macOS con Apple Silicon, Windows y Linux x86_64: sin cambios de funciones.
+
+- **macOS Intel:** installer for Intel Macs (macOS 12 or later), signed and notarized by Apple.
+- **Linux ARM64:** AppImage for ARM computers; USB token signing looks for libraries in the ARM64 paths.
+- macOS on Apple Silicon, Windows and Linux x86_64: no feature changes.
+
 ## 0.2.1 — 2026-12-07
 
 - macOS: la app y el instalador van firmados con el certificado Developer ID de NCS y **notarizados por Apple**; macOS

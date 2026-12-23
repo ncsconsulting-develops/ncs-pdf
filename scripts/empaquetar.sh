@@ -6,11 +6,18 @@
 # en esta máquina, los archivos firmados del actualizador y su latest.json (no publica nada).
 # Si el Llavero tiene un certificado «Developer ID Application», la .app y el .dmg se firman con él y Apple los notariza
 # (credenciales en el Llavero: ver README → «Firma de Apple y notarización»); si no, la firma es ad hoc.
-# Uso: bash scripts/empaquetar.sh
+# Uso: bash scripts/empaquetar.sh               (Apple Silicon)
+#      ARQ=x86_64 bash scripts/empaquetar.sh    (Mac Intel)
 set -euo pipefail
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$raiz"
 source scripts/entorno.sh
+arq="${ARQ:-aarch64}"
+case "$arq" in
+  aarch64) destino=(); salida_cargo="$CARGO_TARGET_DIR/release" ;;
+  x86_64) destino=(--target x86_64-apple-darwin); salida_cargo="$CARGO_TARGET_DIR/x86_64-apple-darwin/release" ;;
+  *) echo "ARQ debe ser aarch64 o x86_64 (dice «$arq»)." >&2; exit 1 ;;
+esac
 export RUSTFLAGS="--remap-path-prefix=$HOME=~"
 
 echo "→ Avisos de terceros y licencias"
@@ -18,7 +25,7 @@ echo "→ Avisos de terceros y licencias"
 cargo deny check licenses
 
 echo "→ Pruebas"
-cargo test --workspace --quiet
+cargo test --workspace --quiet ${destino[@]+"${destino[@]}"}
 (cd app && npx vitest run)
 node --test scripts/latest-json.test.mjs
 
@@ -53,7 +60,7 @@ con_apple() {
 }
 
 echo "→ Compilación"
-bundle="$CARGO_TARGET_DIR/release/bundle"
+bundle="$salida_cargo/bundle"
 actualizacion="$bundle/actualizacion"
 clave="$HOME/.config/ncs-pdf/actualizador.key"
 rm -rf "$actualizacion" "$bundle/macos/"*.app.tar.gz "$bundle/macos/"*.app.tar.gz.sig
@@ -67,11 +74,11 @@ if [[ -f "$clave" ]]; then
     TAURI_SIGNING_PRIVATE_KEY_PATH="$clave"
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(security find-generic-password -a ncs-pdf -s "NCS PDF actualizador" -w)"
     export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-    cd app && con_apple npx tauri build ${firma[@]+"${firma[@]}"}
+    cd app && con_apple npx tauri build ${destino[@]+"${destino[@]}"} ${firma[@]+"${firma[@]}"}
   )
 else
   echo "AVISO: no está la clave del actualizador ($clave): se compila sin los archivos del actualizador."
-  (set +x; cd app && con_apple npx tauri build --config '{"bundle":{"createUpdaterArtifacts":false}}' ${firma[@]+"${firma[@]}"})
+  (set +x; cd app && con_apple npx tauri build ${destino[@]+"${destino[@]}"} --config '{"bundle":{"createUpdaterArtifacts":false}}' ${firma[@]+"${firma[@]}"})
 fi
 
 app="$bundle/macos/NCS PDF.app"
@@ -96,11 +103,6 @@ fi
 if [[ -f "$clave" ]]; then
   echo "→ Actualizador (sin publicar)"
   version="$(node -p 'require("./app/src-tauri/tauri.conf.json").version')"
-  case "$(uname -m)" in
-    arm64 | aarch64) arq=aarch64 ;;
-    x86_64) arq=x86_64 ;;
-    *) echo "arquitectura no prevista: $(uname -m)" >&2; exit 1 ;;
-  esac
   nombre="NCS-PDF_${version}_${arq}.app.tar.gz"
   mkdir -p "$actualizacion"
   cp "$bundle/macos/NCS PDF.app.tar.gz" "$actualizacion/$nombre"
