@@ -68,9 +68,7 @@ fn word_tiene_el_texto() {
     let dir = tempfile::tempdir().unwrap();
     let destino = dir.path().join("salida.docx");
     a_word(&fuente(pdf_con_texto(&["Contrato de prueba", "Segunda página"])), &destino, &mut sin_avance()).unwrap();
-    let xml = std::process::Command::new("unzip").args(["-p", destino.to_str().unwrap(), "word/document.xml"]).output().unwrap();
-    assert!(xml.status.success(), "el .docx no es un ZIP válido");
-    let xml = String::from_utf8_lossy(&xml.stdout).into_owned();
+    let xml = parte(&destino, "word/document.xml");
     assert!(xml.contains("Contrato de prueba"), "{xml}");
     // MuPDF escribe los acentos como referencias numéricas (&#xe1;).
     assert!(xml.replace("&#xe1;", "á").contains("Segunda página"), "{xml}");
@@ -483,19 +481,28 @@ fn muestras_reales() {
 
 // ---- Word: escritor propio ----
 
-/// Una parte del .docx (por `unzip -p`).
-fn parte(docx: &Path, nombre: &str) -> String {
-    // `unzip` toma los corchetes como comodines.
-    let o = std::process::Command::new("unzip").args(["-p", docx.to_str().unwrap(), &nombre.replace('[', "[[]")]).output().unwrap();
-    assert!(o.status.success(), "falta {nombre} en el .docx");
-    String::from_utf8(o.stdout).unwrap()
+/// El .docx abierto con la biblioteca `zip` (independiente del escritor propio y sin programas externos).
+fn abrir_docx(docx: &Path) -> zip::ZipArchive<std::fs::File> {
+    zip::ZipArchive::new(std::fs::File::open(docx).unwrap()).expect("el .docx no es un ZIP válido")
 }
 
+/// Nombres de las partes, en el orden del directorio central.
+fn partes(docx: &Path) -> Vec<String> {
+    let mut z = abrir_docx(docx);
+    (0..z.len()).map(|i| z.by_index(i).unwrap().name().unwrap().into_owned()).collect()
+}
+
+/// Una parte del .docx; al leerla entera se comprueba su CRC.
 fn parte_bytes(docx: &Path, nombre: &str) -> Vec<u8> {
-    // `unzip` toma los corchetes como comodines.
-    let o = std::process::Command::new("unzip").args(["-p", docx.to_str().unwrap(), &nombre.replace('[', "[[]")]).output().unwrap();
-    assert!(o.status.success(), "falta {nombre} en el .docx");
-    o.stdout
+    let mut z = abrir_docx(docx);
+    let mut f = z.by_name(nombre).unwrap_or_else(|e| panic!("falta {nombre} en el .docx: {e}"));
+    let mut v = Vec::new();
+    std::io::Read::read_to_end(&mut f, &mut v).unwrap();
+    v
+}
+
+fn parte(docx: &Path, nombre: &str) -> String {
+    String::from_utf8(parte_bytes(docx, nombre)).unwrap()
 }
 
 /// Texto de los `w:t` (sin escapes), con un espacio por cada `w:tab` y entre párrafos.
@@ -688,10 +695,10 @@ fn word_es_un_ooxml_bien_formado() {
         locales += 1;
     }
     assert_eq!(&bytes[i..i + 4], b"PK\x01\x02", "tras las entradas debe venir el directorio central");
-    let t = std::process::Command::new("unzip").args(["-t", destino.to_str().unwrap()]).output().unwrap();
-    assert!(t.status.success(), "{}", String::from_utf8_lossy(&t.stdout));
-    let lista = std::process::Command::new("zipinfo").args(["-1", destino.to_str().unwrap()]).output().unwrap();
-    let lista: Vec<String> = String::from_utf8_lossy(&lista.stdout).lines().map(String::from).collect();
+    let lista = partes(&destino);
+    for p in &lista {
+        parte_bytes(&destino, p); // descomprime y comprueba el CRC de cada parte
+    }
     assert_eq!(lista.len(), locales);
     for p in ["[Content_Types].xml", "_rels/.rels", "word/document.xml", "word/_rels/document.xml.rels", "docProps/core.xml"] {
         assert!(lista.iter().any(|l| l == p), "falta {p}: {lista:?}");
@@ -830,10 +837,9 @@ fn word_escaneo_no_explota() {
     let tam = std::fs::metadata(&destino).unwrap().len();
     eprintln!("escaneo de {paginas} hojas → Word de {tam} bytes en {:?}", t.elapsed());
     assert!(tam < 20 * 1024 * 1024, "el .docx pesa {tam} bytes");
-    let lista = std::process::Command::new("zipinfo").args(["-1", destino.to_str().unwrap()]).output().unwrap();
-    let lista = String::from_utf8_lossy(&lista.stdout).into_owned();
-    let media: Vec<&str> = lista.lines().filter(|l| l.starts_with("word/media/")).collect();
-    assert_eq!(media.len(), 2 * paginas, "{lista}");
+    let lista = partes(&destino);
+    let media: Vec<&String> = lista.iter().filter(|l| l.starts_with("word/media/")).collect();
+    assert_eq!(media.len(), 2 * paginas, "{lista:?}");
     let xml = parte(&destino, "word/document.xml");
     let rels = parte(&destino, "word/_rels/document.xml.rels");
     assert!(parte(&destino, "[Content_Types].xml").contains("Extension=\"jpg\" ContentType=\"image/jpeg\""));

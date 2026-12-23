@@ -16,6 +16,7 @@ flate2 = "1"
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
 tempfile = "3"
 png = "0.18"
 jpeg-encoder = { version = "0.7", default-features = false, features = ["std"] }
