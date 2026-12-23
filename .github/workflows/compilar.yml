@@ -47,6 +47,17 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev \
             libssl-dev libfontconfig1-dev patchelf file xdg-utils
 
+      # Las pruebas de Word abren el .docx con unzip y zipinfo. En Windows vienen con Git Bash o, si no, de Chocolatey;
+      # se comprueba al inicio para no enterarse después de compilar.
+      - name: unzip y zipinfo
+        shell: bash
+        run: |
+          if ! command -v unzip || ! command -v zipinfo; then
+            [ "$RUNNER_OS" = Windows ] && choco install -y --no-progress unzip
+            hash -r
+          fi
+          command -v unzip && command -v zipinfo
+
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
@@ -63,9 +74,13 @@ jobs:
           npx vitest run
           node --test ../scripts/latest-json.test.mjs
 
-      - name: Pruebas de Rust
+      - name: Compilar las pruebas de Rust
         # En release: en debug, MuPDF (C) y la prueba de la app mezclan el runtime de C de depuración y el normal en
         # Windows (LNK2005). Además comparte lo compilado con la compilación final.
+        run: cargo test --workspace --locked --no-fail-fast --release --no-run
+
+      - name: Correr las pruebas de Rust
+        shell: bash # en Windows, Git Bash: tiene unzip en el PATH
         run: cargo test --workspace --locked --no-fail-fast --release
 
       - name: Compilación
