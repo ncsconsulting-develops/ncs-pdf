@@ -12,6 +12,12 @@ use std::sync::Arc;
 /// Carga el PDF en PDFKit y lo desbloquea si hace falta. Los errores son códigos que traduce la interfaz
 /// (`mensajeImpresion` en `api.ts`).
 pub(crate) fn documento(bytes: &[u8], contrasena: Option<&str>) -> Result<Retained<PDFDocument>, String> {
+    // CoreGraphics x86_64 (macOS 27, visto con Rosetta) a veces se cae, en vez de devolver nil, si no puede abrir los datos:
+    // pasa también con un programa en C que solo enlaza Quartz. Lo que no es un PDF se descarta antes; queda el caso de un
+    // PDF con encabezado que CoreGraphics no logre abrir. El encabezado puede venir en los primeros 1024 bytes.
+    if !bytes[..bytes.len().min(1024)].windows(5).any(|v| v == b"%PDF-") {
+        return Err("Ilegible".into());
+    }
     let datos = NSData::with_bytes(bytes);
     let doc = unsafe { PDFDocument::initWithData(PDFDocument::alloc(), &datos) }
         .ok_or_else(|| "Ilegible".to_string())?;
@@ -71,5 +77,12 @@ mod tests {
     #[test]
     fn basura_es_error() {
         assert_eq!(documento(b"no es un pdf", None).err().as_deref(), Some("Ilegible"));
+    }
+
+    /// Solo arm64: en x86_64 CoreGraphics a veces se cae con estos datos (ver `documento`).
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn danado_con_encabezado_es_error() {
+        assert_eq!(documento(b"%PDF-1.7\nno es un pdf", None).err().as_deref(), Some("Ilegible"));
     }
 }
