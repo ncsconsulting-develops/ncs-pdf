@@ -3,7 +3,7 @@
 Programa de escritorio libre y gratuito para leer, imprimir, organizar, firmar y convertir PDF.
 Hecho por **NCS Developer**, sin depender de software comercial.
 
-> **Versión 0.2.0** para macOS 12+ (Apple Silicon), Windows 10/11 (64 bits) y Linux (x86_64, AppImage). Descarga:
+> **Versión 0.2.2** para macOS 12+ (Apple Silicon e Intel), Windows 10/11 (64 bits) y Linux (x86_64 y ARM64, AppImage). Descarga:
 > https://www.ncsconsulting.cl/pdf.php o las [releases de GitHub](https://github.com/ncsconsulting-develops/ncs-pdf/releases).
 > Cambios de cada versión: `CHANGELOG.md`.
 
